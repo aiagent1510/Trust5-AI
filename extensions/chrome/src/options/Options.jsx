@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels } from "../services/ai/providerRouter";
+import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter";
 
 const defaults = {
     provider: "ollama",
@@ -34,6 +34,8 @@ export default function Options() {
     const [keys, setKeys] = useState({});
     const [draftKeys, setDraftKeys] = useState({});
     const [models, setModels] = useState([]);
+    const [pullName, setPullName] = useState("");
+    const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
 
@@ -96,6 +98,26 @@ export default function Options() {
         }
     };
 
+    const downloadModel = async () => {
+        setBusy(true);
+        setPullStatus("Starting model download…");
+        try {
+            await pullOllamaModel(settings.ollamaBaseUrl, pullName, (progress) => {
+                const percent = progress.percent === null ? "" : " · " + progress.percent + "%";
+                setPullStatus(progress.status + percent);
+            });
+            setPullStatus("Download complete. Refreshing installed models…");
+            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            setModels(found);
+            if (pullName.trim()) update("model", pullName.trim());
+            setStatus("Model downloaded and ready to select.");
+        } catch (error) {
+            setPullStatus("Download failed: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const discoverModels = async () => {
         setBusy(true);
         setStatus("Connecting to Ollama…");
@@ -135,6 +157,9 @@ export default function Options() {
                     {settings.provider === "ollama" && <>
                         <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
                         <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Keep Ollama running on your PC.</span></div>
+                        <label>Download a model from the Ollama library</label>
+                        <div className="trust5-inline"><input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
+                        {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
                         {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
                         <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
                     </>}
