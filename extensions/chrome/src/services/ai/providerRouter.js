@@ -181,3 +181,53 @@ export async function chatCompletion(messages, overrides = {}) {
 }
 
 export const PROVIDER_DEFAULTS = DEFAULTS;
+
+/**
+ * Pull a model through the local Ollama server and report streamed progress.
+ * The model name is passed to Ollama; Trust5 does not download arbitrary files.
+ */
+export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {}) {
+    if (!String(modelName || "").trim()) throw new Error("Enter an Ollama model name to download.");
+    const url = trimSlash(baseUrl || DEFAULTS.ollamaBaseUrl) + "/api/pull";
+    let response;
+    try {
+        response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: modelName.trim(), stream: true }),
+        });
+    } catch (error) {
+        throw new Error("Cannot reach Ollama to download the model: " + error.message);
+    }
+    if (!response.ok) {
+        const detail = await response.text();
+        throw new Error("Ollama model download failed (" + response.status + "): " + detail);
+    }
+    if (!response.body) throw new Error("This browser does not support streamed Ollama downloads.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+            if (!line.trim()) continue;
+            let event;
+            try { event = JSON.parse(line); } catch (_) { continue; }
+            if (event.error) throw new Error(event.error);
+            onProgress({
+                status: event.status || "Downloading",
+                total: event.total || 0,
+                completed: event.completed || 0,
+                percent: event.total ? Math.round((event.completed || 0) / event.total * 100) : null,
+            });
+        }
+        if (done) break;
+    }
+    if (buffer.trim()) {
+        try { const event = JSON.parse(buffer); if (event.error) throw new Error(event.error); onProgress({ status: event.status || "Complete", total: event.total || 0, completed: event.completed || 0, percent: 100 }); } catch (error) { if (error.message) throw error; }
+    }
+    return true;
+}
