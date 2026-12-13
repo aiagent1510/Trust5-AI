@@ -1,0 +1,47 @@
+name: Remove unused build dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Remove unused tooling and update copy plugin
+        working-directory: extensions/chrome
+        run: |
+          npm uninstall @babel/cli html-webpack-plugin webpack-dev-server
+          npm install --save-dev copy-webpack-plugin@^14.0.0
+          npm audit fix || true
+      - name: Verify extension build
+        working-directory: extensions/chrome
+        run: npm run build
+      - name: Report remaining vulnerabilities
+        working-directory: extensions/chrome
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); console.log('Remaining vulnerability summary:', JSON.stringify(a.metadata && a.metadata.vulnerabilities)); for (const [name, item] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' | direct=' + item.isDirect + ' | fix=' + JSON.stringify(item.fixAvailable));"
+      - name: Push tested dependency cleanup branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b chore/prune-unused-build-deps
+          git add extensions/chrome/package.json extensions/chrome/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes required."
+          else
+            git commit -m "chore: prune unused build dependencies and update webpack plugin"
+            git push origin chore/prune-unused-build-deps
+          fi
