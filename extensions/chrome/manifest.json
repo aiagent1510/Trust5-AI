@@ -28,7 +28,7 @@
         "type": "module"
     },
     "host_permissions": ["<all_urls>"],
-    "permissions": ["storage", "sidePanel", "debugger", "activeTab"],
+    "permissions": ["storage", "sidePanel", "debugger", "activeTab", "tabs"],
     "side_panel": {
         "default_path": "dist/sidebar.html"
     }
