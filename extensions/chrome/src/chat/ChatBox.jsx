@@ -7,6 +7,7 @@ import { AutopilotSvg } from "./icons/AutopilotIcon";
 import storageManager from "../services/storage/storageManager";
 import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
+import { getProviderSettings } from "../services/ai/providerRouter";
 
 const ChatBox = ({
     isOperating,
@@ -25,11 +26,15 @@ const ChatBox = ({
     // Function to check API keys
     const checkApiKeys = async () => {
         try {
-            const anthropicKey = await storageManager.getValue(
-                StorageCategoryEnum.ApiKeys,
-                "anthropic"
-            );
-            setHasApiKeys(!!anthropicKey);
+            const settings = await getProviderSettings();
+            const provider = settings.provider;
+            if (provider === "ollama" || provider === "openai-compatible") {
+                setHasApiKeys(true);
+                return;
+            }
+            const keyName = provider === "openai" ? "openai" : provider === "gemini" ? "gemini" : "anthropic";
+            const key = await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
+            setHasApiKeys(!!key);
         } catch (error) {
             console.error("[ChatBox] Error checking API keys:", error);
             setHasApiKeys(false);
@@ -134,12 +139,12 @@ const ChatBox = ({
                         disabled={initializedChat}
                         title={
                             isCopilotMode
-                                ? "Switch to Autopilot mode"
-                                : "Switch to Copilot mode"
+                                ? "Switch to Browser agent"
+                                : "Switch to Assistant chat"
                         }
                     >
                         <AutopilotSvg />
-                        Autopilot
+                        {isCopilotMode ? "Assistant" : "Browser agent"}
                     </button>
                     {initializedChat && (
                         <button
