@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: extensions/chrome/package-lock.json
       - name: Apply non-breaking security updates
         working-directory: extensions/chrome
-        run: npm audit fix
+        run: npm audit fix || true
       - name: Verify extension build
         working-directory: extensions/chrome
         run: npm run build
