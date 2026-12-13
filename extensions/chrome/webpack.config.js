@@ -38,6 +38,7 @@ module.exports = {
                 { from: "src/sidebar.html", to: "sidebar.html" },
                 { from: "src/options.html", to: "options.html" },
                 { from: "images", to: "images" },
+                { from: "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", to: "pdf.worker.mjs" },
                 {
                     from: "manifest.json",
                     to: "manifest.json",
