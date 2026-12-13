@@ -24,6 +24,7 @@ jobs:
         run: |
           npm uninstall @babel/cli html-webpack-plugin webpack-dev-server
           npm install --save-dev copy-webpack-plugin@^14.0.0
+          npm install retry@^0.13.1
           npm audit fix || true
       - name: Verify extension build
         working-directory: extensions/chrome
