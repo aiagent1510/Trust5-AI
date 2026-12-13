@@ -1,4 +1,4 @@
-import { chatCompletion } from "../../../services/ai/providerRouter";
+import { chatCompletionStream } from "../../../services/ai/providerRouter";
 
 /**
  * Handles ordinary assistant chat independently of the browser-control agent.
@@ -7,13 +7,22 @@ import { chatCompletion } from "../../../services/ai/providerRouter";
 export async function handleTrust5Chat(message) {
     const conversation = Array.isArray(message.conversation) ? message.conversation : [];
     try {
-        const answer = await chatCompletion(conversation);
-        chrome.runtime.sendMessage({
-            type: "AI_RESPONSE",
-            aiMessage: answer || "The selected model returned an empty response.",
-            requestId: message.requestId,
-            tabId: message.tabId,
+        const answer = await chatCompletionStream(conversation, (chunk) => {
+            chrome.runtime.sendMessage({
+                type: "TRUST5_CHAT_CHUNK",
+                chunk,
+                requestId: message.requestId,
+                tabId: message.tabId,
+            });
         });
+        if (!answer) {
+            chrome.runtime.sendMessage({
+                type: "TRUST5_CHAT_CHUNK",
+                chunk: "The selected model returned an empty response.",
+                requestId: message.requestId,
+                tabId: message.tabId,
+            });
+        }
     } catch (error) {
         chrome.runtime.sendMessage({
             type: "TRUST5_CHAT_ERROR",
@@ -22,6 +31,6 @@ export async function handleTrust5Chat(message) {
             tabId: message.tabId,
         });
     } finally {
-        chrome.runtime.sendMessage({ type: "TRUST5_CHAT_FINISHED", requestId: message.requestId, tabId: message.tabId });
+        chrome.runtime.sendMessage({ type: "TRUST5_CHAT_FINISHED", requestId: message.requestId, tabId: message.tabId, finalText: typeof answer === "string" ? answer : "" });
     }
 }
