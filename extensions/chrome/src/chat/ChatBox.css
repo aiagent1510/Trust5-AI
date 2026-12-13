@@ -193,3 +193,6 @@
     background-color: #d7e9ff !important;
     opacity: 0.5 !important;
 }
+
+.chat-box .voice-input-button{width:auto;height:34px;padding:0 12px;border-radius:18px;background:#24384b!important;color:#dceaf7!important;border:1px solid #405c76;font-size:12px;font-weight:650;white-space:nowrap}
+.chat-box .voice-input-button.voice-listening{background:#7d2f32!important;color:#fff!important;border-color:#b94b50}
