@@ -71,6 +71,11 @@ export async function getProviderSettings() {
         temperature: Number(await preference("temperature")),
         maxTokens: Number(await preference("maxTokens")),
         systemPrompt: await preference("systemPrompt"),
+        voiceOutput: await preference("voiceOutput"),
+        voiceName: await preference("voiceName"),
+        voiceRate: Number(await preference("voiceRate")),
+        voiceVolume: Number(await preference("voiceVolume")),
+        handsFree: await preference("handsFree"),
     };
 }
 
