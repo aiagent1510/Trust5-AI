@@ -237,7 +237,7 @@ const ChatApp = () => {
             console.log("[ChatApp] Removing chrome runtime message listener");
             chrome.runtime.onMessage.removeListener(handleSidekickMessage);
         };
-    }, []);
+    }, [activeTabId]);
 
     const handleSendMessage = (text) => {
         console.log(
@@ -295,7 +295,7 @@ const ChatApp = () => {
     const handleToggleCopilot = (newAssistantState) => {
         setIsAssistantMode(newAssistantState);
         if (!newAssistantState) {
-            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true });
+            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId: activeTabId });
         }
     };
 
