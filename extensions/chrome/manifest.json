@@ -2,7 +2,7 @@
     "manifest_version": 3,
     "name": "Trust5 AI Assistant",
     "description": "Your private AI assistant with local and online model support",
-    "version": "0.0.10",
+    "version": "0.1.0",
     "icons": {
         "128": "images/icon128.png",
         "512": "images/icon512.png"
@@ -19,16 +19,28 @@
     },
     "content_scripts": [
         {
-            "js": ["dist/main.bundle.js"],
-            "matches": ["<all_urls>"]
+            "js": [
+                "dist/main.bundle.js"
+            ],
+            "matches": [
+                "<all_urls>"
+            ]
         }
     ],
     "background": {
         "service_worker": "dist/background.bundle.js",
         "type": "module"
     },
-    "host_permissions": ["<all_urls>"],
-    "permissions": ["storage", "sidePanel", "debugger", "activeTab", "tabs"],
+    "host_permissions": [
+        "<all_urls>"
+    ],
+    "permissions": [
+        "storage",
+        "sidePanel",
+        "debugger",
+        "activeTab",
+        "tabs"
+    ],
     "side_panel": {
         "default_path": "dist/sidebar.html"
     }
