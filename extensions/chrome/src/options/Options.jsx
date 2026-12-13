@@ -1,191 +1,157 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
-import { StorageCategoryEnum } from "../services/storage/enums";
+import { StorageCategoryEnum as C } from "../services/storage/enums";
+import { listOllamaModels } from "../services/ai/providerRouter";
 
-const Options = () => {
-    const [apiKey, setApiKey] = useState("");
-    const [savedKey, setSavedKey] = useState("");
-    const [isSaving, setIsSaving] = useState(false);
-    const [createdDate, setCreatedDate] = useState("");
-
-    // Load the saved API key when component mounts
-    useEffect(() => {
-        const loadApiKey = async () => {
-            try {
-                const key = await storageManager.getValue(
-                    StorageCategoryEnum.ApiKeys,
-                    "anthropic"
-                );
-
-                // Also load creation date if a key exists
-                if (key) {
-                    const date = await storageManager.getValue(
-                        StorageCategoryEnum.ApiKeys,
-                        "anthropic_created_at"
-                    );
-                    setCreatedDate(date || formatCurrentDate());
-                }
-
-                setSavedKey(key || "");
-            } catch (error) {
-                console.error("Error loading API key:", error);
-            }
-        };
-
-        loadApiKey();
-    }, []);
-
-    const formatCurrentDate = () => {
-        const date = new Date();
-        const month = date.toLocaleString("default", { month: "short" });
-        const day = date.getDate();
-        const year = date.getFullYear();
-        return `${month} ${day}, ${year}`;
-    };
-
-    const handleSaveKey = async () => {
-        try {
-            setIsSaving(true);
-            const currentDate = formatCurrentDate();
-
-            await storageManager.setValue(
-                StorageCategoryEnum.ApiKeys,
-                "anthropic",
-                apiKey
-            );
-
-            await storageManager.setValue(
-                StorageCategoryEnum.ApiKeys,
-                "anthropic_created_at",
-                currentDate
-            );
-
-            setSavedKey(apiKey);
-            setCreatedDate(currentDate);
-            setApiKey("");
-        } catch (error) {
-            console.error("Error saving API key:", error);
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const handleDeleteKey = async () => {
-        try {
-            setIsSaving(true);
-            await storageManager.setValue(
-                StorageCategoryEnum.ApiKeys,
-                "anthropic",
-                ""
-            );
-
-            await storageManager.setValue(
-                StorageCategoryEnum.ApiKeys,
-                "anthropic_created_at",
-                ""
-            );
-
-            setSavedKey("");
-            setCreatedDate("");
-        } catch (error) {
-            console.error("Error deleting API key:", error);
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    // Display only the first few characters and last few characters of the API key
-    const maskApiKey = (key) => {
-        if (!key) return "";
-        const prefix = key.substring(0, 8);
-        return `${prefix}...`;
-    };
-
-    return (
-        <div className="options-container">
-            <div className="options-layout">
-                <aside className="options-sidebar">
-                    <div className="brand-logo">OpenSidekick</div>
-                    <nav>
-                        <ul>
-                            <li className="active">API Keys</li>
-                        </ul>
-                    </nav>
-                </aside>
-                <main className="options-content">
-                    <div className="api-keys-card">
-                        <h2>API keys</h2>
-                        <p className="api-keys-description">
-                            API keys are stored locally and used to power the
-                            computer using agent. OpenSidekick currently
-                            supports only Anthropic's API.
-                        </p>
-
-                        <div className="api-key-form">
-                            {!savedKey && (
-                                <div className="input-with-button">
-                                    <input
-                                        type="password"
-                                        value={apiKey}
-                                        onChange={(e) =>
-                                            setApiKey(e.target.value)
-                                        }
-                                        placeholder="Enter your Anthropic API key"
-                                        className="api-key-input"
-                                        onKeyDown={(e) => {
-                                            if (
-                                                e.key === "Enter" &&
-                                                apiKey &&
-                                                !isSaving
-                                            ) {
-                                                handleSaveKey();
-                                            }
-                                        }}
-                                    />
-                                    <button
-                                        onClick={handleSaveKey}
-                                        disabled={!apiKey || isSaving}
-                                        className="save-button"
-                                    >
-                                        {isSaving ? "Saving..." : "Save Key"}
-                                    </button>
-                                </div>
-                            )}
-
-                            {savedKey && (
-                                <div className="api-keys-table">
-                                    <div className="table-header">
-                                        <div className="table-cell">KEY</div>
-                                        <div className="table-cell">
-                                            CREATED AT
-                                        </div>
-                                        <div className="table-cell">MANAGE</div>
-                                    </div>
-                                    <div className="table-row">
-                                        <div className="table-cell key-cell">
-                                            {maskApiKey(savedKey)}
-                                        </div>
-                                        <div className="table-cell">
-                                            {createdDate}
-                                        </div>
-                                        <div className="table-cell">
-                                            <button
-                                                onClick={handleDeleteKey}
-                                                className="delete-button"
-                                            >
-                                                Delete Key
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </main>
-            </div>
-        </div>
-    );
+const defaults = {
+    provider: "ollama",
+    model: "gemma4:e4b",
+    ollamaBaseUrl: "http://localhost:11434",
+    openaiBaseUrl: "https://api.openai.com/v1",
+    openaiModel: "gpt-4o-mini",
+    anthropicModel: "claude-3-7-sonnet-20250219",
+    geminiModel: "gemini-2.5-flash",
+    temperature: 0.7,
+    maxTokens: 4096,
+    systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty."
 };
 
-export default Options;
+const keyFields = [
+    { key: "openai", label: "OpenAI API key" },
+    { key: "anthropic", label: "Anthropic API key" },
+    { key: "gemini", label: "Google Gemini API key" },
+    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" }
+];
+
+export default function Options() {
+    const [settings, setSettings] = useState(defaults);
+    const [keys, setKeys] = useState({});
+    const [draftKeys, setDraftKeys] = useState({});
+    const [models, setModels] = useState([]);
+    const [busy, setBusy] = useState(false);
+    const [status, setStatus] = useState("Loading your settings…");
+
+    useEffect(() => {
+        (async () => {
+            try {
+                const prefs = await storageManager.getCategoryValues(C.Preferences);
+                const loaded = { ...defaults };
+                Object.keys(defaults).forEach((key) => {
+                    if (prefs[key] !== undefined) loaded[key] = prefs[key];
+                });
+                setSettings(loaded);
+                const saved = {};
+                for (const field of keyFields) {
+                    saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
+                }
+                setKeys(saved);
+                setStatus("Settings loaded on this device.");
+            } catch (error) {
+                setStatus("Could not load settings: " + error.message);
+            }
+        })();
+    }, []);
+
+    const update = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
+
+    const save = async () => {
+        setBusy(true);
+        setStatus("Saving securely…");
+        try {
+            for (const [key, value] of Object.entries(settings)) {
+                await storageManager.setValue(C.Preferences, key, value);
+            }
+            for (const [key, value] of Object.entries(draftKeys)) {
+                if (value.trim()) await storageManager.setValue(C.ApiKeys, key, value.trim());
+            }
+            const saved = { ...keys };
+            for (const [key, value] of Object.entries(draftKeys)) if (value.trim()) saved[key] = value.trim();
+            setKeys(saved);
+            setDraftKeys({});
+            setStatus("Saved. Your provider and model settings are ready.");
+        } catch (error) {
+            setStatus("Save failed: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const removeKey = async (key) => {
+        setBusy(true);
+        try {
+            await storageManager.removeValue(C.ApiKeys, key);
+            setKeys((current) => ({ ...current, [key]: "" }));
+            setDraftKeys((current) => ({ ...current, [key]: "" }));
+            setStatus("API key removed from this browser profile.");
+        } catch (error) {
+            setStatus("Could not remove key: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const discoverModels = async () => {
+        setBusy(true);
+        setStatus("Connecting to Ollama…");
+        try {
+            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            setModels(found);
+            setStatus(found.length ? "Found " + found.length + " local model(s)." : "Ollama is reachable but no models are installed.");
+        } catch (error) {
+            setStatus(error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "openai" || settings.provider === "openai-compatible" ? "openaiModel" : "model";
+    const activeModel = settings[activeModelKey];
+
+    return (
+        <div className="trust5-settings">
+            <aside className="trust5-sidebar">
+                <div className="trust5-brand"><span className="trust5-mark">T5</span><div><strong>Trust5</strong><small>AI assistant</small></div></div>
+                <div className="trust5-nav-active">Model & providers</div>
+                <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
+            </aside>
+            <main className="trust5-main">
+                <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
+                    <label>Provider</label>
+                    <select value={settings.provider} onChange={(e) => update("provider", e.target.value)}>
+                        <option value="ollama">Ollama · local models</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic Claude</option>
+                        <option value="gemini">Google Gemini</option>
+                        <option value="openai-compatible">OpenAI-compatible server</option>
+                    </select>
+                    {settings.provider === "ollama" && <>
+                        <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Keep Ollama running on your PC.</span></div>
+                        {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
+                        <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
+                    </>}
+                    {(settings.provider === "openai" || settings.provider === "openai-compatible") && <>
+                        <label>API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => update("openaiBaseUrl", e.target.value)} />
+                        <label>Model name</label><input value={settings.openaiModel} onChange={(e) => update("openaiModel", e.target.value)} />
+                    </>}
+                    {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
+                    {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
+                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
+                    <div className="trust5-grid"><div><label>Temperature · {settings.temperature}</label><input type="range" min="0" max="2" step="0.1" value={settings.temperature} onChange={(e) => update("temperature", Number(e.target.value))} /></div><div><label>Maximum output tokens</label><input type="number" min="256" max="32768" step="256" value={settings.maxTokens} onChange={(e) => update("maxTokens", Number(e.target.value))} /></div></div>
+                    <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
+                </section>
+                <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
+                <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>
+            </main>
+        </div>
+    );
+}
