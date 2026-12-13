@@ -231,3 +231,130 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
     }
     return true;
 }
+
+
+async function consumeProviderStream(response, provider, onChunk, label) {
+    if (!response.ok) {
+        const raw = await response.text();
+        let detail = raw;
+        try {
+            const data = JSON.parse(raw);
+            detail = data?.error?.message || data?.error || data?.message || raw;
+        } catch (_) { /* retain response text */ }
+        throw new Error(label + " returned " + response.status + ": " + detail);
+    }
+    if (!response.body) throw new Error(label + " does not support streamed responses in this browser.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let complete = "";
+
+    const emit = (chunk) => {
+        if (!chunk) return;
+        complete += chunk;
+        onChunk(chunk);
+    };
+
+    const parseLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        if (provider === "ollama") {
+            let event;
+            try { event = JSON.parse(trimmed); } catch (_) { return; }
+            if (event.error) throw new Error(event.error);
+            emit(event.message?.content || event.response || "");
+            return;
+        }
+        if (!trimmed.startsWith("data:")) return;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") return;
+        let event;
+        try { event = JSON.parse(payload); } catch (_) { return; }
+        if (provider === "anthropic") {
+            if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
+            if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
+        } else if (provider === "gemini") {
+            const text = (event.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
+            emit(text);
+        } else {
+            const text = event.choices?.[0]?.delta?.content;
+            if (typeof text === "string") emit(text);
+        }
+    };
+
+    while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) parseLine(line);
+        if (done) break;
+    }
+    if (buffer.trim()) parseLine(buffer);
+    return complete;
+}
+
+/** Stream assistant output from the selected local or hosted provider. */
+export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
+    const settings = await getProviderSettings();
+    const provider = overrides.provider || settings.provider;
+    const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
+    const history = normalizeMessages(messages, systemPrompt);
+    const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
+    const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
+    let url;
+    let headers = { "Content-Type": "application/json" };
+    let body;
+
+    if (provider === "ollama") {
+        url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
+        body = { model: overrides.model || settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
+    } else if (provider === "openai" || provider === "openai-compatible") {
+        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
+        if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
+        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
+        if (key) headers.Authorization = "Bearer " + key;
+        body = { model: overrides.model || settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
+    } else if (provider === "anthropic") {
+        const key = await apiKey("anthropic");
+        if (!key) throw new Error("Add your Anthropic API key in Trust5 settings.");
+        url = "https://api.anthropic.com/v1/messages";
+        headers["x-api-key"] = key;
+        headers["anthropic-version"] = "2023-06-01";
+        headers["anthropic-dangerous-direct-browser-access"] = "true";
+        body = {
+            model: overrides.model || settings.anthropicModel,
+            max_tokens: maxTokens,
+            temperature,
+            system: history.find((m) => m.role === "system")?.content || systemPrompt,
+            messages: history.filter((m) => m.role !== "system"),
+            stream: true,
+        };
+    } else if (provider === "gemini") {
+        const key = await apiKey("gemini");
+        if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
+        const model = overrides.model || settings.geminiModel;
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
+        body = {
+            systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || systemPrompt }] },
+            contents: history.filter((m) => m.role !== "system").map((m) => ({
+                role: m.role === "assistant" ? "model" : "user",
+                parts: [{ text: m.content }],
+            })),
+            generationConfig: { temperature, maxOutputTokens: maxTokens },
+        };
+    } else {
+        throw new Error("Unsupported Trust5 provider: " + provider);
+    }
+
+    let response;
+    try {
+        response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    } catch (error) {
+        if (provider === "ollama") {
+            throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+        }
+        throw new Error("Could not connect to " + provider + ": " + error.message);
+    }
+    return consumeProviderStream(response, provider, onChunk, provider);
+}
