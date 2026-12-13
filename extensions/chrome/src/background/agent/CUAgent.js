@@ -42,7 +42,13 @@ export class CUAgent {
     /**
      * Process a user message
      */
-    async processUserMessage(text) {
+    async processUserMessage(text, tabId = null) {
+        if (tabId !== null && state.agentTabId !== tabId) {
+            console.log("[CUAgent] Switching agent context to tab:", tabId);
+            this.trajectory.reset();
+        state.agentTabId = null;
+            state.agentTabId = tabId;
+        }
         console.log("[CUAgent] Processing user message:", text);
         let result, type;
 
