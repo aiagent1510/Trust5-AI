@@ -1,4 +1,5 @@
 import { CUAgent } from "../CUAgent.js";
+import { handleTrust5Chat } from "./trust5Chat";
 
 /**
  * Sets up all message listeners for the extension
@@ -10,6 +11,10 @@ export function setupAgentMessageListeners() {
         const agent = CUAgent.getInstance();
 
         switch (message.type) {
+            case "TRUST5_CHAT":
+                handleTrust5Chat(message);
+                break;
+
             case "USER_MESSAGE":
                 agent.processUserMessage(message.text);
                 break;
