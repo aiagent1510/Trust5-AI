@@ -26,6 +26,11 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        openai_compatible: {
+            description: "Optional API key for OpenAI-compatible endpoints",
+            defaultValue: "",
+            sensitive: true,
+        },
     },
 
     [StorageCategoryEnum.Preferences]: {
@@ -44,6 +49,16 @@ export const STORAGE_SCHEMA = {
             defaultValue: "right",
             sensitive: false,
         },
+        provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
+        model: { description: "Selected local model name", defaultValue: "gemma4:e4b", sensitive: false },
+        ollamaBaseUrl: { description: "Ollama server base URL", defaultValue: "http://localhost:11434", sensitive: false },
+        openaiBaseUrl: { description: "OpenAI-compatible API base URL", defaultValue: "https://api.openai.com/v1", sensitive: false },
+        openaiModel: { description: "OpenAI-compatible model name", defaultValue: "gpt-4o-mini", sensitive: false },
+        anthropicModel: { description: "Anthropic model name", defaultValue: "claude-3-7-sonnet-20250219", sensitive: false },
+        geminiModel: { description: "Gemini model name", defaultValue: "gemini-2.5-flash", sensitive: false },
+        temperature: { description: "Model temperature", defaultValue: 0.7, sensitive: false },
+        maxTokens: { description: "Maximum generated tokens", defaultValue: 4096, sensitive: false },
+        systemPrompt: { description: "Assistant system prompt", defaultValue: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.", sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {
