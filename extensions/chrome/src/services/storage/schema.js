@@ -59,6 +59,11 @@ export const STORAGE_SCHEMA = {
         temperature: { description: "Model temperature", defaultValue: 0.7, sensitive: false },
         maxTokens: { description: "Maximum generated tokens", defaultValue: 4096, sensitive: false },
         systemPrompt: { description: "Assistant system prompt", defaultValue: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.", sensitive: false },
+        voiceOutput: { description: "Speak assistant responses aloud", defaultValue: false, sensitive: false },
+        voiceName: { description: "Preferred speech synthesis voice", defaultValue: "", sensitive: false },
+        voiceRate: { description: "Speech playback rate", defaultValue: 1, sensitive: false },
+        voiceVolume: { description: "Speech playback volume", defaultValue: 1, sensitive: false },
+        handsFree: { description: "Keep microphone listening after user activation", defaultValue: false, sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {
