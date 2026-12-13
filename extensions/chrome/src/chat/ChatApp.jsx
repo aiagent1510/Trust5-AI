@@ -150,6 +150,7 @@ const ChatApp = () => {
         console.log("[ChatApp] Setting up message listeners");
 
         const handleSidekickMessage = (message) => {
+            if (message.tabId !== undefined && activeTabId !== null && message.tabId !== activeTabId) return;
             console.log(`[ChatApp] Received message of type: ${message.type}`);
 
             if (message.type === "AI_RESPONSE") {
@@ -261,16 +262,16 @@ const ChatApp = () => {
                     .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
                 { role: "user", content: text },
             ];
-            chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId: Date.now().toString() });
+            chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId: Date.now().toString(), tabId: activeTabId });
         } else {
-            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text });
+            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: activeTabId });
         }
     };
 
     const handleStopOperation = () => {
         console.log("[ChatApp] Handling stop operation");
 
-        chrome.runtime.sendMessage({ type: "STOP_AGENT" });
+        chrome.runtime.sendMessage({ type: "STOP_AGENT", tabId: activeTabId });
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         console.log("[ChatApp] STOP_AGENT message sent to background");
 
@@ -281,7 +282,7 @@ const ChatApp = () => {
     const handleReset = () => {
         console.log("[ChatApp] Handling reset");
 
-        chrome.runtime.sendMessage({ type: "RESET_AGENT" });
+        chrome.runtime.sendMessage({ type: "RESET_AGENT", tabId: activeTabId });
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         console.log("[ChatApp] RESET_AGENT message sent to background");
 
