@@ -15,7 +15,7 @@ Current product version: **0.1.0**. The latest dependency cleanup removed unused
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
 - Browser speech recognition for microphone input, optional continuous listening after explicit activation, and configurable spoken responses.
-- Text/code file attachments for common source and document text formats.
+- Local extraction for text/code, PDF, DOCX, XLSX and ZIP archives containing supported documents.
 - Original browser-agent capability retained as a separate mode.
 
 ## Local installation (developer build)
