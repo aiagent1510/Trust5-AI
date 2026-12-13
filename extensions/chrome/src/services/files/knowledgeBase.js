@@ -185,7 +185,7 @@ export async function searchKnowledgeBase(query, options = {}) {
             const unique = new Set(chunk.terms || tokenize(chunk.content));
             unique.forEach((term) => documentFrequency.set(term, (documentFrequency.get(term) || 0) + 1));
         });
-        const total = Math.max(chunks.length, documentFrequency.size);
+        const total = chunks.length;
         const scored = chunks.map((chunk) => {
             const chunkTerms = chunk.terms || tokenize(chunk.content);
             const frequencies = new Map();
