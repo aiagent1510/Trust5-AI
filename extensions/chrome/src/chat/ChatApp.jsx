@@ -307,13 +307,11 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            {!initializedChat && (
-                <div className="options-button-container">
-                    <div className="options-button" onClick={openOptionsPage}>
-                        <SettingsSvg />
-                    </div>
+            <div className="options-button-container">
+                <div className="options-button" onClick={openOptionsPage} title="Trust5 settings">
+                    <SettingsSvg />
                 </div>
-            )}
+            </div>
 
             <div className="messages-container">
                 {messages.map((msg, index) => {
