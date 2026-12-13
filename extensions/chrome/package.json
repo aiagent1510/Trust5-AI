@@ -1,14 +1,14 @@
 {
-    "name": "opensidekick",
-    "version": "0.0.10",
-    "description": "A browser-based AI sidekick",
+    "name": "trust5-ai-assistant",
+    "version": "0.1.0",
+    "description": "Trust5 AI assistant for Chrome with local and online model support",
     "main": "index.js",
     "scripts": {
         "build": "webpack"
     },
     "keywords": [],
-    "author": "Omer Hefets",
-    "license": "ISC",
+    "author": "Trust5",
+    "license": "Apache-2.0",
     "dependencies": {
         "@anthropic-ai/sdk": "^0.40.1",
         "react": "^18.0.0",
