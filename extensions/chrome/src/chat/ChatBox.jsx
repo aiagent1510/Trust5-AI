@@ -20,6 +20,8 @@ const ChatBox = ({
 }) => {
     const [inputValue, setInputValue] = useState("");
     const textareaRef = useRef(null);
+    const recognitionRef = useRef(null);
+    const [isListening, setIsListening] = useState(false);
     const [hasApiKeys, setHasApiKeys] = useState(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -85,6 +87,61 @@ const ChatBox = ({
         });
     };
 
+    const toggleVoiceInput = async () => {
+        if (recognitionRef.current) {
+            const active = recognitionRef.current;
+            recognitionRef.current = null;
+            active.stop();
+            setIsListening(false);
+            return;
+        }
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            window.alert("Speech recognition is not available in this version of Chrome.");
+            return;
+        }
+        try {
+            const voiceSettings = await getProviderSettings();
+            const recognition = new SpeechRecognition();
+            recognition.lang = navigator.language || "en-GB";
+            recognition.interimResults = true;
+            recognition.continuous = !!voiceSettings.handsFree;
+            recognition.onresult = (event) => {
+                let transcript = "";
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) transcript += event.results[i][0].transcript;
+                }
+                if (transcript.trim()) {
+                    setInputValue((current) => (current.trim() ? current.trim() + " " : "") + transcript.trim());
+                }
+            };
+            recognition.onerror = (event) => {
+                if (event.error !== "no-speech" && event.error !== "aborted") console.warn("[Trust5] Speech recognition error:", event.error);
+            };
+            recognition.onend = () => {
+                if (recognitionRef.current === recognition && voiceSettings.handsFree) {
+                    try { recognition.start(); } catch (_) { /* browser may still be closing the prior session */ }
+                } else if (recognitionRef.current === recognition) {
+                    recognitionRef.current = null;
+                    setIsListening(false);
+                }
+            };
+            recognitionRef.current = recognition;
+            recognition.start();
+            setIsListening(true);
+        } catch (error) {
+            window.alert("Could not start microphone: " + error.message);
+        }
+    };
+
+    useEffect(() => () => {
+        if (recognitionRef.current) {
+            recognitionRef.current.onend = null;
+            recognitionRef.current.stop();
+            recognitionRef.current = null;
+        }
+    }, []);
+
     const handleSubmit = (e) => {
         e.preventDefault();
         if (inputValue.trim() && !isOperating && hasApiKeys) {
@@ -130,6 +187,9 @@ const ChatBox = ({
                     />
                 </div>
                 <div className="buttons-container">
+                    <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
+                        {isListening ? "Stop mic" : "Mic"}
+                    </button>
                     <button
                         type="button"
                         className={`mode-toggle-button ${
