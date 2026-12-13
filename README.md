@@ -4,12 +4,18 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 
 ## Current build
 
+Current product version: **0.1.0**. The latest dependency cleanup removed unused vulnerable build tools; CI reports zero npm audit vulnerabilities and a successful webpack build.
+
 - Trust5-branded Chrome extension and settings page.
 - Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
 - Ollama model discovery through the local tags endpoint.
 - Provider/model, endpoint, generation and system-prompt preferences.
+- Ollama local model discovery and streamed model downloads.
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
+- Assistant conversations persisted separately by browser tab.
+- Browser speech recognition for microphone input, optional continuous listening after explicit activation, and configurable spoken responses.
+- Text/code file attachments for common source and document text formats.
 - Original browser-agent capability retained as a separate mode.
 
 ## Local installation (developer build)
