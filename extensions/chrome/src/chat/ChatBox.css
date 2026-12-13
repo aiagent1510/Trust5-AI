@@ -196,3 +196,15 @@
 
 .chat-box .voice-input-button{width:auto;height:34px;padding:0 12px;border-radius:18px;background:#24384b!important;color:#dceaf7!important;border:1px solid #405c76;font-size:12px;font-weight:650;white-space:nowrap}
 .chat-box .voice-input-button.voice-listening{background:#7d2f32!important;color:#fff!important;border-color:#b94b50}
+
+
+.chat-box .voice-input-button.knowledge-active{background:#e7a23b!important;color:#171717!important;border-color:#f2bd65!important}
+.trust5-knowledge-panel{margin:10px 12px 0;padding:12px;border:1px solid rgba(230,162,59,.45);border-radius:10px;background:#fffaf1;color:#26313a;max-height:220px;overflow:auto;font-size:12px}
+.trust5-knowledge-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.trust5-knowledge-heading span,.trust5-knowledge-panel small{color:#6b7782;font-size:11px}
+.trust5-knowledge-panel p{margin:6px 0;color:#66717b}
+.trust5-knowledge-panel ul{list-style:none;margin:0;padding:0}
+.trust5-knowledge-panel li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #eee4d4}
+.trust5-knowledge-panel li span{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trust5-knowledge-panel li strong{overflow-wrap:anywhere}
+.trust5-knowledge-panel li button{width:auto;height:26px;padding:0 9px;border-radius:14px;background:#5b3333!important;color:#fff!important;font-size:11px;flex:0 0 auto}
