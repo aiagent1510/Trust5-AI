@@ -1,97 +1,64 @@
-# Adam & Eve - Your OpenSidekicks 🧑‍💻👩‍💻
+# Trust5 AI Assistant
 
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/OmerHefets/OpenSidekick)
-[![Discord](https://img.shields.io/badge/Join%20Us%20on%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/24CHBGgs)
+Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 project. This repository is the independent Trust5 development fork; the upstream project and the live Trust5 website are not modified by work here.
 
-[![Stars](https://img.shields.io/github/stars/OmerHefets/opensidekick?style=social)](https://github.com/OmerHefets/opensidekick/stargazers)
+## Current build
 
-## OpenSidekick
+- Trust5-branded Chrome extension and settings page.
+- Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
+- Ollama model discovery through the local tags endpoint.
+- Provider/model, endpoint, generation and system-prompt preferences.
+- API keys stored in the extension's existing encrypted local-storage category.
+- Separate ordinary assistant chat and browser-agent mode.
+- Original browser-agent capability retained as a separate mode.
 
-**A browser-based AI sidekick** that helps guide you through complex software and streamline workflows.
+## Local installation (developer build)
 
-Tired of spending hours searching for helper articles? Watching long tutorials to figure out basic features? Endless conversations with your favorite AI model?
+Requirements: Node.js 18 or newer and Google Chrome.
 
-Get real-time, on-screen assistance with **OpenSidekick**:
-
--   **Copilot Mode** - learn by doing, with friendly guidance
--   **Autopilot Mode** - let the agent take over and boost your productivity
-
-## Quick Demonstration
-
-<div align="center">
-  <img src="https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExOTdmcDAwMHJwaHhhOGpqeTc1NWVvNXoxdzEyaDR6MXFveW52aWhrZCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/PwhefZXwdmGh0AMULW/giphy.gif" width="600" alt="OpenSidekick Demo GIF" />
-  <p><em>A sneak peek at OpenSidekick guiding actions in real time - right in your browser.</em></p>
-</div>
-
-## ⭐ Stay Tuned
-
-If you're excited about AI sidekicks for your browser...
-
-👉 **Star this repo** ⭐ to follow progress and get notified of important updates!
-
-## ⚠️🚨 Caution: Pre-Alpha Release 🚨⚠️
-
-**This is an extremely early and buggy build. Use with caution.**  
-We're prioritizing stability and quality - rapid improvements ahead.
-
-> _“If you're not embarrassed by your MVP, you’ve launched too late.”_
-
-### Known Issues
-
-❌ Requires frequent resets between runs  
-❌ Does not handle tab management correctly  
-🔥 Fixes are actively in progress!
-
-## Development Guide
-
-### Prerequisites
-
--   Node.js (v16 or later)
--   Git
--   Chrome browser
-
-### Getting Started
-
-1. Fork and clone the repository:
-
-```bash
-git clone https://github.com/<yourusername>/OpenSidekick.git
-cd OpenSidekick
-```
-
-2. Install dependencies:
-
-```bash
-npm install
-```
-
-3. Make your changes to the codebase & run build:
-
-```bash
+```powershell
 cd extensions/chrome
+npm ci
 npm run build
 ```
 
-4. Test your changes locally:
+Then open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`.
 
-    - Open Chrome and navigate to `chrome://extensions/`
-    - Enable "Developer mode" (toggle in top-right)
-    - Click "Load unpacked" and select the `extensions/chrome/dist` folder
-    - The extension should now appear in your browser
+To update after pulling changes, run the build again and press Reload on the extension card.
 
-## Watch the Demo
+## Configure a provider
 
-<div align="center">
-<a href="https://youtu.be/XcM0Ed0bYTk">
-  <img src="public/figma-video-thumbnail.png" alt="Watch the demo" width="600"/>
-</a>
-</div>
+Open the extension settings from the side panel.
 
-## Install the Chrome Extension
+### Local Ollama
 
-[![Chrome Web Store](https://developer.chrome.com/static/docs/webstore/branding/image/iNEddTyWiMfLSwFD6qGq.png)](https://chromewebstore.google.com/detail/hmdomflgonjpielfaelkgmpccdfhacjc?utm_source=item-share-cb)
+1. Install and run Ollama on your PC.
+2. Pull a model, e.g. `ollama pull gemma4:e4b`.
+3. Keep the server at `http://localhost:11434` (or set your own local address).
+4. In Trust5 settings choose **Ollama**, discover installed models, select one and save.
 
-## Contributors
+Ollama must permit requests from the extension origin. If the browser blocks local requests, configure Ollama's allowed origins for your local Chrome extension. Do not expose the Ollama API to the public internet.
 
-Made by [@OmerHefets](https://github.com/OmerHefets) and future contributors.  
-Pull requests, feedback, and ideas are very welcome!
+### Online providers
+
+Add the relevant API key in Trust5 settings, choose the provider, set the model and save. Prompts sent to an online provider are processed by that provider and are not local-only.
+
+### OpenAI-compatible servers
+
+Set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`.
+
+## Security and privacy notes
+
+- Keys are stored in this browser profile using the existing extension storage encryption mechanism. This is local-at-rest obfuscation/encryption, not a server-side secrets vault or protection against malware or someone with access to the unlocked browser profile.
+- Local models keep inference on your own machine, subject to the local server and its configuration.
+- The browser agent requires powerful Chrome debugging permissions to interact with websites. Use it only on sites and tasks you trust.
+- The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
+- Do not paste credentials, private keys or confidential data into a provider unless you are comfortable with that provider processing it.
+
+## Important implementation status
+
+This is an active development build, not a production release. Provider chat and the settings UI are the first implementation milestone. Tab-isolated persistent conversations, voice input/output and hands-free controls, document ingestion (PDF/DOCX/XLSX and large files), searchable project knowledge, robust streaming/cancellation, model catalog/download management, and the separate reusable Trust5 engine/API are follow-on work. Browser and provider context limits, local hardware capacity, file parsing constraints and API quotas still apply; Trust5 does not claim unlimited files or context.
+
+## Licence
+
+The upstream project is licensed under Apache License 2.0. The original `LICENSE` and attribution are retained. Trust5 changes are maintained in this fork.
