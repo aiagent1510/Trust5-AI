@@ -18,6 +18,8 @@ const ChatApp = () => {
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
+    const [activeTabId, setActiveTabId] = useState(null);
+    const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const messagesEndRef = useRef(null);
 
@@ -57,6 +59,34 @@ const ChatApp = () => {
     useEffect(() => {
         scrollToBottom();
     }, [messages]);
+
+    useEffect(() => {
+        const updateActiveTab = () => {
+            chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+                if (tabs && tabs[0] && tabs[0].id !== undefined) setActiveTabId(tabs[0].id);
+            });
+        };
+        updateActiveTab();
+        const listener = (activeInfo) => setActiveTabId(activeInfo.tabId);
+        chrome.tabs.onActivated.addListener(listener);
+        return () => chrome.tabs.onActivated.removeListener(listener);
+    }, []);
+
+    useEffect(() => {
+        if (activeTabId === null) return;
+        const key = "trust5.chat." + activeTabId;
+        chrome.storage.local.get([key], (result) => {
+            const history = Array.isArray(result[key]) ? result[key] : [];
+            setMessages(history);
+            setInitializedChat(history.length > 0);
+            setLoadedTabId(activeTabId);
+        });
+    }, [activeTabId]);
+
+    useEffect(() => {
+        if (activeTabId === null || loadedTabId !== activeTabId) return;
+        chrome.storage.local.set({ ["trust5.chat." + activeTabId]: messages });
+    }, [messages, activeTabId, loadedTabId]);
 
     useEffect(() => {
         console.log("[ChatApp] Running initialization effect");
