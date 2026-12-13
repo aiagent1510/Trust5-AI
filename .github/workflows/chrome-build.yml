@@ -1,0 +1,31 @@
+name: Chrome extension build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Install dependencies
+        working-directory: extensions/chrome
+        run: npm ci
+      - name: Build extension
+        working-directory: extensions/chrome
+        run: npm run build
+      - name: Upload unpacked extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust5-chrome-extension
+          path: extensions/chrome/dist/
+          if-no-files-found: error
