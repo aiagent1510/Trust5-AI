@@ -8,6 +8,7 @@ import storageManager from "../services/storage/storageManager";
 import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import { getProviderSettings } from "../services/ai/providerRouter";
+import { extractDocumentFile } from "../services/files/documentIngestion";
 
 const ChatBox = ({
     isOperating,
@@ -90,16 +91,14 @@ const ChatBox = ({
 
     const handleFiles = async (event) => {
         const files = Array.from(event.target.files || []);
-        const supported = /\.(txt|md|markdown|csv|tsv|json|xml|html|htm|js|jsx|ts|tsx|css|py|sql|log|yaml|yml|toml|ini|sh|ps1)$/i;
         const extracted = [];
         for (const file of files) {
-            if (!supported.test(file.name)) {
-                window.alert(file.name + " is not a supported text format yet. PDF, Word, Excel and image extraction are being added in a later file-ingestion milestone.");
-                continue;
-            }
             try {
-                const text = await file.text();
-                extracted.push("----- FILE: " + file.name + " -----\n" + text + "\n----- END FILE: " + file.name + " -----");
+                const text = await extractDocumentFile(file);
+                if (text.trim()) {
+                    const note = text.length > 120000 ? "\n[Large document: the selected model's context limit may prevent considering every part at once.]" : "";
+                    extracted.push("----- FILE: " + file.name + " -----\n" + text + note + "\n----- END FILE: " + file.name + " -----");
+                }
             } catch (error) {
                 window.alert("Could not read " + file.name + ": " + error.message);
             }
@@ -209,7 +208,7 @@ const ChatBox = ({
                         rows="1"
                     />
                 </div>
-                <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1" onChange={handleFiles} />
+                <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
                 <div className="buttons-container">
                     <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title="Attach text or code files" aria-label="Attach files">Attach</button>
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
