@@ -37,6 +37,27 @@ module.exports = {
             patterns: [
                 { from: "src/sidebar.html", to: "sidebar.html" },
                 { from: "src/options.html", to: "options.html" },
+                { from: "images", to: "images" },
+                {
+                    from: "manifest.json",
+                    to: "manifest.json",
+                    transform(content) {
+                        const manifest = JSON.parse(content.toString());
+                        if (manifest.background?.service_worker) {
+                            manifest.background.service_worker = manifest.background.service_worker.replace(/^dist\\//, "");
+                        }
+                        if (manifest.options_ui?.page) {
+                            manifest.options_ui.page = manifest.options_ui.page.replace(/^dist\\//, "");
+                        }
+                        if (manifest.side_panel?.default_path) {
+                            manifest.side_panel.default_path = manifest.side_panel.default_path.replace(/^dist\\//, "");
+                        }
+                        (manifest.content_scripts || []).forEach((script) => {
+                            script.js = (script.js || []).map((file) => file.replace(/^dist\\//, ""));
+                        });
+                        return JSON.stringify(manifest, null, 4);
+                    },
+                },
             ],
         }),
     ],
