@@ -1,0 +1,178 @@
+import storageManager from "../storage/storageManager";
+import { StorageCategoryEnum } from "../storage/enums";
+
+const PREF = StorageCategoryEnum.Preferences;
+const KEYS = StorageCategoryEnum.ApiKeys;
+
+const DEFAULTS = {
+    provider: "ollama",
+    model: "gemma4:e4b",
+    ollamaBaseUrl: "http://localhost:11434",
+    openaiBaseUrl: "https://api.openai.com/v1",
+    openaiModel: "gpt-4o-mini",
+    anthropicModel: "claude-3-7-sonnet-20250219",
+    geminiModel: "gemini-2.5-flash",
+    temperature: 0.7,
+    maxTokens: 4096,
+    systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
+};
+
+const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
+
+async function preference(key) {
+    const value = await storageManager.getValue(PREF, key);
+    return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
+}
+
+async function apiKey(provider) {
+    return storageManager.getValue(KEYS, provider);
+}
+
+async function requestJson(url, options, label) {
+    let response;
+    try {
+        response = await fetch(url, options);
+    } catch (error) {
+        if (label === "Ollama") {
+            throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
+        }
+        throw new Error("Could not connect to " + label + ": " + error.message);
+    }
+    const raw = await response.text();
+    let data = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
+    if (!response.ok) {
+        const detail = data?.error?.message || data?.error || data?.message || response.statusText;
+        throw new Error(label + " returned " + response.status + ": " + detail);
+    }
+    return data;
+}
+
+function normalizeMessages(messages, systemPrompt) {
+    const safe = Array.isArray(messages) ? messages : [];
+    return [
+        { role: "system", content: systemPrompt },
+        ...safe.filter((m) => ["user", "assistant", "system"].includes(m.role))
+            .map((m) => ({ role: m.role, content: String(m.content ?? "") })),
+    ];
+}
+
+export async function getProviderSettings() {
+    const provider = await preference("provider");
+    const model = await preference("model");
+    return {
+        provider,
+        model,
+        ollamaBaseUrl: await preference("ollamaBaseUrl"),
+        openaiBaseUrl: await preference("openaiBaseUrl"),
+        openaiModel: await preference("openaiModel"),
+        anthropicModel: await preference("anthropicModel"),
+        geminiModel: await preference("geminiModel"),
+        temperature: Number(await preference("temperature")),
+        maxTokens: Number(await preference("maxTokens")),
+        systemPrompt: await preference("systemPrompt"),
+    };
+}
+
+export async function listOllamaModels(baseUrl) {
+    const url = trimSlash(baseUrl || DEFAULTS.ollamaBaseUrl) + "/api/tags";
+    const data = await requestJson(url, { method: "GET" }, "Ollama");
+    return (data.models || []).map((item) => ({
+        name: item.name,
+        size: item.size,
+        modifiedAt: item.modified_at,
+        family: item.details?.family,
+        parameterSize: item.details?.parameter_size,
+        quantization: item.details?.quantization_level,
+    }));
+}
+
+export async function chatCompletion(messages, overrides = {}) {
+    const settings = await getProviderSettings();
+    const provider = overrides.provider || settings.provider;
+    const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
+    const history = normalizeMessages(messages, systemPrompt);
+    const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
+    const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
+
+    if (provider === "ollama") {
+        const model = overrides.model || settings.model;
+        if (!model) throw new Error("Choose an Ollama model in Trust5 settings.");
+        const data = await requestJson(trimSlash(settings.ollamaBaseUrl) + "/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                model,
+                messages: history,
+                stream: false,
+                options: { temperature, num_predict: maxTokens },
+            }),
+        }, "Ollama");
+        return data.message?.content || data.response || "";
+    }
+
+    if (provider === "openai" || provider === "openai-compatible") {
+        const key = await apiKey("openai");
+        if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
+        const model = overrides.model || settings.openaiModel;
+        const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...(key ? { Authorization: "Bearer " + key } : {}),
+            },
+            body: JSON.stringify({ model, messages: history, temperature, max_tokens: maxTokens }),
+        }, "OpenAI-compatible provider");
+        return data.choices?.[0]?.message?.content || "";
+    }
+
+    if (provider === "anthropic") {
+        const key = await apiKey("anthropic");
+        if (!key) throw new Error("Add your Anthropic API key in Trust5 settings.");
+        const model = overrides.model || settings.anthropicModel;
+        const system = history.find((m) => m.role === "system")?.content || systemPrompt;
+        const data = await requestJson("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-api-key": key,
+                "anthropic-version": "2023-06-01",
+                "anthropic-dangerous-direct-browser-access": "true",
+            },
+            body: JSON.stringify({
+                model,
+                max_tokens: maxTokens,
+                temperature,
+                system,
+                messages: history.filter((m) => m.role !== "system"),
+            }),
+        }, "Anthropic");
+        return (data.content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    }
+
+    if (provider === "gemini") {
+        const key = await apiKey("gemini");
+        if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
+        const model = overrides.model || settings.geminiModel;
+        const contents = history.filter((m) => m.role !== "system").map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+        }));
+        const system = history.find((m) => m.role === "system")?.content || systemPrompt;
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+        const data = await requestJson(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                systemInstruction: { parts: [{ text: system }] },
+                contents,
+                generationConfig: { temperature, maxOutputTokens: maxTokens },
+            }),
+        }, "Gemini");
+        return (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
+    }
+
+    throw new Error("Unsupported Trust5 provider: " + provider);
+}
+
+export const PROVIDER_DEFAULTS = DEFAULTS;
