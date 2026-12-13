@@ -34,10 +34,19 @@ export default function Options() {
     const [keys, setKeys] = useState({});
     const [draftKeys, setDraftKeys] = useState({});
     const [models, setModels] = useState([]);
+    const [voiceOptions, setVoiceOptions] = useState([]);
     const [pullName, setPullName] = useState("");
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
+
+    useEffect(() => {
+        if (!("speechSynthesis" in window)) return;
+        const loadVoices = () => setVoiceOptions(window.speechSynthesis.getVoices());
+        loadVoices();
+        window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
+        return () => window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
+    }, []);
 
     useEffect(() => {
         (async () => {
@@ -180,7 +189,7 @@ export default function Options() {
                     <div className="trust5-voice-options">
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.voiceOutput} onChange={(e) => update("voiceOutput", e.target.checked)} /> Speak Trust5 responses aloud</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.handsFree} onChange={(e) => update("handsFree", e.target.checked)} /> Enable continuous listening after I press the microphone</label>
-                        <label>Preferred voice name (optional)</label><input value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)} placeholder="Leave blank for the browser default" />
+                        <label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select>
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
