@@ -23,6 +23,11 @@ function openDatabase() {
                 const chunks = db.createObjectStore(CHUNKS, { keyPath: "id" });
                 chunks.createIndex("documentId", "documentId", { unique: false });
                 chunks.createIndex("terms", "terms", { unique: false, multiEntry: true });
+            } else {
+                const chunks = request.transaction.objectStore(CHUNKS);
+                if (!chunks.indexNames.contains("terms")) {
+                    chunks.createIndex("terms", "terms", { unique: false, multiEntry: true });
+                }
             }
         };
         request.onsuccess = () => resolve(request.result);
@@ -162,20 +167,18 @@ export async function searchKnowledgeBase(query, options = {}) {
                 request.onerror = () => reject(request.error);
             });
         });
-        const candidates = (await Promise.all(requests)).flat();
+        const documentRequest = tx.objectStore(DOCUMENTS).getAll();
+        const [candidateSets, documents] = await Promise.all([
+            Promise.all(requests),
+            new Promise((resolve, reject) => {
+                documentRequest.onsuccess = () => resolve(documentRequest.result || []);
+                documentRequest.onerror = () => reject(documentRequest.error);
+            }),
+        ]);
+        const candidates = candidateSets.flat();
         const uniqueChunks = new Map(candidates.map((chunk) => [chunk.id, chunk]));
         const chunks = [...uniqueChunks.values()];
         if (!chunks.length) return [];
-        const documentIds = [...new Set(chunks.map((chunk) => chunk.documentId))];
-        const documentStore = tx.objectStore(DOCUMENTS);
-        const documentRequests = documentIds.map((documentId) => {
-            const request = documentStore.get(documentId);
-            return new Promise((resolve, reject) => {
-                request.onsuccess = () => resolve(request.result || null);
-                request.onerror = () => reject(request.error);
-            });
-        });
-        const documents = (await Promise.all(documentRequests)).filter(Boolean);
         const documentMap = new Map(documents.map((doc) => [doc.id, doc]));
         const documentFrequency = new Map();
         chunks.forEach((chunk) => {
