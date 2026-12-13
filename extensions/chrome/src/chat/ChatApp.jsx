@@ -17,7 +17,7 @@ const ChatApp = () => {
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
-    const [isCopilotMode, setIsCopilotMode] = useState(true);
+    const [isAssistantMode, setIsAssistantMode] = useState(true);
     const messagesEndRef = useRef(null);
 
     console.log("[ChatApp] Component initialized");
@@ -164,6 +164,11 @@ const ChatApp = () => {
                 console.log("[ChatApp] Processing finish run message");
                 setIsOperating(false);
                 console.log("[ChatApp] Set operating: false");
+            } else if (message.type === "TRUST5_CHAT_ERROR") {
+                setMessages((prev) => [...prev, { type: "sidekick", content: "Trust5 error: " + message.error }]);
+                setIsOperating(false);
+            } else if (message.type === "TRUST5_CHAT_FINISHED") {
+                setIsOperating(false);
             } else if (message.type === "ERROR_RESPONSE") {
                 console.log("[ChatApp] Error message received, cancel run");
                 setMessages((prev) => [...prev, { type: "error" }]);
@@ -197,8 +202,16 @@ const ChatApp = () => {
         setIsOperating(true);
         console.log("[ChatApp] Set operating: true");
 
-        console.log("[ChatApp] Sending USER_MESSAGE to background");
-        chrome.runtime.sendMessage({ type: "USER_MESSAGE", text });
+        if (isAssistantMode) {
+            const conversation = [
+                ...messages.filter((item) => item.type === "user" || item.type === "sidekick")
+                    .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
+                { role: "user", content: text },
+            ];
+            chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId: Date.now().toString() });
+        } else {
+            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text });
+        }
     };
 
     const handleStopOperation = () => {
@@ -223,16 +236,11 @@ const ChatApp = () => {
         console.log("[ChatApp] Chat state reset");
     };
 
-    const handleToggleCopilot = (newCopilotState) => {
-        console.log(`[ChatApp] Toggling copilot mode to: ${newCopilotState}`);
-
-        setIsCopilotMode(newCopilotState);
-
-        chrome.runtime.sendMessage({
-            type: "TOGGLE_COPILOT",
-            isEnabled: newCopilotState,
-        });
-        console.log("[ChatApp] TOGGLE_COPILOT message sent to background");
+    const handleToggleCopilot = (newAssistantState) => {
+        setIsAssistantMode(newAssistantState);
+        if (!newAssistantState) {
+            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true });
+        }
     };
 
     console.log(
@@ -294,7 +302,7 @@ const ChatApp = () => {
                     onStopOperation={handleStopOperation}
                     onReset={handleReset}
                     initializedChat={initializedChat}
-                    isCopilotMode={isCopilotMode}
+                    isCopilotMode={isAssistantMode}
                     onToggleCopilot={handleToggleCopilot}
                 />
             </div>
