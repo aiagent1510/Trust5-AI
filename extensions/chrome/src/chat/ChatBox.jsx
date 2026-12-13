@@ -50,6 +50,18 @@ const ChatBox = ({
         }
     };
 
+    const refreshKnowledgeDocuments = async () => {
+        try {
+            setKnowledgeDocuments(await listKnowledgeDocuments());
+        } catch (error) {
+            console.warn("[Trust5] Could not load knowledge library:", error);
+        }
+    };
+
+    useEffect(() => {
+        refreshKnowledgeDocuments();
+    }, []);
+
     // Initial API key check
     useEffect(() => {
         checkApiKeys();
