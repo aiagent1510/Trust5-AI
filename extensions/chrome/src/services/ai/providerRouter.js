@@ -112,7 +112,7 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "openai" || provider === "openai-compatible") {
-        const key = await apiKey("openai");
+        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
         if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
