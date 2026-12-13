@@ -11,6 +11,7 @@ import CopilotWaitMessage from "./CopilotWaitMessage";
 import { mapActionToTitle } from "../utils/actionResponseHandler";
 import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
+import { getProviderSettings } from "../services/ai/providerRouter";
 
 const ChatApp = () => {
     const [initializedChat, setInitializedChat] = useState(false);
@@ -30,6 +31,27 @@ const ChatApp = () => {
     const openOptionsPage = () => {
         console.log("[ChatApp] Opening options page");
         chrome.runtime.openOptionsPage();
+    };
+
+    const speakResponse = async (text) => {
+        try {
+            const settings = await getProviderSettings();
+            if (!settings.voiceOutput || !("speechSynthesis" in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(String(text || ""));
+            const voices = window.speechSynthesis.getVoices();
+            const selected = voices.find((voice) => voice.name === settings.voiceName);
+            if (selected) utterance.voice = selected;
+            else {
+                const preferred = voices.find((voice) => voice.lang === "en-GB") || voices.find((voice) => voice.lang.startsWith("en-"));
+                if (preferred) utterance.voice = preferred;
+            }
+            utterance.rate = Math.min(2, Math.max(0.5, settings.voiceRate || 1));
+            utterance.volume = Math.min(1, Math.max(0, settings.voiceVolume ?? 1));
+            window.speechSynthesis.speak(utterance);
+        } catch (error) {
+            console.warn("[Trust5] Speech output unavailable:", error);
+        }
     };
 
     useEffect(() => {
@@ -106,6 +128,7 @@ const ChatApp = () => {
                     ...prev,
                     { type: "sidekick", content: message.aiMessage },
                 ]);
+                speakResponse(message.aiMessage);
             } else if (message.type === "ACTION_RESPONSE") {
                 console.log(
                     `[ChatApp] Processing action response: ${message.title}`
@@ -218,6 +241,7 @@ const ChatApp = () => {
         console.log("[ChatApp] Handling stop operation");
 
         chrome.runtime.sendMessage({ type: "STOP_AGENT" });
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         console.log("[ChatApp] STOP_AGENT message sent to background");
 
         setIsOperating(false);
@@ -228,6 +252,7 @@ const ChatApp = () => {
         console.log("[ChatApp] Handling reset");
 
         chrome.runtime.sendMessage({ type: "RESET_AGENT" });
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         console.log("[ChatApp] RESET_AGENT message sent to background");
 
         setMessages([]);
