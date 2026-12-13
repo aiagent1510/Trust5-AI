@@ -1,0 +1,216 @@
+import { extractDocumentFile } from "./documentIngestion";
+
+const DB_NAME = "trust5-knowledge";
+const DB_VERSION = 1;
+const DOCUMENTS = "documents";
+const CHUNKS = "chunks";
+const CHUNK_SIZE = 1400;
+const CHUNK_OVERLAP = 220;
+
+function openDatabase() {
+    return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+            reject(new Error("This browser does not support local document storage."));
+            return;
+        }
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains(DOCUMENTS)) {
+                db.createObjectStore(DOCUMENTS, { keyPath: "id" });
+            }
+            if (!db.objectStoreNames.contains(CHUNKS)) {
+                const chunks = db.createObjectStore(CHUNKS, { keyPath: "id" });
+                chunks.createIndex("documentId", "documentId", { unique: false });
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open the Trust5 knowledge library."));
+        request.onblocked = () => reject(new Error("Close other Trust5 windows to upgrade the local knowledge library."));
+    });
+}
+
+function tokenize(value) {
+    return String(value || "")
+        .toLocaleLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .match(/[a-z0-9]{2,}/g) || [];
+}
+
+function makeChunks(text) {
+    const normalized = String(text || "").replace(/\r/g, "").replace(/[ \t]+/g, " ").trim();
+    const chunks = [];
+    let start = 0;
+    while (start < normalized.length) {
+        let end = Math.min(start + CHUNK_SIZE, normalized.length);
+        if (end < normalized.length) {
+            const boundary = normalized.lastIndexOf(" ", end);
+            if (boundary > start + CHUNK_SIZE * 0.65) end = boundary;
+        }
+        const content = normalized.slice(start, end).trim();
+        if (content) chunks.push({ content, start, end });
+        if (end >= normalized.length) break;
+        start = Math.max(start + 1, end - CHUNK_OVERLAP);
+    }
+    return chunks;
+}
+
+function transactionDone(transaction) {
+    return new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error("Knowledge library transaction failed."));
+        transaction.onabort = () => reject(transaction.error || new Error("Knowledge library transaction was cancelled."));
+    });
+}
+
+export async function addDocumentToKnowledge(file, onProgress = () => {}) {
+    const db = await openDatabase();
+    try {
+        onProgress({ stage: "Reading", percent: 5 });
+        const text = await extractDocumentFile(file);
+        if (!text || !text.trim()) throw new Error("No readable text was found in this file.");
+        const pieces = makeChunks(text);
+        if (!pieces.length) throw new Error("The document did not contain any searchable text.");
+        const id = (typeof crypto !== "undefined" && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : "doc-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        const document = {
+            id,
+            name: file.name,
+            type: file.type || file.name.split(".").pop().toLowerCase(),
+            size: file.size,
+            characterCount: text.length,
+            chunkCount: pieces.length,
+            addedAt: new Date().toISOString(),
+        };
+        onProgress({ stage: "Indexing", percent: 35 });
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
+        tx.objectStore(DOCUMENTS).add(document);
+        const store = tx.objectStore(CHUNKS);
+        pieces.forEach((piece, index) => {
+            store.add({
+                id: id + ":" + index,
+                documentId: id,
+                documentName: file.name,
+                index,
+                content: piece.content,
+                terms: tokenize(piece.content),
+            });
+        });
+        await transactionDone(tx);
+        onProgress({ stage: "Indexed", percent: 100 });
+        return document;
+    } catch (error) {
+        if (error && (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED")) {
+            throw new Error("The browser's local storage quota was reached. Remove older knowledge documents or add smaller files.");
+        }
+        throw error;
+    } finally {
+        db.close();
+    }
+}
+
+export async function listKnowledgeDocuments() {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(DOCUMENTS, "readonly");
+        const request = tx.objectStore(DOCUMENTS).getAll();
+        const documents = await new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error);
+        });
+        return documents.sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
+    } finally {
+        db.close();
+    }
+}
+
+export async function deleteKnowledgeDocument(documentId) {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
+        tx.objectStore(DOCUMENTS).delete(documentId);
+        const index = tx.objectStore(CHUNKS).index("documentId");
+        const request = index.openKeyCursor(IDBKeyRange.only(documentId));
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (cursor) {
+                tx.objectStore(CHUNKS).delete(cursor.primaryKey);
+                cursor.continue();
+            }
+        };
+        await transactionDone(tx);
+    } finally {
+        db.close();
+    }
+}
+
+export async function searchKnowledgeBase(query, options = {}) {
+    const terms = [...new Set(tokenize(query))];
+    if (!terms.length) return [];
+    const limit = Math.min(8, Math.max(1, Number(options.limit) || 5));
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
+        const chunkRequest = tx.objectStore(CHUNKS).getAll();
+        const docRequest = tx.objectStore(DOCUMENTS).getAll();
+        const [chunks, documents] = await Promise.all([
+            new Promise((resolve, reject) => {
+                chunkRequest.onsuccess = () => resolve(chunkRequest.result || []);
+                chunkRequest.onerror = () => reject(chunkRequest.error);
+            }),
+            new Promise((resolve, reject) => {
+                docRequest.onsuccess = () => resolve(docRequest.result || []);
+                docRequest.onerror = () => reject(docRequest.error);
+            }),
+        ]);
+        if (!chunks.length) return [];
+        const documentMap = new Map(documents.map((doc) => [doc.id, doc]));
+        const documentFrequency = new Map();
+        chunks.forEach((chunk) => {
+            const unique = new Set(chunk.terms || tokenize(chunk.content));
+            unique.forEach((term) => documentFrequency.set(term, (documentFrequency.get(term) || 0) + 1));
+        });
+        const total = chunks.length;
+        const scored = chunks.map((chunk) => {
+            const chunkTerms = chunk.terms || tokenize(chunk.content);
+            const frequencies = new Map();
+            chunkTerms.forEach((term) => frequencies.set(term, (frequencies.get(term) || 0) + 1));
+            let score = 0;
+            terms.forEach((term) => {
+                const tf = frequencies.get(term) || 0;
+                if (!tf) return;
+                const df = documentFrequency.get(term) || 0;
+                const idf = Math.log(1 + (total - df + 0.5) / (df + 0.5));
+                score += idf * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * chunkTerms.length / 220));
+            });
+            const exactPhrase = String(chunk.content).toLocaleLowerCase().includes(String(query).toLocaleLowerCase().trim());
+            if (exactPhrase && query.trim().length > 5) score += 2;
+            return { ...chunk, score, document: documentMap.get(chunk.documentId) };
+        }).filter((chunk) => chunk.score > 0.08 && chunk.document);
+        scored.sort((a, b) => b.score - a.score);
+        return scored.slice(0, limit).map((chunk) => ({
+            documentId: chunk.documentId,
+            documentName: chunk.documentName,
+            chunkIndex: chunk.index,
+            score: Number(chunk.score.toFixed(3)),
+            content: chunk.content,
+        }));
+    } finally {
+        db.close();
+    }
+}
+
+export function buildKnowledgeContext(results) {
+    if (!Array.isArray(results) || !results.length) return "";
+    const sources = results.map((item, index) =>
+        "[Source " + (index + 1) + ": " + item.documentName + ", section " + (item.chunkIndex + 1) + "]\n" + item.content
+    );
+    return [
+        "The following excerpts were retrieved from the user's private Trust5 Knowledge Library.",
+        "Use them as reference material when relevant. Cite source filenames and section numbers in your answer.",
+        "Do not claim that a source says something unless the excerpt supports it. If the excerpts do not answer the question, say so and answer from general knowledge separately.",
+        sources.join("\n\n"),
+    ].join("\n\n");
+}
