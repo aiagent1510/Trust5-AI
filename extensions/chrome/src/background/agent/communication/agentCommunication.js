@@ -1,4 +1,5 @@
 import { mapActionToTitle } from "../../../utils/actionResponseHandler";
+import { state } from "../state";
 
 /**
  * Handles communication between the agent and UI components
@@ -13,6 +14,7 @@ export class Communications {
         chrome.runtime.sendMessage({
             type: "AI_RESPONSE",
             aiMessage: message,
+            tabId: state.agentTabId,
         });
     }
 
@@ -23,6 +25,7 @@ export class Communications {
         chrome.runtime.sendMessage({
             type: "ACTION_RESPONSE",
             title: actionTitle,
+            tabId: state.agentTabId,
         });
     }
 
@@ -33,6 +36,7 @@ export class Communications {
         console.log("[Communications] Finishing run");
         chrome.runtime.sendMessage({
             type: "FINISH_RUN",
+            tabId: state.agentTabId,
         });
     }
 
@@ -43,6 +47,7 @@ export class Communications {
         console.log("[Communications] Sending error message");
         chrome.runtime.sendMessage({
             type: "ERROR_RESPONSE",
+            tabId: state.agentTabId,
         });
     }
 
