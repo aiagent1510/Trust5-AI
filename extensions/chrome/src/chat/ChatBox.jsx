@@ -196,7 +196,7 @@ const ChatBox = ({
                             !isCopilotMode ? "mode-active" : ""
                         }`}
                         onClick={handleCopilotToggle}
-                        disabled={initializedChat}
+                        disabled={isOperating}
                         title={
                             isCopilotMode
                                 ? "Switch to Browser agent"
