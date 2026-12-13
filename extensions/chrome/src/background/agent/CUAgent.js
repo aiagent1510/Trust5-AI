@@ -46,7 +46,6 @@ export class CUAgent {
         if (tabId !== null && state.agentTabId !== tabId) {
             console.log("[CUAgent] Switching agent context to tab:", tabId);
             this.trajectory.reset();
-        state.agentTabId = null;
             state.agentTabId = tabId;
         }
         console.log("[CUAgent] Processing user message:", text);
@@ -168,6 +167,7 @@ export class CUAgent {
         console.log("[CUAgent] Resetting agent");
 
         this.trajectory.reset();
+        state.agentTabId = null;
     }
 
     /**
