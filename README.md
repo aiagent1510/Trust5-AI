@@ -15,7 +15,9 @@ Current product version: **0.1.0**. The latest dependency cleanup removed unused
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
 - Browser speech recognition for microphone input, optional continuous listening after explicit activation, and configurable spoken responses.
-- Local extraction for text/code, PDF, DOCX, XLSX and ZIP archives containing supported documents.
+- One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
+- Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, source metadata, document listing and deletion.
+- Assistant queries automatically retrieve up to five relevant knowledge excerpts and ask the model to cite filenames and section numbers.
 - Original browser-agent capability retained as a separate mode.
 
 ## Local installation (developer build)
@@ -28,7 +30,7 @@ npm ci
 npm run build
 ```
 
-The build now copies the manifest and icon assets into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder.
+The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. The latest verified artifact is available from [GitHub Actions build #65](https://github.com/aiagent1510/Trust5-AI/actions/runs/49181068983).
 
 To update after pulling changes, run the build again and press Reload on the extension card.
 
@@ -56,6 +58,7 @@ Set the API root (normally ending in `/v1`), model name and optional key. Trust5
 ## Security and privacy notes
 
 - Keys are stored in this browser profile using the existing extension storage encryption mechanism. This is local-at-rest obfuscation/encryption, not a server-side secrets vault or protection against malware or someone with access to the unlocked browser profile.
+- Knowledge Library document text and search indexes are stored in this Chrome profile's IndexedDB database; they are not uploaded to a Trust5 server by the library feature. When you ask a question, matching excerpts are included in the prompt sent to your selected AI provider. Indexed document contents are not currently encrypted at rest, so protect your Windows account and Chrome profile accordingly.
 - Local models keep inference on your own machine, subject to the local server and its configuration.
 - The browser agent requires powerful Chrome debugging permissions to interact with websites. Use it only on sites and tasks you trust.
 - The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
@@ -63,7 +66,7 @@ Set the API root (normally ending in `/v1`), model name and optional key. Trust5
 
 ## Important implementation status
 
-This is an active development build, not a production release. Provider chat and the settings UI are the first implementation milestone. Tab-isolated persistent conversations, voice input/output and hands-free controls, document ingestion (PDF/DOCX/XLSX and large files), searchable project knowledge, robust streaming/cancellation, model catalog/download management, and the separate reusable Trust5 engine/API are follow-on work. Browser and provider context limits, local hardware capacity, file parsing constraints and API quotas still apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library currently performs local text extraction and lexical relevance ranking over indexed chunks; it is not yet a semantic/vector database. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, semantic embeddings, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 
