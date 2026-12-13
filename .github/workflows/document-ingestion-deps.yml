@@ -1,0 +1,44 @@
+name: Add document ingestion libraries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Add browser document parsing libraries
+        working-directory: extensions/chrome
+        run: |
+          npm install fflate pdfjs-dist
+          npm audit fix || true
+      - name: Verify extension build and audit
+        working-directory: extensions/chrome
+        run: |
+          npm run build
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); console.log('Audit summary:', JSON.stringify(a.metadata && a.metadata.vulnerabilities));"
+      - name: Push tested dependency branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b feat/document-ingestion-deps
+          git add extensions/chrome/package.json extensions/chrome/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes required."
+          else
+            git commit -m "feat: add PDF and Office document parsing libraries"
+            git push origin feat/document-ingestion-deps
+          fi
