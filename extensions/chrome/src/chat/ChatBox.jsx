@@ -22,7 +22,8 @@ const ChatBox = ({
     const textareaRef = useRef(null);
     const recognitionRef = useRef(null);
     const [isListening, setIsListening] = useState(false);
-    const [hasApiKeys, setHasApiKeys] = useState(null); // null = loading, false = no keys, true = has keys
+    const [hasApiKeys, setHasApiKeys] = useState(null);
+    const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
     // Function to check API keys
@@ -85,6 +86,28 @@ const ChatBox = ({
             const newHeight = Math.min(textarea.scrollHeight, 150);
             textarea.style.height = `${newHeight}px`;
         });
+    };
+
+    const handleFiles = async (event) => {
+        const files = Array.from(event.target.files || []);
+        const supported = /\.(txt|md|markdown|csv|tsv|json|xml|html|htm|js|jsx|ts|tsx|css|py|sql|log|yaml|yml|toml|ini|sh|ps1)$/i;
+        const extracted = [];
+        for (const file of files) {
+            if (!supported.test(file.name)) {
+                window.alert(file.name + " is not a supported text format yet. PDF, Word, Excel and image extraction are being added in a later file-ingestion milestone.");
+                continue;
+            }
+            try {
+                const text = await file.text();
+                extracted.push("----- FILE: " + file.name + " -----\n" + text + "\n----- END FILE: " + file.name + " -----");
+            } catch (error) {
+                window.alert("Could not read " + file.name + ": " + error.message);
+            }
+        }
+        if (extracted.length) {
+            setInputValue((current) => (current.trim() ? current.trim() + "\n\n" : "") + extracted.join("\n\n"));
+        }
+        event.target.value = "";
     };
 
     const toggleVoiceInput = async () => {
@@ -186,7 +209,9 @@ const ChatBox = ({
                         rows="1"
                     />
                 </div>
+                <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1" onChange={handleFiles} />
                 <div className="buttons-container">
+                    <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title="Attach text or code files" aria-label="Attach files">Attach</button>
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
                         {isListening ? "Stop mic" : "Mic"}
                     </button>
