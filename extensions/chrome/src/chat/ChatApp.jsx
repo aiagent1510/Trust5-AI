@@ -218,10 +218,28 @@ const ChatApp = () => {
                 console.log("[ChatApp] Processing finish run message");
                 setIsOperating(false);
                 console.log("[ChatApp] Set operating: false");
+            } else if (message.type === "TRUST5_CHAT_CHUNK") {
+                setMessages((prev) => {
+                    const next = [...prev];
+                    const last = next[next.length - 1];
+                    if (last?.type === "sidekick" && last.streaming) {
+                        next[next.length - 1] = { ...last, content: (last.content || "") + message.chunk };
+                    } else {
+                        next.push({ type: "sidekick", content: message.chunk, streaming: true });
+                    }
+                    return next;
+                });
             } else if (message.type === "TRUST5_CHAT_ERROR") {
                 setMessages((prev) => [...prev, { type: "sidekick", content: "Trust5 error: " + message.error }]);
                 setIsOperating(false);
             } else if (message.type === "TRUST5_CHAT_FINISHED") {
+                setMessages((prev) => {
+                    const next = [...prev];
+                    const last = next[next.length - 1];
+                    if (last?.type === "sidekick" && last.streaming) next[next.length - 1] = { ...last, streaming: false };
+                    return next;
+                });
+                if (message.finalText) speakResponse(message.finalText);
                 setIsOperating(false);
             } else if (message.type === "ERROR_RESPONSE") {
                 console.log("[ChatApp] Error message received, cancel run");
