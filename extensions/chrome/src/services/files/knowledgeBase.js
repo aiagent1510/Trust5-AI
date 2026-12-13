@@ -1,7 +1,7 @@
 import { extractDocumentFile } from "./documentIngestion";
 
 const DB_NAME = "trust5-knowledge";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const DOCUMENTS = "documents";
 const CHUNKS = "chunks";
 const CHUNK_SIZE = 1400;
@@ -22,6 +22,7 @@ function openDatabase() {
             if (!db.objectStoreNames.contains(CHUNKS)) {
                 const chunks = db.createObjectStore(CHUNKS, { keyPath: "id" });
                 chunks.createIndex("documentId", "documentId", { unique: false });
+                chunks.createIndex("terms", "terms", { unique: false, multiEntry: true });
             }
         };
         request.onsuccess = () => resolve(request.result);
@@ -95,7 +96,7 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
                 documentName: file.name,
                 index,
                 content: piece.content,
-                terms: tokenize(piece.content),
+                terms: [...new Set(tokenize(piece.content))],
             });
         });
         await transactionDone(tx);
@@ -153,26 +154,35 @@ export async function searchKnowledgeBase(query, options = {}) {
     const db = await openDatabase();
     try {
         const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
-        const chunkRequest = tx.objectStore(CHUNKS).getAll();
-        const docRequest = tx.objectStore(DOCUMENTS).getAll();
-        const [chunks, documents] = await Promise.all([
-            new Promise((resolve, reject) => {
-                chunkRequest.onsuccess = () => resolve(chunkRequest.result || []);
-                chunkRequest.onerror = () => reject(chunkRequest.error);
-            }),
-            new Promise((resolve, reject) => {
-                docRequest.onsuccess = () => resolve(docRequest.result || []);
-                docRequest.onerror = () => reject(docRequest.error);
-            }),
-        ]);
+        const chunkIndex = tx.objectStore(CHUNKS).index("terms");
+        const requests = terms.slice(0, 10).map((term) => {
+            const request = chunkIndex.getAll(IDBKeyRange.only(term), 250);
+            return new Promise((resolve, reject) => {
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+            });
+        });
+        const candidates = (await Promise.all(requests)).flat();
+        const uniqueChunks = new Map(candidates.map((chunk) => [chunk.id, chunk]));
+        const chunks = [...uniqueChunks.values()];
         if (!chunks.length) return [];
+        const documentIds = [...new Set(chunks.map((chunk) => chunk.documentId))];
+        const documentStore = tx.objectStore(DOCUMENTS);
+        const documentRequests = documentIds.map((documentId) => {
+            const request = documentStore.get(documentId);
+            return new Promise((resolve, reject) => {
+                request.onsuccess = () => resolve(request.result || null);
+                request.onerror = () => reject(request.error);
+            });
+        });
+        const documents = (await Promise.all(documentRequests)).filter(Boolean);
         const documentMap = new Map(documents.map((doc) => [doc.id, doc]));
         const documentFrequency = new Map();
         chunks.forEach((chunk) => {
             const unique = new Set(chunk.terms || tokenize(chunk.content));
             unique.forEach((term) => documentFrequency.set(term, (documentFrequency.get(term) || 0) + 1));
         });
-        const total = chunks.length;
+        const total = Math.max(chunks.length, documentFrequency.size);
         const scored = chunks.map((chunk) => {
             const chunkTerms = chunk.terms || tokenize(chunk.content);
             const frequencies = new Map();
