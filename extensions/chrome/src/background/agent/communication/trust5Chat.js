@@ -12,14 +12,16 @@ export async function handleTrust5Chat(message) {
             type: "AI_RESPONSE",
             aiMessage: answer || "The selected model returned an empty response.",
             requestId: message.requestId,
+            tabId: message.tabId,
         });
     } catch (error) {
         chrome.runtime.sendMessage({
             type: "TRUST5_CHAT_ERROR",
             error: error.message || "The AI request failed.",
             requestId: message.requestId,
+            tabId: message.tabId,
         });
     } finally {
-        chrome.runtime.sendMessage({ type: "TRUST5_CHAT_FINISHED", requestId: message.requestId });
+        chrome.runtime.sendMessage({ type: "TRUST5_CHAT_FINISHED", requestId: message.requestId, tabId: message.tabId });
     }
 }
