@@ -6,8 +6,9 @@ import { chatCompletionStream } from "../../../services/ai/providerRouter";
  */
 export async function handleTrust5Chat(message) {
     const conversation = Array.isArray(message.conversation) ? message.conversation : [];
+    let answer = "";
     try {
-        const answer = await chatCompletionStream(conversation, (chunk) => {
+        answer = await chatCompletionStream(conversation, (chunk) => {
             chrome.runtime.sendMessage({
                 type: "TRUST5_CHAT_CHUNK",
                 chunk,
