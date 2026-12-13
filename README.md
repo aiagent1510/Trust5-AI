@@ -28,7 +28,7 @@ npm ci
 npm run build
 ```
 
-Then open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`.
+The build now copies the manifest and icon assets into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder.
 
 To update after pulling changes, run the build again and press Reload on the extension card.
 
