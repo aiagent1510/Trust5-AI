@@ -16,7 +16,7 @@ export function setupAgentMessageListeners() {
                 break;
 
             case "USER_MESSAGE":
-                agent.processUserMessage(message.text);
+                agent.processUserMessage(message.text, message.tabId);
                 break;
 
             case "RESET_AGENT":
