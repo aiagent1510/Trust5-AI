@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
-    "name": "Adam & Eve - Your OpenSidekicks",
-    "description": "A browser-based AI sidekick",
+    "name": "Trust5 AI Assistant",
+    "description": "Your private AI assistant with local and online model support",
     "version": "0.0.10",
     "icons": {
         "128": "images/icon128.png",
@@ -15,7 +15,7 @@
         "default_icon": {
             "128": "images/icon128.png"
         },
-        "default_title": "OpenSidekick"
+        "default_title": "Open Trust5"
     },
     "content_scripts": [
         {
