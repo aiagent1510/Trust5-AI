@@ -183,6 +183,35 @@ export default function Options() {
             </aside>
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <section className="trust5-card trust5-model-profiles">
+                    <div className="trust5-section-heading"><div><h2>Model profiles</h2><p>Save separate models for different jobs and switch between them without overwriting your provider setup.</p></div></div>
+                    <div className="trust5-profile-toolbar">
+                        <select aria-label="Active model profile" value={settings.activeModelProfileId || modelProfiles[0]?.id || ""} onChange={(e) => update("activeModelProfileId", e.target.value)}>
+                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                        </select>
+                        <button type="button" className="secondary" onClick={() => {
+                            const id = "profile-" + Date.now().toString(36);
+                            const profile = { id, name: "New model", provider: "ollama", model: "gemma4:e4b", baseUrl: "http://localhost:11434" };
+                            setModelProfiles((current) => [...current, profile]);
+                            update("activeModelProfileId", id);
+                        }}>＋ Add model</button>
+                        <button type="button" className="danger" disabled={modelProfiles.length <= 1} onClick={() => {
+                            const active = settings.activeModelProfileId;
+                            const remaining = modelProfiles.filter((profile) => profile.id !== active);
+                            setModelProfiles(remaining);
+                            update("activeModelProfileId", remaining[0]?.id || "");
+                        }}>Remove</button>
+                    </div>
+                    {modelProfiles.filter((profile) => profile.id === settings.activeModelProfileId).map((profile) => <div className="trust5-profile-editor" key={profile.id}>
+                        <label>Profile name</label><input value={profile.name} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, name: e.target.value } : item))} />
+                        <label>Provider</label><select value={profile.provider} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, provider: e.target.value, model: e.target.value === "ollama" ? "gemma4:e4b" : e.target.value === "gemini" ? "gemini-2.5-flash" : e.target.value === "anthropic" ? "claude-3-7-sonnet-20250219" : "gpt-4o-mini", baseUrl: e.target.value === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1" } : item))}>
+                            <option value="ollama">Ollama · local</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option><option value="openai-compatible">OpenAI-compatible</option>
+                        </select>
+                        <label>Model name</label><input value={profile.model} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, model: e.target.value } : item))} placeholder="Model identifier" />
+                        <label>{profile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label><input value={profile.baseUrl} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, baseUrl: e.target.value } : item))} />
+                        <p className="trust5-footnote">API keys are shared securely by provider and are not copied into profile records. The selected profile is used for new chats.</p>
+                    </div>)}
+                </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
                     <label>Provider</label>
