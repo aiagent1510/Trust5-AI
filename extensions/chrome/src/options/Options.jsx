@@ -233,6 +233,10 @@ export default function Options() {
     };
 
     const removeModelProfile = () => {
+        if (modelProfiles.length <= 1) {
+            setStatus("Keep at least one model profile. Add another profile before removing this one.");
+            return;
+        }
         const removedId = settings.activeModelProfileId;
         const remaining = modelProfiles.filter((profile) => profile.id !== removedId);
         setModelProfiles(remaining);
@@ -345,7 +349,7 @@ export default function Options() {
                         </select>}
                         <button type="button" className="secondary" onClick={addModelProfile}>＋ Add model</button>
                         <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate</button>
-                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile}>Remove</button>
+                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile || modelProfiles.length <= 1}>Remove</button>
                     </div>
                     {activeProfile ? <div className="trust5-profile-editor" key={activeProfile.id}>
                         <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{activeProfile.provider} · {activeProfile.model}</span></div>
