@@ -345,7 +345,7 @@ const ChatBox = ({
                 <button type="button" className="trust5-queue-toggle" onClick={() => { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }}>Queue · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</button>
             </div>
             {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
-            {workMode === "work" && <div className="trust5-mode-note">Tasks are saved locally. Persistent execution while Chrome is closed requires the Windows Companion.</div>}
+            {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings to sync tasks to its persistent queue. AI execution while Chrome is closed is still being built.</div>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
                 <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}
