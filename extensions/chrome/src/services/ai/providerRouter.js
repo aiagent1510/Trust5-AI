@@ -302,6 +302,15 @@ async function consumeProviderStream(response, provider, onChunk, label) {
 const PROVIDER_COOLDOWN_MS = 60 * 1000;
 const providerCooldowns = new Map();
 
+async function isProviderConfigured(provider, settings) {
+    if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
+    if (provider === "openai") return Boolean(await apiKey("openai"));
+    if (provider === "openai-compatible") return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
+    if (provider === "anthropic") return Boolean(await apiKey("anthropic"));
+    if (provider === "gemini") return Boolean(await apiKey("gemini"));
+    return false;
+}
+
 function classifyFailoverError(error) {
     const message = String(error?.message || error || "").toLowerCase();
     const status = Number((message.match(/\b(\d{3})\b/) || [])[1] || 0);
@@ -370,12 +379,20 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     const candidates = [primary, ...(enabled ? configuredBackups : [])]
         .filter((provider, index, all) => provider && all.indexOf(provider) === index);
     let lastError;
+    let pendingSwitch = null;
 
     for (let index = 0; index < candidates.length; index += 1) {
         const provider = candidates[index];
         if (index > 0 && primary === "ollama" && provider !== "ollama" && !allowCloud) continue;
         const coolingUntil = providerCooldowns.get(provider) || 0;
         if (index > 0 && coolingUntil > Date.now()) continue;
+        if (index > 0 && !(await isProviderConfigured(provider, settings))) continue;
+
+        // Announce only when a configured backup is actually about to receive the request.
+        if (index > 0 && pendingSwitch && typeof overrides.onProviderSwitch === "function") {
+            overrides.onProviderSwitch({ from: pendingSwitch.from, to: provider, reason: pendingSwitch.reason });
+        }
+        pendingSwitch = null;
 
         let emitted = false;
         try {
@@ -399,8 +416,6 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             return result;
         } catch (error) {
             lastError = error;
-            // A backup without credentials/configuration is simply ineligible; try the next configured backup.
-            if (index > 0 && /No .* API key is configured/.test(String(error?.message || ""))) continue;
             // Never replay a prompt after any text has reached the user: that would duplicate output.
             if (emitted) throw error;
             const classification = classifyFailoverError(error);
@@ -411,9 +426,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                 (providerCooldowns.get(candidate) || 0) <= Date.now()
             ));
             if (!enabled || !next) throw new Error(error.message + (enabled ? " No configured, available backup provider could be used." : " Turn on Automatic failover and configure a backup provider in Trust5 settings to retry automatically."));
-            if (typeof overrides.onProviderSwitch === "function") {
-                overrides.onProviderSwitch({ from: provider, to: next, reason: classification.reason });
-            }
+            pendingSwitch = { from: provider, reason: classification.reason };
         }
     }
     throw lastError || new Error("No eligible AI provider is available. Check your failover settings and configured API keys.");
