@@ -13,6 +13,7 @@ import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
 import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
+import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
 
 const ChatBox = ({
     isOperating,
@@ -40,6 +41,10 @@ const ChatBox = ({
     const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
     const [indexingFile, setIndexingFile] = useState("");
     const [indexingProgress, setIndexingProgress] = useState(null);
+    const [workMode, setWorkMode] = useState("chat");
+    const [workTasks, setWorkTasks] = useState([]);
+    const [workQueueOpen, setWorkQueueOpen] = useState(false);
+    const [workQueueError, setWorkQueueError] = useState("");
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -68,6 +73,8 @@ const ChatBox = ({
             console.warn("[Trust5] Could not load knowledge library:", error);
         }
     };
+
+    const refreshWorkTasks = async () => { try { setWorkTasks(await listWorkTasks()); setWorkQueueError(""); } catch (error) { setWorkQueueError(error.message || "Could not load work queue."); } };
 
     const refreshMemories = async () => {
         try {
@@ -110,6 +117,7 @@ const ChatBox = ({
     useEffect(() => {
         refreshKnowledgeDocuments();
         refreshMemories();
+        refreshWorkTasks();
         getProviderSettings().then((settings) => setMemoryEnabled(!!settings.memoryEnabled)).catch(() => {});
     }, []);
 
@@ -278,10 +286,18 @@ const ChatBox = ({
     }, []);
 
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        if (inputValue.trim() && !isOperating && hasApiKeys) {
-            onSendMessage(inputValue);
+        const instruction = inputValue.trim();
+        if (!instruction || isOperating) return;
+        if (workMode === "work") {
+            try { await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); }
+            catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
+            return;
+        }
+        if (hasApiKeys) {
+            const message = workMode === "build" ? "BUILD MODE: Treat this as a software development request. Produce an implementation plan, files to inspect or change, tests and risks. Do not claim code was changed or tests run unless they actually were. " + instruction : instruction;
+            onSendMessage(message);
             setInputValue("");
         }
     };
