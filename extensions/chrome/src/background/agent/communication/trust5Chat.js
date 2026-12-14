@@ -15,6 +15,15 @@ export async function handleTrust5Chat(message) {
                 requestId: message.requestId,
                 tabId: message.tabId,
             });
+        }, {
+            onProviderSwitch: ({ from, to, reason }) => {
+                chrome.runtime.sendMessage({
+                    type: "TRUST5_PROVIDER_SWITCH",
+                    from, to, reason,
+                    requestId: message.requestId,
+                    tabId: message.tabId,
+                });
+            },
         });
         if (!answer) {
             chrome.runtime.sendMessage({
