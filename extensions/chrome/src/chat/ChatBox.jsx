@@ -249,7 +249,7 @@ const ChatBox = ({
                 onTranscript: ({ role, delta }) => {
                     setLiveVoiceCaptions((current) => ({
                         ...current,
-                        [role]: (current[role] || "") + delta,
+                        [role]: ((current[role] || "") + delta).slice(-6000),
                     }));
                 },
                 onStatus: (message) => {
