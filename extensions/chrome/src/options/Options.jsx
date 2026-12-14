@@ -6,6 +6,8 @@ import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter
 
 const defaults = {
     provider: "ollama",
+    modelProfiles: [],
+    activeModelProfileId: "",
     autoFailover: false,
     fallbackProviders: [],
     allowCloudFallback: false,
@@ -40,6 +42,7 @@ const keyFields = [
 
 export default function Options() {
     const [settings, setSettings] = useState(defaults);
+    const [modelProfiles, setModelProfiles] = useState([]);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -68,6 +71,19 @@ export default function Options() {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
                 setSettings(loaded);
+                const savedProfiles = Array.isArray(prefs.modelProfiles) ? prefs.modelProfiles : [];
+                const initialProfiles = savedProfiles.length ? savedProfiles : [{
+                    id: "default-local",
+                    name: "Local default",
+                    provider: loaded.provider,
+                    model: loaded.provider === "anthropic" ? loaded.anthropicModel : loaded.provider === "gemini" ? loaded.geminiModel : loaded.provider === "openai" || loaded.provider === "openai-compatible" ? loaded.openaiModel : loaded.model,
+                    baseUrl: loaded.provider === "ollama" ? loaded.ollamaBaseUrl : loaded.openaiBaseUrl
+                }];
+                setModelProfiles(initialProfiles);
+                if (!loaded.activeModelProfileId || !initialProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
+                    loaded.activeModelProfileId = initialProfiles[0].id;
+                    setSettings(loaded);
+                }
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
                 for (const field of keyFields) {
@@ -87,7 +103,7 @@ export default function Options() {
         setBusy(true);
         setStatus("Saving securely…");
         try {
-            const settingsToSave = { ...settings, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            const settingsToSave = { ...settings, modelProfiles, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
             setSettings(settingsToSave);
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
