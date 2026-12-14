@@ -399,6 +399,8 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             return result;
         } catch (error) {
             lastError = error;
+            // A backup without credentials/configuration is simply ineligible; try the next configured backup.
+            if (index > 0 && /No .* API key is configured/.test(String(error?.message || ""))) continue;
             // Never replay a prompt after any text has reached the user: that would duplicate output.
             if (emitted) throw error;
             const classification = classifyFailoverError(error);
