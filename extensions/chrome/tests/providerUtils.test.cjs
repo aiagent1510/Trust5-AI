@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { classifyFailoverError, cosineSimilarity } = require("../src/services/ai/providerUtils.cjs");
+const { classifyFailoverError, cosineSimilarity, splitSpeechText } = require("../src/services/ai/providerUtils.cjs");
 
 test("provider failover retries rate limits and quota responses", () => {
     assert.equal(classifyFailoverError(new Error("Provider returned 429: rate limit")).retry, true);
@@ -29,4 +29,20 @@ test("cosine similarity rejects incompatible or invalid vectors", () => {
     assert.equal(cosineSimilarity([1, 2], [1]), null);
     assert.equal(cosineSimilarity([1, NaN], [1, 2]), null);
     assert.equal(cosineSimilarity([0, 0], [1, 2]), null);
+});
+
+test("speech text is cleaned and split into readable chunks without losing words", () => {
+    const input = "## Overview\n\nThis is the first sentence. This is the second sentence with [a link](https://example.com).";
+    const chunks = splitSpeechText(input, 80);
+    assert.ok(chunks.length > 1);
+    assert.ok(chunks.every((chunk) => chunk.length <= 80));
+    assert.ok(chunks.join(" ").includes("first sentence."));
+    assert.ok(chunks.join(" ").includes("second sentence"));
+    assert.ok(!chunks.join(" ").includes("https://"));
+    assert.ok(!chunks.join(" ").includes("##"));
+});
+
+test("speech text handles empty and short responses", () => {
+    assert.deepEqual(splitSpeechText(""), []);
+    assert.deepEqual(splitSpeechText("A short answer."), ["A short answer."]);
 });
