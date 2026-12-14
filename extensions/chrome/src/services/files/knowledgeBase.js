@@ -204,7 +204,7 @@ export async function searchKnowledgeBase(query, options = {}) {
             const frequencies = new Map();
             chunkTerms.forEach((term) => frequencies.set(term, (frequencies.get(term) || 0) + 1));
             let score = 0;
-            terms.forEach((term) => {
+            selectedTerms.forEach((term) => {
                 const tf = frequencies.get(term) || 0;
                 if (!tf) return;
                 const df = globalDocumentFrequency.get(term) || 0;
