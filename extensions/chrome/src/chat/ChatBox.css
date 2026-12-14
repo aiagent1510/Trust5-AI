@@ -47,3 +47,23 @@
 .trust5-live-transcript strong{display:block;margin-bottom:2px;color:#f2a06c}
 .trust5-indexing-status progress{accent-color:#e98245}
 @media(max-width:380px){.buttons-container{gap:3px;padding:7px}.chat-box .voice-input-button{padding:0 6px;font-size:11px}.chat-box .mode-toggle-button{padding:0 7px;font-size:11px}}
+
+
+.trust5-work-modes{display:flex;align-items:center;gap:5px;padding:9px 11px 0;flex-wrap:wrap}
+.chat-box .trust5-work-modes button{height:29px;padding:0 11px;border:1px solid #344354;border-radius:8px;color:#aeb9c5;font-size:11px;background:#192634}
+.chat-box .trust5-work-modes button.active{background:#382b25;border-color:#b86b3e;color:#ffb17e;font-weight:700}
+.chat-box .trust5-work-modes .trust5-queue-toggle{margin-left:auto;background:transparent}
+.trust5-mode-note{margin:7px 12px 0;padding:8px 10px;border-left:2px solid #e98245;background:#1a2937;color:#aebdca;font-size:11px;line-height:1.45}
+.trust5-work-queue{margin:9px 12px 0;padding:12px;border:1px solid #34485b;border-radius:11px;background:#182635;color:#e6edf4;max-height:240px;overflow:auto;font-size:12px}
+.trust5-queue-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.trust5-queue-heading span,.trust5-work-queue li small{color:#91a1b1;font-size:10px}
+.trust5-work-queue p{margin:7px 0;color:#aab7c4}
+.trust5-work-queue ul{list-style:none;margin:0;padding:0}
+.trust5-work-queue li{display:flex;justify-content:space-between;align-items:flex-start;gap:9px;padding:9px 0;border-top:1px solid #2b3b4b}
+.trust5-task-copy{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.trust5-task-copy strong{font-weight:600;color:#f1f4f7}
+.trust5-task-copy small{font-size:10px;color:#91a1b1}
+.trust5-task-copy .trust5-task-error{color:#ffaaaa}
+.trust5-task-actions{display:flex;gap:3px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+.chat-box .trust5-task-actions button,.chat-box .trust5-clear-queue{height:25px;padding:0 7px;border:1px solid #405367;border-radius:7px;background:#263646;color:#d7e0e8;font-size:10px}
+.chat-box .trust5-clear-queue{margin-top:7px}
