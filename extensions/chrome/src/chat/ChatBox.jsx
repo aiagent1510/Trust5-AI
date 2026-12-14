@@ -292,7 +292,7 @@ const ChatBox = ({
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
         if (workMode === "work") {
-            try { await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); }
+            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) setWorkQueueError(""); } catch (syncError) { setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
