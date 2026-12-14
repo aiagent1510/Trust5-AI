@@ -88,7 +88,8 @@ const ChatApp = () => {
         refreshActiveModel();
         const handleStorageChange = (changes, areaName) => {
             if (areaName !== "local") return;
-            if (["modelProfiles", "activeModelProfileId", "provider", "model", "openaiModel", "anthropicModel", "geminiModel", "ollamaBaseUrl", "openaiBaseUrl"].some((key) => Object.prototype.hasOwnProperty.call(changes, key))) {
+            // Preferences are stored as one Chrome storage object, not as top-level individual keys.
+            if (Object.prototype.hasOwnProperty.call(changes, "preferences")) {
                 refreshActiveModel();
             }
         };
