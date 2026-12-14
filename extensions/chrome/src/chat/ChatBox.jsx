@@ -9,6 +9,7 @@ import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { startListening, stopListening } from "../services/voice/voiceManager";
+import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 
@@ -23,7 +24,10 @@ const ChatBox = ({
 }) => {
     const [inputValue, setInputValue] = useState("");
     const textareaRef = useRef(null);
+    const liveVoiceRef = useRef(null);
     const [isListening, setIsListening] = useState(false);
+    const [liveVoiceActive, setLiveVoiceActive] = useState(false);
+    const [liveVoiceStatus, setLiveVoiceStatus] = useState("");
     const [hasApiKeys, setHasApiKeys] = useState(null);
     const [knowledgeMode, setKnowledgeMode] = useState(false);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
@@ -176,8 +180,41 @@ const ChatBox = ({
         }
     };
 
+    const toggleLiveVoice = async () => {
+        if (liveVoiceRef.current) {
+            const client = liveVoiceRef.current;
+            liveVoiceRef.current = null;
+            await client.disconnect();
+            setLiveVoiceActive(false);
+            return;
+        }
+        try {
+            const settings = await getProviderSettings();
+            if (!settings.liveVoiceEnabled) {
+                setLiveVoiceStatus("Enable GPT-Live in Trust5 settings first.");
+                return;
+            }
+            const client = new LiveVoiceClient({
+                onStatus: (message) => {
+                    setLiveVoiceStatus(message);
+                    if (message.toLowerCase().includes("connected")) setLiveVoiceActive(true);
+                    if (/ended|disconnected|failed|stopped/i.test(message)) setLiveVoiceActive(false);
+                },
+            });
+            liveVoiceRef.current = client;
+            await client.connect(settings.liveVoiceSessionUrl);
+            setLiveVoiceActive(true);
+        } catch (error) {
+            liveVoiceRef.current?.cleanup();
+            liveVoiceRef.current = null;
+            setLiveVoiceActive(false);
+            setLiveVoiceStatus(error.message || "Could not start live voice.");
+        }
+    };
+
     useEffect(() => () => {
         stopListening();
+        liveVoiceRef.current?.disconnect();
     }, []);
 
 
@@ -212,6 +249,7 @@ const ChatBox = ({
         <div className={"chat-box"}>
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
+            {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
 
             <form onSubmit={handleSubmit}>
                 <div className="input-container textarea-container">
@@ -234,6 +272,7 @@ const ChatBox = ({
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
                         {isListening ? "Stop mic" : "Mic"}
                     </button>
+                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</button>
                     <button
                         type="button"
                         className={`mode-toggle-button ${
