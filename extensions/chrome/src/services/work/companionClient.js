@@ -1,0 +1,55 @@
+const DEFAULT_URL = "http://127.0.0.1:43127";
+
+function normalizeBaseUrl(value) {
+    const url = new URL(value || DEFAULT_URL);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Companion URL must use HTTP or HTTPS.");
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "[::1]") {
+        throw new Error("For security, Trust5 currently connects only to a Companion running on this PC.");
+    }
+    return url.origin;
+}
+
+async function request(baseUrl, token, route, options = {}) {
+    if (!token || token.length < 32) throw new Error("Enter the Windows Companion pairing token (at least 32 characters).");
+    const response = await fetch(normalizeBaseUrl(baseUrl) + route, {
+        ...options,
+        headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + token,
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...options.headers,
+        },
+        cache: "no-store",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Companion returned HTTP " + response.status + ".");
+    return data;
+}
+
+export async function testCompanionConnection(baseUrl, token) {
+    const healthResponse = await fetch(normalizeBaseUrl(baseUrl) + "/v1/health", { cache: "no-store" });
+    if (!healthResponse.ok) throw new Error("Companion health check failed (HTTP " + healthResponse.status + ").");
+    const health = await healthResponse.json();
+    const authenticated = await request(baseUrl, token, "/v1/tasks");
+    return { health, taskCount: Array.isArray(authenticated.tasks) ? authenticated.tasks.length : 0 };
+}
+
+export async function listCompanionTasks(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/tasks");
+    return Array.isArray(result.tasks) ? result.tasks : [];
+}
+
+export async function sendCompanionTask(baseUrl, token, task) {
+    return request(baseUrl, token, "/v1/tasks", { method: "POST", body: JSON.stringify(task) });
+}
+
+export async function controlCompanionTask(baseUrl, token, taskId, action) {
+    if (!["pause", "resume", "cancel"].includes(action)) throw new Error("Unsupported Companion task action.");
+    return request(baseUrl, token, "/v1/tasks/" + encodeURIComponent(taskId) + "/" + action, { method: "POST" });
+}
+
+export async function stopAllCompanionTasks(baseUrl, token) {
+    return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
+}
+
+export { DEFAULT_URL };
