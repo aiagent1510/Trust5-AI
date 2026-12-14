@@ -20,7 +20,7 @@ function send(res, status, body, origin = "") {
 }
 function authorized(req) {
     if (!TOKEN || TOKEN.length < 32) return false;
-    const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
     const a = Buffer.from(supplied);
     const b = Buffer.from(TOKEN);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -48,7 +48,7 @@ const server = http.createServer(async (req, res) => {
         if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await listTasks() }, origin);
         if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await addTask(await bodyJson(req)) }, origin);
         if (req.url === "/v1/stop-all" && req.method === "POST") return send(res, 200, { paused: await stopAll() }, origin);
-        const match = req.url.match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
+        const match = req.url.match(/^\\/v1\\/tasks\\/([^/]+)\\/(pause|resume|cancel)$/);
         if (match && req.method === "POST") {
             const task = await changeTask(decodeURIComponent(match[1]), match[2]);
             return task ? send(res, 200, { task }, origin) : send(res, 404, { error: "task_not_found" }, origin);
