@@ -76,3 +76,12 @@ test("speech recognition results keep final and interim text separate", () => {
     assert.deepEqual(extractTranscript(results, 0), { finalText: "hello", interimText: "world" });
     assert.deepEqual(extractTranscript(results, 1), { finalText: "", interimText: "world" });
 });
+
+const { tokenizeMemoryText, scoreMemoryMatch } = require("../src/services/memory/memoryUtils.cjs");
+
+test("local memory matching ignores common words and scores relevant overlap", () => {
+    assert.deepEqual(tokenizeMemoryText("Remember the CCTV project in West Yorkshire"), ["remember", "cctv", "project", "west", "yorkshire"]);
+    assert.equal(scoreMemoryMatch("CCTV project Yorkshire", "The user's CCTV project covers West Yorkshire"), 1);
+    assert.equal(scoreMemoryMatch("starlink installation", "CCTV installation notes"), 0.5);
+    assert.equal(scoreMemoryMatch("the and is", "ordinary words"), 0);
+});
