@@ -32,7 +32,7 @@ npm ci
 npm run build
 ```
 
-The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. The latest verified artifact is available from [GitHub Actions build #65](https://github.com/aiagent1510/Trust5-AI/actions/runs/49181068983).
+The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. The latest verified artifact is available from [GitHub Actions build #82](https://github.com/aiagent1510/Trust5-AI/actions/runs/49243259521) (successful dependency install, npm audit and webpack build).
 
 To update after pulling changes, run the build again and press Reload on the extension card.
 
