@@ -10,9 +10,9 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
-- Ollama model discovery through the local tags endpoint.
+- Multi-profile model manager: add a profile by provider, discover models exposed to the configured account or endpoint, select a model, test a real response and switch the active profile.
+- Live model discovery for Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints; Ollama also supports streamed local model downloads.
 - Provider/model, endpoint, generation and system-prompt preferences.
-- Ollama local model discovery and streamed model downloads.
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
@@ -48,26 +48,31 @@ npm test
 
 The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
 
-## Configure a provider
+## Configure a provider and add a model
 
-Open the extension settings from the side panel.
+Open **Trust5 settings** using the gear in the Chrome side panel. The settings page is divided into **Models & providers**, **API keys**, **Windows Companion**, and **Voice & Memory**.
+
+1. Open **API keys** and add the key for the cloud provider you plan to use. Save settings. Ollama does not need an API key; a custom OpenAI-compatible endpoint may use one if its server requires it.
+2. Return to **Models & providers**. In **Add a model provider**, choose Ollama, OpenAI, Anthropic, Gemini or a custom OpenAI-compatible endpoint, then select **Add model**.
+3. Check the profile name and endpoint. For a custom endpoint, set its API root (normally ending in `/v1`).
+4. Select **Discover available models**. Trust5 asks that provider or endpoint for the model list available to the saved or newly entered credential. Select a returned model from the list.
+5. Select **Test model connection**. Trust5 sends a short test prompt and requires a text response; a successful list request by itself does not count as a working model.
+6. Save settings. The profile marked **Active** is used for new Assistant Chat requests. Add more profiles when you want to keep several models available and switch between them.
+
+If a provider cannot list models through its API, enter the exact model identifier manually and use **Test model connection** to check it. Model availability, access permissions and billing depend on the provider account.
 
 ### Local Ollama
 
 1. Install and run Ollama on your PC.
 2. Pull a model, e.g. `ollama pull gemma4:e4b`.
 3. Keep the server at `http://localhost:11434` (or set your own local address).
-4. In Trust5 settings choose **Ollama**, discover installed models, select one and save.
+4. Add an Ollama profile, discover installed models, select one, test it and save.
 
 Ollama must permit requests from the extension origin. If the browser blocks local requests, configure Ollama's allowed origins for your local Chrome extension. Do not expose the Ollama API to the public internet.
 
-### Online providers
-
-Add the relevant API key in Trust5 settings, choose the provider, set the model and save. Prompts sent to an online provider are processed by that provider and are not local-only.
-
 ### OpenAI-compatible servers
 
-Set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`.
+Select **Custom OpenAI-compatible endpoint**, enter the API root (normally ending in `/v1`), and add an optional key if required by that server. Trust5 uses `/models` for discovery and `/chat/completions` for chat.
 
 ### Automatic provider failover
 
