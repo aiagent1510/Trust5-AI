@@ -226,3 +226,8 @@
 .trust5-memory-panel li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid #dce5ec}
 .trust5-memory-panel li span{min-width:0;display:flex;flex-direction:column;gap:4px}
 .trust5-memory-panel li small{white-space:pre-wrap;overflow-wrap:anywhere;color:#5d6872;font-size:11px}
+
+.trust5-live-transcript{margin:6px 12px;padding:9px 11px;border:1px solid rgba(45,112,86,.2);border-radius:8px;background:rgba(45,112,86,.06);max-height:150px;overflow:auto;font-size:11px;line-height:1.45}
+.trust5-live-transcript p{margin:0 0 7px;white-space:pre-wrap;overflow-wrap:anywhere}
+.trust5-live-transcript p:last-child{margin-bottom:0}
+.trust5-live-transcript strong{display:block;margin-bottom:2px;color:#426b59}
