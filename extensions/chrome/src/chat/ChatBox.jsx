@@ -29,6 +29,7 @@ const ChatBox = ({
     const [isListening, setIsListening] = useState(false);
     const [liveVoiceActive, setLiveVoiceActive] = useState(false);
     const [liveVoiceStatus, setLiveVoiceStatus] = useState("");
+    const [liveVoiceCaptions, setLiveVoiceCaptions] = useState({ user: "", assistant: "" });
     const [memoryOpen, setMemoryOpen] = useState(false);
     const [memoryDraft, setMemoryDraft] = useState("");
     const [memoryEntries, setMemoryEntries] = useState([]);
@@ -243,7 +244,14 @@ const ChatBox = ({
                 setLiveVoiceStatus("Enable GPT-Live in Trust5 settings first.");
                 return;
             }
+            setLiveVoiceCaptions({ user: "", assistant: "" });
             const client = new LiveVoiceClient({
+                onTranscript: ({ role, delta }) => {
+                    setLiveVoiceCaptions((current) => ({
+                        ...current,
+                        [role]: (current[role] || "") + delta,
+                    }));
+                },
                 onStatus: (message) => {
                     setLiveVoiceStatus(message);
                     if (message.toLowerCase().includes("connected")) setLiveVoiceActive(true);
@@ -309,6 +317,10 @@ const ChatBox = ({
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
             {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
+            {(liveVoiceCaptions.user || liveVoiceCaptions.assistant) && <div className="trust5-live-transcript" aria-live="polite">
+                {liveVoiceCaptions.user && <p><strong>You</strong>{liveVoiceCaptions.user}</p>}
+                {liveVoiceCaptions.assistant && <p><strong>Trust5</strong>{liveVoiceCaptions.assistant}</p>}
+            </div>}
 
             <form onSubmit={handleSubmit}>
                 <div className="input-container textarea-container">
