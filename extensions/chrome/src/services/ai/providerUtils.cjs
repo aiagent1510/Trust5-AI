@@ -31,4 +31,36 @@ function cosineSimilarity(left, right) {
     return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
-module.exports = { classifyFailoverError, cosineSimilarity };
+
+
+function splitSpeechText(value, maxLength = 220) {
+    const text = String(value || "")
+        .replace(/\r/g, "")
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
+        .replace(/https?:\/\/\S+/g, "")
+        .replace(/\*\*|__|~~|`/g, "")
+        .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    const limit = Math.max(80, Number(maxLength) || 220);
+    const chunks = [];
+    let remaining = text;
+    while (remaining.length > limit) {
+        let boundary = Math.max(
+            remaining.lastIndexOf(". ", limit),
+            remaining.lastIndexOf("? ", limit),
+            remaining.lastIndexOf("! ", limit),
+            remaining.lastIndexOf("; ", limit)
+        );
+        if (boundary < Math.floor(limit * 0.55)) boundary = remaining.lastIndexOf(" ", limit);
+        if (boundary <= 0) boundary = limit;
+        const end = boundary + (remaining[boundary] === " " ? 1 : 0);
+        const chunk = remaining.slice(0, end).trim();
+        if (chunk) chunks.push(chunk);
+        remaining = remaining.slice(end).trim();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+}
+
+module.exports = { classifyFailoverError, cosineSimilarity, splitSpeechText };
