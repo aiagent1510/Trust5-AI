@@ -8,6 +8,7 @@ import storageManager from "../services/storage/storageManager";
 import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import { getProviderSettings } from "../services/ai/providerRouter";
+import { startListening, stopListening } from "../services/voice/voiceManager";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 
@@ -22,7 +23,6 @@ const ChatBox = ({
 }) => {
     const [inputValue, setInputValue] = useState("");
     const textareaRef = useRef(null);
-    const recognitionRef = useRef(null);
     const [isListening, setIsListening] = useState(false);
     const [hasApiKeys, setHasApiKeys] = useState(null);
     const [knowledgeMode, setKnowledgeMode] = useState(false);
@@ -151,59 +151,35 @@ const ChatBox = ({
     };
 
     const toggleVoiceInput = async () => {
-        if (recognitionRef.current) {
-            const active = recognitionRef.current;
-            recognitionRef.current = null;
-            active.stop();
+        if (isListening) {
+            stopListening();
             setIsListening(false);
-            return;
-        }
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-            window.alert("Speech recognition is not available in this version of Chrome.");
             return;
         }
         try {
             const voiceSettings = await getProviderSettings();
-            const recognition = new SpeechRecognition();
-            recognition.lang = navigator.language || "en-GB";
-            recognition.interimResults = true;
-            recognition.continuous = !!voiceSettings.handsFree;
-            recognition.onresult = (event) => {
-                let transcript = "";
-                for (let i = event.resultIndex; i < event.results.length; i++) {
-                    if (event.results[i].isFinal) transcript += event.results[i][0].transcript;
-                }
-                if (transcript.trim()) {
-                    setInputValue((current) => (current.trim() ? current.trim() + " " : "") + transcript.trim());
-                }
-            };
-            recognition.onerror = (event) => {
-                if (event.error !== "no-speech" && event.error !== "aborted") console.warn("[Trust5] Speech recognition error:", event.error);
-            };
-            recognition.onend = () => {
-                if (recognitionRef.current === recognition && voiceSettings.handsFree) {
-                    try { recognition.start(); } catch (_) { /* browser may still be closing the prior session */ }
-                } else if (recognitionRef.current === recognition) {
-                    recognitionRef.current = null;
-                    setIsListening(false);
-                }
-            };
-            recognitionRef.current = recognition;
-            recognition.start();
+            startListening({
+                language: navigator.language || "en-GB",
+                continuous: !!voiceSettings.handsFree,
+                onTranscript: ({ finalText }) => {
+                    if (finalText) {
+                        setInputValue((current) => (current.trim() ? current.trim() + " " : "") + finalText);
+                    }
+                },
+                onError: (error) => console.warn("[Trust5] Speech recognition error:", error),
+                onEnd: () => setIsListening(false),
+            });
             setIsListening(true);
         } catch (error) {
+            setIsListening(false);
             window.alert("Could not start microphone: " + error.message);
         }
     };
 
     useEffect(() => () => {
-        if (recognitionRef.current) {
-            recognitionRef.current.onend = null;
-            recognitionRef.current.stop();
-            recognitionRef.current = null;
-        }
+        stopListening();
     }, []);
+
 
     const handleSubmit = (e) => {
         e.preventDefault();
