@@ -38,6 +38,13 @@ test("failed tasks retain an error and can be requeued", () => {
     assert.equal(transitionWorkTask(failed, "queued", { now: 4 }).status, "queued");
 });
 
+test("work task retry limit prevents starting beyond the configured attempts", () => {
+    const first = transitionWorkTask(createWorkTask("Limited retry", { maxAttempts: 1, now: 1 }), "running", { now: 2 });
+    const failed = transitionWorkTask(first, "failed", { now: 3, error: "Temporary failure" });
+    const queued = transitionWorkTask(failed, "queued", { now: 4 });
+    assert.throws(() => transitionWorkTask(queued, "running", { now: 5 }), /maximum retry limit/);
+});
+
 test("queue normalization rejects malformed entries and bounds history", () => {
     assert.deepEqual(normalizeWorkQueue(null), []);
     const tasks = Array.from({ length: 105 }, (_, index) => createWorkTask("Task " + index, { id: "id-" + index }));
