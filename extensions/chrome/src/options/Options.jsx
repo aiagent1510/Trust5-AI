@@ -3,6 +3,7 @@ import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter";
+import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const defaults = {
     provider: "ollama",
@@ -37,7 +38,7 @@ const keyFields = [
     { key: "openai", label: "OpenAI API key" },
     { key: "anthropic", label: "Anthropic API key" },
     { key: "gemini", label: "Google Gemini API key" },
-    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" }
+    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },\n    { key: "companion", label: "Windows Companion pairing token" }
 ];
 
 export default function Options() {
@@ -52,7 +53,7 @@ export default function Options() {
     const [pullName, setPullName] = useState("");
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
-    const [status, setStatus] = useState("Loading your settings…");
+    const [status, setStatus] = useState("Loading your settings…");\n    const [companionStatus, setCompanionStatus] = useState("Not connected");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -137,7 +138,7 @@ export default function Options() {
         }
     };
 
-    const downloadModel = async () => {
+    const connectCompanion = async () => {\n        setBusy(true);\n        setCompanionStatus("Checking local Companion…");\n        try {\n            const token = (draftKeys.companion || keys.companion || "").trim();\n            const result = await testCompanionConnection(settings.companionBaseUrl, token);\n            setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));\n        } catch (error) {\n            setCompanionStatus("Not connected · " + error.message);\n        } finally { setBusy(false); }\n    };\n\n    const stopCompanionWork = async () => {\n        setBusy(true);\n        try {\n            const token = (draftKeys.companion || keys.companion || "").trim();\n            const result = await stopAllCompanionTasks(settings.companionBaseUrl, token);\n            setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");\n        } catch (error) { setCompanionStatus("Stop-all failed · " + error.message); }\n        finally { setBusy(false); }\n    };\n\n    const downloadModel = async () => {
         setBusy(true);
         setPullStatus("Starting model download…");
         try {
