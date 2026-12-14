@@ -3,3 +3,12 @@
 .trust5-voice-options{border-top:1px solid #263747;margin-top:20px;padding-top:14px}.trust5-check{display:flex;align-items:center;gap:10px;margin:10px 0;color:#c7d5e4;font-weight:500}.trust5-check input[type=checkbox]{width:16px;height:16px;accent-color:#f28a4a}
 
 .trust5-progress{font-size:12px;color:#ffbd87;background:#1d2b38;border:1px solid #38516a;padding:10px 12px;border-radius:8px;margin:10px 0}
+
+.trust5-backup-add{display:flex;gap:10px;align-items:center}
+.trust5-backup-add select{flex:1;min-width:0}
+.trust5-settings .trust5-add-provider{flex:0 0 auto;background:linear-gradient(135deg,#ffad62,#f27643);color:#1a120c;border:0;border-radius:9px;padding:11px 15px;white-space:nowrap}
+.trust5-backup-list{display:grid;gap:7px;margin-top:10px}
+.trust5-backup-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #304255;border-radius:9px;background:#0f1924;color:#e5edf5;font-size:13px}
+.trust5-backup-order{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#29394a;color:#ffb27b;font-size:11px;font-weight:700}
+.trust5-backup-item button{margin-left:auto;width:27px;height:27px;padding:0;background:#263747!important;color:#d8e2eb!important;border:1px solid #3a5065!important;border-radius:7px;font-size:18px;line-height:1}
+@media(max-width:520px){.trust5-backup-add{align-items:stretch;flex-direction:column}.trust5-backup-add button{width:100%}}
