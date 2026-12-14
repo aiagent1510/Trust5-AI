@@ -50,6 +50,8 @@ export const STORAGE_SCHEMA = {
             sensitive: false,
         },
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
+        modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
+        activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
         allowCloudFallback: { description: "Allow local Ollama prompts to be sent to configured cloud backup providers", defaultValue: false, sensitive: false },
