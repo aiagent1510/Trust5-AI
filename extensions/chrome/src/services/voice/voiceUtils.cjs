@@ -29,4 +29,15 @@ function extractTranscript(results, startIndex = 0) {
     return { finalText: finalText.trim(), interimText: interimText.trim() };
 }
 
-module.exports = { selectPreferredVoice, normalizeSpeechSettings, extractTranscript };
+function parseLiveTranscriptEvent(event) {
+    if (!event || typeof event.delta !== "string" || !event.delta) return null;
+    if (event.type === "session.input_transcript.delta") {
+        return { role: "user", delta: event.delta, startMs: Number(event.start_ms) || 0, endMs: Number(event.end_ms) || 0 };
+    }
+    if (event.type === "session.output_transcript.delta") {
+        return { role: "assistant", delta: event.delta, startMs: Number(event.start_ms) || 0, endMs: Number(event.end_ms) || 0 };
+    }
+    return null;
+}
+
+module.exports = { selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent };
