@@ -4,7 +4,8 @@
     "description": "Trust5 AI assistant for Chrome with local and online model support",
     "main": "index.js",
     "scripts": {
-        "build": "webpack"
+        "build": "webpack",
+        "test": "node --test"
     },
     "keywords": [],
     "author": "Trust5",
