@@ -111,13 +111,16 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
             size: file.size,
             characterCount: text.length,
             chunkCount: pieces.length,
+            embeddingModel,
             addedAt: new Date().toISOString(),
         };
         let embeddings = null;
+        let embeddingModel = null;
         try {
             const settings = await getProviderSettings();
             if (settings.embeddingModel && settings.ollamaBaseUrl) {
                 embeddings = await createDocumentEmbeddings(pieces, settings, onProgress);
+                if (embeddings) embeddingModel = settings.embeddingModel;
             }
         } catch (error) {
             console.warn("[Trust5] Local semantic indexing unavailable; using keyword search:", error);
@@ -136,6 +139,7 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
                 content: piece.content,
                 terms: tokenize(piece.content),
                 embedding: embeddings ? embeddings[index] : null,
+                embeddingModel,
             });
         });
         await transactionDone(tx);
@@ -191,6 +195,7 @@ export async function searchKnowledgeBase(query, options = {}) {
     if (!terms.length) return [];
     const limit = Math.min(8, Math.max(1, Number(options.limit) || 5));
     let queryVector = null;
+    let queryEmbeddingModel = null;
     try {
         const settings = await getProviderSettings();
         if (settings.embeddingModel && settings.ollamaBaseUrl) {
@@ -199,6 +204,7 @@ export async function searchKnowledgeBase(query, options = {}) {
                 model: settings.embeddingModel,
             });
             queryVector = vectors[0] || null;
+            if (queryVector) queryEmbeddingModel = settings.embeddingModel;
         }
     } catch (error) {
         console.warn("[Trust5] Semantic query unavailable; using keyword search:", error);
@@ -246,7 +252,7 @@ export async function searchKnowledgeBase(query, options = {}) {
         ]);
         const candidates = termResults.flatMap((item) => item.matches);
         const semanticCandidates = queryVector ? semanticChunks
-            .filter((chunk) => Array.isArray(chunk.embedding))
+            .filter((chunk) => Array.isArray(chunk.embedding) && chunk.embeddingModel === queryEmbeddingModel)
             .map((chunk) => ({ chunk, similarity: cosineSimilarity(queryVector, chunk.embedding) }))
             .filter((item) => item.similarity !== null)
             .sort((a, b) => b.similarity - a.similarity)
