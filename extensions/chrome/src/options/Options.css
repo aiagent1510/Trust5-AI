@@ -16,3 +16,15 @@
 .trust5-brand-icon{width:42px;height:42px;object-fit:contain;border-radius:12px;flex:0 0 auto}
 
 .trust5-profile-toolbar{display:flex;gap:10px;align-items:center}.trust5-profile-toolbar select{flex:1;min-width:0}.trust5-profile-editor{margin-top:16px;padding-top:14px;border-top:1px solid #263747}.trust5-profile-editor label{margin-top:12px}.trust5-model-profiles .trust5-profile-toolbar button{white-space:nowrap}.trust5-model-profiles .trust5-profile-toolbar .danger{background:#44242a;color:#ffb8bd;border:1px solid #753b44}@media(max-width:520px){.trust5-profile-toolbar{flex-wrap:wrap}.trust5-profile-toolbar select{flex-basis:100%}}
+
+.trust5-profile-toolbar{flex-wrap:wrap;gap:10px}
+.trust5-profile-toolbar select{min-width:180px;flex:1 1 260px}
+.trust5-model-profiles .trust5-profile-toolbar button{flex:0 0 auto}
+.trust5-profile-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 13px;margin-bottom:14px;border:1px solid #35485b;border-radius:9px;background:#0e1823}
+.trust5-profile-summary strong{color:#f4f7fb;font-size:14px}
+.trust5-profile-summary span{color:#9aabba;font-size:12px;overflow-wrap:anywhere;text-align:right}
+.trust5-profile-test{display:flex;align-items:flex-start;gap:14px;margin-top:18px;padding:14px;border:1px solid #35485b;border-radius:10px;background:#0e1823}
+.trust5-profile-test button{flex:0 0 auto}
+.trust5-profile-test span{font-size:12px;line-height:1.6;color:#aebdcd;overflow-wrap:anywhere;min-width:0}
+.trust5-empty-profiles{padding:20px;border:1px dashed #41566b;border-radius:10px;color:#aebdcd;font-size:13px;line-height:1.6}
+@media(max-width:520px){.trust5-profile-summary,.trust5-profile-test{align-items:stretch;flex-direction:column}.trust5-profile-summary span{text-align:left}.trust5-profile-test button{width:100%}}
