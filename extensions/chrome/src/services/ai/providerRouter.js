@@ -131,6 +131,73 @@ export async function listOllamaModels(baseUrl) {
 }
 
 /**
+ * Discover models from the selected provider's own account or endpoint.
+ * This avoids guessing model IDs and makes the dropdown reflect the models
+ * actually exposed to the user's credential.
+ */
+export async function listProviderModels(profile, apiKeyOverride = "") {
+    const selected = normalizeModelProfile(profile);
+    if (selected.provider === "ollama") {
+        return listOllamaModels(selected.baseUrl);
+    }
+
+    const keyName = apiKeyNameForProvider(selected.provider);
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const authRequired = ["openai", "anthropic", "gemini"].includes(selected.provider);
+    if (authRequired && !key) {
+        throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
+    }
+
+    let data;
+    if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+        const headers = { "Content-Type": "application/json" };
+        if (key) headers.Authorization = "Bearer " + key;
+        data = await requestJson(trimSlash(selected.baseUrl) + "/models", {
+            method: "GET",
+            headers,
+        }, selected.provider === "openai" ? "OpenAI model list" : "OpenAI-compatible model list");
+        const entries = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+        return entries.map((item) => {
+            const id = typeof item === "string" ? item : item.id || item.name;
+            return id ? { name: String(id), displayName: item.display_name || item.displayName || String(id), ownedBy: item.owned_by || "" } : null;
+        }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    if (selected.provider === "anthropic") {
+        data = await requestJson("https://api.anthropic.com/v1/models?limit=100", {
+            method: "GET",
+            headers: {
+                "x-api-key": key,
+                "anthropic-version": "2026-10-21",
+                "anthropic-dangerous-direct-browser-access": "true",
+            },
+        }, "Anthropic model list");
+        return (Array.isArray(data.data) ? data.data : []).map((item) => ({
+            name: item.id,
+            displayName: item.display_name || item.id,
+            createdAt: item.created_at || "",
+        })).filter((item) => item.name).sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    if (selected.provider === "gemini") {
+        data = await requestJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", {
+            method: "GET",
+            headers: { "x-goog-api-key": key },
+        }, "Gemini model list");
+        return (Array.isArray(data.models) ? data.models : [])
+            .filter((item) => !Array.isArray(item.supportedGenerationMethods) || item.supportedGenerationMethods.includes("generateContent"))
+            .map((item) => {
+                const name = String(item.name || "").replace(/^models\//, "");
+                return name ? { name, displayName: item.displayName || name, description: item.description || "" } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    throw new Error("Model discovery is not supported for " + selected.provider + ".");
+}
+
+/**
  * Make a small live inference request using the profile being edited.
  * This does not change the active profile or save credentials into profile data.
  */
