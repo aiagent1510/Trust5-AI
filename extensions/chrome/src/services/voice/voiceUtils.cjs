@@ -1,3 +1,18 @@
+function validateLiveSessionUrl(value) {
+    let url;
+    try {
+        url = new URL(String(value || "").trim());
+    } catch (_) {
+        throw new Error("Enter a valid HTTPS live voice server URL, or use localhost for a local server.");
+    }
+    const isLoopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if (url.username || url.password || url.hash ||
+        (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback))) {
+        throw new Error("For safety, live voice URLs must use HTTPS. Plain HTTP is allowed only for localhost or 127.0.0.1.");
+    }
+    return url.toString();
+}
+
 function selectPreferredVoice(voices, voiceName) {
     const available = Array.isArray(voices) ? voices : [];
     return available.find((voice) => voice.name === voiceName) ||
@@ -40,4 +55,4 @@ function parseLiveTranscriptEvent(event) {
     return null;
 }
 
-module.exports = { selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent };
+module.exports = { validateLiveSessionUrl, selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent };
