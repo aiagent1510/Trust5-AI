@@ -3,4 +3,5 @@ export const state = {
     isPanelOpen: false,
     debuggerHandler: null,
     agentTabId: null,
+    agentBusy: false,
 };
