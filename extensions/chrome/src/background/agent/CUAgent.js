@@ -9,6 +9,11 @@ import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
 import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
+import storageManager from "../../services/storage/storageManager";
+import { StorageCategoryEnum } from "../../services/storage/enums";
+import agentLimits from "../../utils/agentLimits.cjs";
+
+const { normalizeAgentMaxSteps, describeIterationLimit } = agentLimits;
 
 // Singleton instance
 let instance = null;
@@ -32,6 +37,8 @@ export class CUAgent {
     constructor() {
         this.cancelRequest = false;
         this.isRunning = false;
+        // Hard safety fallback used until a stored preference is read;
+        // every run re-reads the configurable agentMaxSteps preference.
         this.maxIterations = MAX_AGENT_ITERATIONS;
         this.trajectory = new TrajectoryManager();
         this.communications = new Communications();
@@ -43,6 +50,46 @@ export class CUAgent {
     }
 
     /**
+     * Report the configured browser-task step limit. Falls back to the
+     * default when the stored preference is unreadable or invalid so the
+     * safety limit can never be silently disabled.
+     * @returns {Promise<number>} Effective maximum iterations per task
+     */
+    async getMaxSteps() {
+        try {
+            const stored = await storageManager.getValue(
+                StorageCategoryEnum.Preferences,
+                "agentMaxSteps"
+            );
+            return normalizeAgentMaxSteps(stored);
+        } catch (error) {
+            console.warn(
+                "[CUAgent] Could not read agentMaxSteps, using default:",
+                error
+            );
+            return normalizeAgentMaxSteps(null);
+        }
+    }
+
+    /**
+     * Safely deliver a message to the side panel. A messaging failure
+     * (closed panel, invalidated extension context) must never escalate
+     * into an unhandled rejection that masks the original task error.
+     * @param {string} message - Text to show the user
+     * @param {number|null} tabId - Tab context for the message
+     */
+    reportToPanel(message, tabId) {
+        try {
+            this.communications.sendTextToSidePanel(message, tabId);
+        } catch (error) {
+            console.warn(
+                "[CUAgent] Could not deliver message to side panel:",
+                error
+            );
+        }
+    }
+
+    /**
      * Process a user message
      */
     async processUserMessage(text, tabId = null) {
@@ -50,7 +97,7 @@ export class CUAgent {
         // Reject overlapping runs instead of allowing requests to corrupt each
         // other's history, cancellation state or active-tab context.
         if (this.isRunning) {
-            this.communications.sendTextToSidePanel(
+            this.reportToPanel(
                 "Trust5 is already carrying out a browser task. Wait for it to finish or stop it before starting another.",
                 tabId ?? state.agentTabId
             );
@@ -59,17 +106,7 @@ export class CUAgent {
 
         this.isRunning = true;
         state.agentBusy = true;
-        let finished = false;
-        const finish = () => {
-            if (finished) return;
-            finished = true;
-            try {
-                this.communications.finishRun();
-            } catch (error) {
-                // UI notification failures must never leave the agent marked busy.
-                console.error("[CUAgent] Could not send run-finished notification:", error);
-            }
-        };
+        const reportTabId = tabId ?? state.agentTabId;
 
         try {
             if (tabId !== null && state.agentTabId !== tabId) {
@@ -82,15 +119,36 @@ export class CUAgent {
             this.cancelRequest = false;
             this.trajectory.append({ role: "user", content: text });
 
-            let iterationCount = 0;
-            let hitIterationLimit = false;
+            const maxSteps = await this.getMaxSteps();
+            this.maxIterations = maxSteps;
+            let steps = 0;
+
             while (!this.cancelRequest) {
-                if (hasReachedAgentIterationLimit(iterationCount, this.maxIterations)) {
-                    hitIterationLimit = true;
+                // Runaway-task protection: stop cleanly with a clear report
+                // when the configurable step limit is reached.
+                if (hasReachedAgentIterationLimit(steps, this.maxIterations)) {
+                    console.warn(
+                        `[CUAgent] Reached the ${this.maxIterations}-step safety limit for this task`
+                    );
+                    this.reportToPanel(describeIterationLimit(this.maxIterations), reportTabId);
                     break;
                 }
-                iterationCount += 1;
-                const actionBlocks = await this.llmEngine.process(this.trajectory.get());
+                steps += 1;
+
+                let actionBlocks;
+                try {
+                    actionBlocks = await this.llmEngine.process(
+                        this.trajectory.get()
+                    );
+                } catch (error) {
+                    // Failed model calls get their own diagnosis instead of
+                    // masquerading as a browser-action failure.
+                    throw new Error(
+                        "The browser task stopped because the model call failed: " +
+                            (error?.message || String(error))
+                    );
+                }
+
                 if (this.cancelRequest) break;
                 if (!Array.isArray(actionBlocks)) {
                     throw new Error("The browser agent returned an invalid action response.");
@@ -100,7 +158,9 @@ export class CUAgent {
                 const textAction = actionBlocks.find((block) => block.type === "text");
                 const realAction = actionBlocks.find((block) => block.type === "tool_use");
 
-                if (textAction) this.communications.sendTextToSidePanel(textAction.text);
+                if (textAction) {
+                    this.reportToPanel(textAction.text, reportTabId);
+                }
                 if (!realAction) break;
                 if (this.cancelRequest) break;
 
@@ -130,24 +190,31 @@ export class CUAgent {
                     }],
                 });
             }
-            if (hitIterationLimit && !this.cancelRequest) {
-                this.communications.sendTextToSidePanel(
-                    `The browser task was stopped after reaching its safety limit of ${this.maxIterations} steps. You can give Trust5 a more specific instruction to continue.`
-                );
-            }
         } catch (error) {
             console.error("[CUAgent] Browser task failed:", error);
             if (!this.cancelRequest) {
-                this.communications.sendTextToSidePanel(
+                this.reportToPanel(
                     "The browser task stopped because an action failed: " +
-                    (error?.message || "Unknown error")
+                        (error?.message || String(error || "Unknown error")),
+                    reportTabId
                 );
             }
         } finally {
-            finish();
+            // Reset state flags FIRST so a failure in any notification or
+            // cleanup step below can never leave the agent marked as busy
+            // (which would permanently reject all future tasks).
             this.isRunning = false;
             this.cancelRequest = false;
             state.agentBusy = false;
+
+            // Signal the end of the run; isolated so a messaging failure
+            // cannot skip the remaining cleanup.
+            try {
+                this.communications.finishRun();
+            } catch (error) {
+                console.warn("[CUAgent] Could not signal run completion:", error);
+            }
+
             // If the user changed tabs during a task, reattach only after the
             // task has stopped so the in-flight action cannot jump targets.
             try {
