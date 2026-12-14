@@ -28,7 +28,9 @@ const defaults = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
-    companionBaseUrl: "http://127.0.0.1:3216"
+    companionBaseUrl: "http://127.0.0.1:3216",
+    sitePermissionMode: "any",
+    allowedSites: []
 };
 
 const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible", "zai"];
@@ -55,6 +57,11 @@ export default function Options() {
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
+    const [savedPrompts, setSavedPrompts] = useState([]);
+    const [promptName, setPromptName] = useState("");
+    const [promptText, setPromptText] = useState("");
+    const [historyCount, setHistoryCount] = useState(0);
+    const [siteDraft, setSiteDraft] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -79,6 +86,10 @@ export default function Options() {
                     saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
                 }
                 setKeys(saved);
+                const prompts = await storageManager.getValue(C.UserData, "pinnedPrompts");
+                setSavedPrompts(Array.isArray(prompts) ? prompts : []);
+                const allLocal = await chrome.storage.local.get(null);
+                setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
             } catch (error) {
                 setStatus("Could not load settings: " + error.message);
@@ -110,6 +121,45 @@ export default function Options() {
         } finally {
             setBusy(false);
         }
+    };
+
+    const savePrompt = async () => {
+        const name = promptName.trim();
+        const text = promptText.trim();
+        if (!name || !text) return;
+        const next = [...savedPrompts.filter((item) => item.name.toLowerCase() !== name.toLowerCase()), { id: crypto.randomUUID(), name: name.slice(0, 80), prompt: text.slice(0, 4000) }].slice(-50);
+        try {
+            await storageManager.setValue(C.UserData, "pinnedPrompts", next);
+            setSavedPrompts(next); setPromptName(""); setPromptText(""); setStatus("Saved prompt added to this browser profile.");
+        } catch (error) { setStatus("Could not save prompt: " + error.message); }
+    };
+
+    const deletePrompt = async (id) => {
+        const next = savedPrompts.filter((item) => item.id !== id);
+        try { await storageManager.setValue(C.UserData, "pinnedPrompts", next); setSavedPrompts(next); }
+        catch (error) { setStatus("Could not remove prompt: " + error.message); }
+    };
+
+    const addAllowedSite = () => {
+        const raw = siteDraft.trim();
+        if (!raw) return;
+        try {
+            const parsed = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw);
+            if (!parsed.hostname || parsed.username || parsed.password || (parsed.pathname !== "/" && parsed.pathname !== "")) throw new Error("Enter a domain only, such as example.com.");
+            const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+            if (!(settings.allowedSites || []).includes(host)) update("allowedSites", [...(settings.allowedSites || []), host]);
+            setSiteDraft("");
+        } catch (_) { setStatus("Enter a valid domain, for example example.com."); }
+    };
+
+    const clearChatHistory = async () => {
+        if (!window.confirm("Clear all Trust5 chats saved in this browser profile? This cannot be undone.")) return;
+        try {
+            const allLocal = await chrome.storage.local.get(null);
+            const chatKeys = Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat."));
+            if (chatKeys.length) await chrome.storage.local.remove(chatKeys);
+            setHistoryCount(0); setStatus("Local chat history cleared.");
+        } catch (error) { setStatus("Could not clear chat history: " + error.message); }
     };
 
     const removeKey = async (key) => {
@@ -167,12 +217,20 @@ export default function Options() {
         <div className="trust5-settings">
             <aside className="trust5-sidebar">
                 <div className="trust5-brand"><img className="trust5-brand-icon" src="../images/icon128.png" alt="" /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
-                <div className="trust5-nav-active">Model & providers</div>
+                <nav className="trust5-nav" aria-label="Settings sections">
+                    <a className="trust5-nav-active" href="#providers">Providers</a>
+                    <a href="#failover">Reliability</a>
+                    <a href="#site-permissions">Site permissions</a>
+                    <a href="#keys">Privacy & keys</a>
+                    <a href="#generation">Agent & voice</a>
+                    <a href="#history">Chat history</a>
+                    <a href="#extras">Workspace extras</a>
+                </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
-                <section className="trust5-card">
+                <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
                     <label>Provider</label>
                     <select value={settings.provider} onChange={(e) => update("provider", e.target.value)}>
@@ -203,7 +261,7 @@ export default function Options() {
                     {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
                     {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
                 </section>
-                <section className="trust5-card">
+                <section id="failover" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.autoFailover} onChange={(e) => update("autoFailover", e.target.checked)} /> Enable automatic provider switching</label>
                     <label>Backup providers · add them in the order Trust5 should try</label>
@@ -221,11 +279,19 @@ export default function Options() {
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
-                <section className="trust5-card">
+                <section id="site-permissions" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Site permissions</h2><p>Choose where the browser agent may interact. Page reading and clicks remain subject to the existing per-action approval rules.</p></div></div>
+                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website</label>
+                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode === "allowlist"} onChange={() => update("sitePermissionMode", "allowlist")} /> Only work on websites I allow</label>
+                    <p className="trust5-footnote">Restricted mode blocks browser-agent runs on unlisted domains before any page action. Subdomains of an allowed domain are included. This does not grant website permissions to the extension.</p>
+                    <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
+                    <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
+                </section>
+                <section id="keys" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Provider keys & local pairing</h2><p>Credentials are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
                     {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
                 </section>
-                <section className="trust5-card">
+                <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
                     <div className="trust5-grid"><div><label>Temperature · {settings.temperature}</label><input type="range" min="0" max="2" step="0.1" value={settings.temperature} onChange={(e) => update("temperature", Number(e.target.value))} /></div><div><label>Maximum output tokens</label><input type="number" min="256" max="32768" step="256" value={settings.maxTokens} onChange={(e) => update("maxTokens", Number(e.target.value))} /></div></div>
                     <div className="trust5-voice-options">
@@ -241,6 +307,20 @@ export default function Options() {
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
+                </section>
+                <section id="extras" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>
+                    <div className="trust5-grid"><div><label htmlFor="saved-prompt-name">Prompt name</label><input id="saved-prompt-name" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} placeholder="e.g. Summarise this page" /></div><div><label htmlFor="saved-prompt-text">Prompt text</label><textarea id="saved-prompt-text" value={promptText} maxLength={4000} onChange={(event) => setPromptText(event.target.value)} placeholder="What should Trust5 do?" rows="2" /></div></div>
+                    <button type="button" onClick={savePrompt} disabled={!promptName.trim() || !promptText.trim()}>＋ Save prompt</button>
+                    <div className="trust5-feature-list">{savedPrompts.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.name}</strong><p>{item.prompt}</p></div><button type="button" className="danger" onClick={() => deletePrompt(item.id)} aria-label={`Delete ${item.name}`}>Remove</button></div>)}{!savedPrompts.length && <p className="trust5-footnote">No saved prompts yet.</p>}</div>
+                </section>
+                <section id="history" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Chat history & data</h2><p>Chat transcripts are stored in this Chrome profile and are not synced by Trust5.</p></div></div>
+                    <div className="trust5-feature-row"><div><strong>{historyCount} saved chat {historyCount === 1 ? "thread" : "threads"}</strong><p>Local conversation data may include text and user-attached images.</p></div><button type="button" className="danger" onClick={clearChatHistory} disabled={!historyCount}>Clear history</button></div>
+                </section>
+                <section className="trust5-card" aria-labelledby="coming-next-title">
+                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">More workspace tools</h2><p>These require their own safe execution and permission models; they are not enabled by this settings page.</p></div></div>
+                    <div className="trust5-capability-grid"><div><span>In development</span><strong>Scheduled tasks</strong><p>Recurring runs with clear user controls and no unattended purchases or destructive actions.</p></div><div><span>In development</span><strong>Workflows</strong><p>Reusable multi-step routines with approval checkpoints and visible run history.</p></div><div><span>In development</span><strong>MCP connections</strong><p>Explicitly trusted remote tools, scoped permissions, and per-action review.</p></div><div><span>In development</span><strong>Smart checks</strong><p>Opt-in page checks with transparent triggers and privacy-aware reporting.</p></div></div>
                 </section>
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
                 <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>

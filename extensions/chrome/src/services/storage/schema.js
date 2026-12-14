@@ -84,6 +84,8 @@ export const STORAGE_SCHEMA = {
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
         companionBaseUrl: { description: "Loopback Trust5 companion API URL", defaultValue: "http://127.0.0.1:3216", sensitive: false },
+        sitePermissionMode: { description: "Browser agent website access mode", defaultValue: "any", sensitive: false },
+        allowedSites: { description: "Domains explicitly allowed for the browser agent", defaultValue: [], sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {

@@ -8,7 +8,9 @@ import { Parser } from "./parser.js";
 import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
-import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit, requiresUserApproval } from "./agentSafety.cjs";
+import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit, requiresUserApproval, isSiteAllowed } from "./agentSafety.cjs";
+import storageManager from "../../services/storage/storageManager";
+import { StorageCategoryEnum as StorageCategory } from "../../services/storage/enums";
 
 // Singleton instance
 let instance = null;
@@ -76,6 +78,17 @@ export class CUAgent {
                 console.log("[CUAgent] Switching agent context to tab:", tabId);
                 this.trajectory.reset();
                 state.agentTabId = tabId;
+            }
+
+            const targetTabId = tabId ?? state.agentTabId;
+            if (targetTabId !== null && targetTabId !== undefined) {
+                const tab = await chrome.tabs.get(targetTabId);
+                const siteMode = await storageManager.getValue(StorageCategory.Preferences, "sitePermissionMode");
+                const allowedSites = await storageManager.getValue(StorageCategory.Preferences, "allowedSites");
+                if (!isSiteAllowed(tab.url, siteMode, allowedSites)) {
+                    this.communications.sendTextToSidePanel("Trust5 is restricted from this website. Add its domain in Settings → Site permissions, or switch to work-on-any-site mode.", targetTabId);
+                    return;
+                }
             }
 
             console.log("[CUAgent] Processing user message (content omitted for privacy).");

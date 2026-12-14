@@ -60,17 +60,21 @@ test("local companion worker executes only against loopback Ollama and persists 
     try {
         const queue = createQueue({ filePath: f.filePath }); await queue.load();
         const task = await queue.enqueue("Draft a project plan");
-        let request;
+        const requests = [];
         const worker = createLocalWorker({ queue, baseUrl: "http://127.0.0.1:11434", model: "local-model", fetchImpl: async (url, options) => {
-            request = { url: String(url), body: JSON.parse(options.body) };
-            return new Response(JSON.stringify({ message: { content: "A concise local draft." } }), { status: 200 });
+            const body = JSON.parse(options.body); requests.push({ url: String(url), body });
+            const text = body.format === "json" ? JSON.stringify({ steps: ["Outline key points", "Draft the response"] }) : "A concise local draft for " + body.messages.at(-1).content.slice(-35);
+            return new Response(JSON.stringify({ message: { content: text } }), { status: 200 });
         } });
         assert.equal(await worker.runNextTask(), true);
         const saved = (await queue.list()).find((entry) => entry.id === task.id);
         assert.equal(saved.status, "completed");
-        assert.equal(saved.result, "A concise local draft.");
-        assert.equal(request.url, "http://127.0.0.1:11434/api/chat");
-        assert.match(request.body.messages[0].content, /You have no tools/);
+        assert.match(saved.result, /A concise local draft/);
+        assert.equal(saved.subtasks.length, 2);
+        assert.equal(saved.subtasks.every((step) => step.status === "completed"), true);
+        assert.equal(requests.length, 3);
+        assert.equal(requests[0].url, "http://127.0.0.1:11434/api/chat");
+        assert.match(requests[1].body.messages[0].content, /You have no tools/);
         assert.throws(() => createLocalWorker({ queue, baseUrl: "https://example.com", model: "model" }), /loopback/);
     } finally { await f.cleanup(); }
 });
@@ -84,11 +88,11 @@ test("local worker retries transient failures within the attempt cap", async () 
         const worker = createLocalWorker({ queue, baseUrl: "http://localhost:11434", model: "local-model", retryDelayMs: 0, fetchImpl: async () => {
             calls++;
             if (calls === 1) return new Response("unavailable", { status: 503 });
-            return new Response(JSON.stringify({ response: "Done" }), { status: 200 });
+            return new Response(JSON.stringify({ message: { content: calls === 2 ? JSON.stringify({ steps: ["Summarize"] }) : "Done" } }), { status: 200 });
         } });
         await worker.runNextTask();
         if ((await queue.list()).find((entry) => entry.id === task.id).status === "queued") await worker.runNextTask();
-        assert.equal(calls, 2);
+        assert.equal(calls, 3); // failed plan, successful plan, then task completion
         const saved = (await queue.list()).find((entry) => entry.id === task.id);
         assert.equal(saved.status, "completed");
         assert.equal(saved.attempts, 2);
