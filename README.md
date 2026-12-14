@@ -15,6 +15,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Provider/model, endpoint, generation and system-prompt preferences.
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
+- Permission-based Screen Vision: the user starts Chrome's native screen chooser, sees a local preview and persistent Stop sharing control, and manually sends a still frame to the active vision-capable model. No audio or automatic frame streaming is captured; screenshots are not saved in chat history, and image requests never automatically fail over to another provider.
 - Assistant conversations persisted separately by browser tab.
 - Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
@@ -46,7 +47,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
+The Node test suite covers provider failover error classification, image-payload validation and multimodal request formatting for Ollama/OpenAI/Anthropic/Gemini, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
 
 ## Configure a provider and add a model
 
@@ -60,6 +61,16 @@ Open **Trust5 settings** using the gear in the Chrome side panel. The settings p
 6. Save settings. The profile marked **Active** is used for new Assistant Chat requests. Add more profiles when you want to keep several models available and switch between them.
 
 If a provider cannot list models through its API, enter the exact model identifier manually and use **Test model connection** to check it. Model availability, access permissions and billing depend on the provider account.
+
+## Screen Vision
+
+1. Open **Tools** in the chat composer and select **Share screen**.
+2. Choose a browser tab, window or entire display in Chrome's native screen-sharing chooser. Trust5 does not start capturing until you approve this prompt.
+3. A preview and persistent **Screen sharing is on** banner appear. Use **Stop sharing** at any time, or stop the share from Chrome's own sharing controls.
+4. Type what you want Trust5 to inspect, then press **Ask about screen**. If the message is blank, Trust5 asks the model to read the visible chat/interface and explain what is happening.
+5. Trust5 captures one still image for that request. It does not send continuous video frames or capture audio. The screen stream remains local until you explicitly send a capture. The image is not saved in the chat history.
+
+Screen Vision works in **Assistant** mode (including Build prompts), not Browser Agent or the 24/7 Work queue. The active model must support image input; a text-only model may reject the request. Trust5 sends the screenshot only to the active provider and disables automatic provider failover for that image request, so it will not silently forward your screen to another provider. When you choose **Ask about screen**, the screenshot and your prompt are sent to that provider and may be subject to its data handling, image limits and API charges.
 
 ### Local Ollama
 
