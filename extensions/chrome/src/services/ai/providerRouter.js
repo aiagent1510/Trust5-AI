@@ -64,6 +64,9 @@ export async function getProviderSettings() {
     return {
         provider,
         model,
+        autoFailover: await preference("autoFailover"),
+        fallbackProviders: await preference("fallbackProviders"),
+        allowCloudFallback: await preference("allowCloudFallback"),
         embeddingModel: await preference("embeddingModel"),
         ollamaBaseUrl: await preference("ollamaBaseUrl"),
         openaiBaseUrl: await preference("openaiBaseUrl"),
