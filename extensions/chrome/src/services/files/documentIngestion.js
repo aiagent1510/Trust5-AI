@@ -22,33 +22,21 @@ function textNodes(element, tagName) {
     return Array.from(element.getElementsByTagName(tagName)).map((node) => node.textContent || "").join("");
 }
 
-async function extractPdf(bytes) {
-    if (pdfjsLib.GlobalWorkerOptions && typeof chrome !== "undefined" && chrome.runtime?.getURL) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdf.worker.mjs");
-    }
-    const task = pdfjsLib.getDocument({
-        data: bytes,
-        isEvalSupported: false,
-        useWorkerFetch: false,
-    });
-    const pdf = await task.promise;
-    const pages = [];
-    try {
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-            const page = await pdf.getPage(pageNumber);
-            const content = await page.getTextContent();
-            const pageText = content.items
-                .filter((item) => typeof item.str === "string")
-                .map((item) => item.str + (item.hasEOL ? "\n" : " "))
-                .join("")
-                .trim();
-            pages.push("[Page " + pageNumber + "]\n" + pageText);
-            page.cleanup();
-        }
-    } finally {
-        await pdf.destroy();
-    }
-    return pages.join("\n\n");
+function paragraphText(paragraph) {
+    return Array.from(paragraph.childNodes).map((node) => {
+        if (node.nodeType !== 1) return "";
+        const name = node.localName;
+        if (name === "r") return Array.from(node.childNodes).map((part) => {
+            if (part.nodeType !== 1) return "";
+            if (part.localName === "t" || part.localName === "delText") return part.textContent || "";
+            if (part.localName === "tab") return "\\t";
+            if (part.localName === "br" || part.localName === "cr") return "\\n";
+            return "";
+        }).join("");
+        if (name === "hyperlink" || name === "smartTag" || name === "sdt") return textNodes(node, "w:t");
+        if (name === "pPr") return "";
+        return "";
+    }).join("").trim();
 }
 
 function extractDocx(bytes) {
@@ -56,10 +44,53 @@ function extractDocx(bytes) {
     const documentXml = archive["word/document.xml"];
     if (!documentXml) throw new Error("This ZIP file does not contain a valid Word document.");
     const doc = xmlDocument(documentXml);
-    return Array.from(doc.getElementsByTagName("w:p"))
-        .map((paragraph) => textNodes(paragraph, "w:t"))
-        .filter(Boolean)
-        .join("\n");
+    const body = doc.getElementsByTagName("w:body")[0];
+    if (!body) throw new Error("The Word document has no readable body.");
+    const blocks = [];
+    Array.from(body.childNodes).forEach((node) => {
+        if (node.nodeType !== 1) return;
+        if (node.localName === "p") {
+            const value = paragraphText(node);
+            if (value) blocks.push(value);
+        } else if (node.localName === "tbl") {
+            const rows = Array.from(node.getElementsByTagName("w:tr")).map((row) =>
+                Array.from(row.getElementsByTagName("w:tc")).map((cell) =>
+                    Array.from(cell.getElementsByTagName("w:p")).map(paragraphText).filter(Boolean).join(" / ")
+                )
+            );
+            if (rows.length) {
+                blocks.push("[Word table]");
+                rows.forEach((row) => blocks.push(row.join(" | ")));
+            }
+        }
+    });
+    return blocks.join("\\n");
+}
+
+function resolveWorkbookSheets(archive) {
+    const workbookBytes = archive["xl/workbook.xml"];
+    if (!workbookBytes) return [];
+    const workbook = xmlDocument(workbookBytes);
+    const relBytes = archive["xl/_rels/workbook.xml.rels"];
+    const relationships = new Map();
+    if (relBytes) {
+        const relDoc = xmlDocument(relBytes);
+        Array.from(relDoc.getElementsByTagName("Relationship")).forEach((rel) => {
+            relationships.set(rel.getAttribute("Id"), rel.getAttribute("Target"));
+        });
+    }
+    const sheetNodes = Array.from(workbook.getElementsByTagName("sheet"));
+    return sheetNodes.map((sheet, index) => {
+        const relId = sheet.getAttribute("r:id") || sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+        const target = relationships.get(relId);
+        let path = target ? (target.startsWith("/") ? target.slice(1) : "xl/" + target.replace(/^\\.\\//, "")) : "xl/worksheets/sheet" + (index + 1) + ".xml";
+        const parts = [];
+        path.split("/").forEach((part) => {
+            if (part === "..") parts.pop();
+            else if (part !== ".") parts.push(part);
+        });
+        return { name: sheet.getAttribute("name") || "Sheet " + (index + 1), path: parts.join("/") };
+    });
 }
 
 function extractXlsx(bytes) {
@@ -67,29 +98,32 @@ function extractXlsx(bytes) {
     const sharedStrings = [];
     if (archive["xl/sharedStrings.xml"]) {
         const sharedDoc = xmlDocument(archive["xl/sharedStrings.xml"]);
-        sharedStrings.push(...Array.from(sharedDoc.getElementsByTagName("si")).map((item) => textNodes(item, "t")));
+        sharedStrings.push(...Array.from(sharedDoc.getElementsByTagName("si")).map((item) =>
+            Array.from(item.getElementsByTagName("t")).map((node) => node.textContent || "").join("")
+        ));
     }
-    const sheets = Object.keys(archive)
-        .filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
-        .sort((a, b) => Number(a.match(/sheet(\d+)/)[1]) - Number(b.match(/sheet(\d+)/)[1]));
+    const sheets = resolveWorkbookSheets(archive).filter((sheet) => archive[sheet.path]);
     if (!sheets.length) throw new Error("No worksheets were found in this Excel workbook.");
-    return sheets.map((sheetPath, index) => {
-        const doc = xmlDocument(archive[sheetPath]);
+    return sheets.map((sheet) => {
+        const doc = xmlDocument(archive[sheet.path]);
         const rows = Array.from(doc.getElementsByTagName("row")).map((row) => {
             const cells = Array.from(row.getElementsByTagName("c")).map((cell) => {
                 const ref = cell.getAttribute("r") || "";
                 const type = cell.getAttribute("t") || "";
                 const valueNode = cell.getElementsByTagName("v")[0];
+                const formulaNode = cell.getElementsByTagName("f")[0];
                 let value = valueNode ? valueNode.textContent || "" : "";
                 if (type === "s") value = sharedStrings[Number(value)] ?? value;
                 else if (type === "inlineStr") value = textNodes(cell, "t");
                 else if (type === "b") value = value === "1" ? "TRUE" : "FALSE";
-                return ref + "=" + value;
+                const formula = formulaNode ? formulaNode.textContent || "" : "";
+                const rendered = ref + "=" + value;
+                return formula ? rendered + " [formula: =" + formula + "]" : rendered;
             });
             return cells.join(" | ");
         }).filter(Boolean);
-        return "[Worksheet " + (index + 1) + "]\n" + rows.join("\n");
-    }).join("\n\n");
+        return "[Worksheet: " + sheet.name + "]\\n" + rows.join("\\n");
+    }).join("\\n\\n");
 }
 
 async function extractBytes(name, bytes) {
