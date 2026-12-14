@@ -41,6 +41,7 @@ function transitionWorkTask(task, nextStatus, options = {}) {
     const now = Number.isFinite(options.now) ? options.now : Date.now();
     const updated = { ...task, status: nextStatus, updatedAt: now };
     if (nextStatus === "running") {
+        if (task.attempts >= task.maxAttempts) throw new Error("This task has reached its maximum retry limit.");
         updated.startedAt = task.startedAt || now;
         updated.attempts = task.attempts + 1;
         updated.lastError = null;
