@@ -12,10 +12,9 @@ import { mapActionToTitle } from "../utils/actionResponseHandler";
 import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
-import providerUtils from "../services/ai/providerUtils.cjs";
+import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 
-const { splitSpeechText } = providerUtils;
 
 const ChatApp = () => {
     const [initializedChat, setInitializedChat] = useState(false);
@@ -42,38 +41,17 @@ const ChatApp = () => {
     const speakResponse = async (text) => {
         try {
             const settings = await getProviderSettings();
-            if (!settings.voiceOutput || !("speechSynthesis" in window)) return;
-            window.speechSynthesis.cancel();
-            let voices = window.speechSynthesis.getVoices();
-            // Chrome may populate its voice list asynchronously on first use.
-            if (!voices.length) {
-                await new Promise((resolve) => {
-                    let settled = false;
-                    const finish = () => {
-                        if (settled) return;
-                        settled = true;
-                        window.speechSynthesis.removeEventListener?.("voiceschanged", finish);
-                        resolve();
-                    };
-                    window.speechSynthesis.addEventListener?.("voiceschanged", finish, { once: true });
-                    setTimeout(finish, 700);
-                });
-                voices = window.speechSynthesis.getVoices();
-            }
-            const selected = voices.find((voice) => voice.name === settings.voiceName);
-            const preferred = selected || voices.find((voice) => voice.lang === "en-GB") || voices.find((voice) => voice.lang.startsWith("en-"));
-            const chunks = splitSpeechText(text);
-            chunks.forEach((chunk) => {
-                const utterance = new SpeechSynthesisUtterance(chunk);
-                if (preferred) utterance.voice = preferred;
-                utterance.rate = Math.min(2, Math.max(0.5, settings.voiceRate || 1));
-                utterance.volume = Math.min(1, Math.max(0, settings.voiceVolume ?? 1));
-                window.speechSynthesis.speak(utterance);
+            await speakVoice(text, {
+                enabled: settings.voiceOutput,
+                voiceName: settings.voiceName,
+                rate: settings.voiceRate,
+                volume: settings.voiceVolume,
             });
         } catch (error) {
             console.warn("[Trust5] Speech output unavailable:", error);
         }
     };
+
 
     useEffect(() => {
         scrollToBottom();
