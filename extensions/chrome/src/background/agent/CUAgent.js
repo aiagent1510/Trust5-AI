@@ -49,7 +49,8 @@ export class CUAgent {
         // other's history, cancellation state or active-tab context.
         if (this.isRunning) {
             this.communications.sendTextToSidePanel(
-                "Trust5 is already carrying out a browser task. Wait for it to finish or stop it before starting another."
+                "Trust5 is already carrying out a browser task. Wait for it to finish or stop it before starting another.",
+                tabId ?? state.agentTabId
             );
             return;
         }
