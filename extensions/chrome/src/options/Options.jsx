@@ -2,7 +2,10 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter";
+import { listOllamaModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+
+const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const defaults = {
@@ -46,6 +49,8 @@ const keyFields = [
 export default function Options() {
     const [settings, setSettings] = useState(defaults);
     const [modelProfiles, setModelProfiles] = useState([]);
+    const [profileTestStates, setProfileTestStates] = useState({});
+    const [testingProfileId, setTestingProfileId] = useState("");
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -76,18 +81,30 @@ export default function Options() {
                 });
                 setSettings(loaded);
                 const savedProfiles = Array.isArray(prefs.modelProfiles) ? prefs.modelProfiles : [];
-                const initialProfiles = savedProfiles.length ? savedProfiles : [{
-                    id: "default-local",
-                    name: "Local default",
-                    provider: loaded.provider,
-                    model: loaded.provider === "anthropic" ? loaded.anthropicModel : loaded.provider === "gemini" ? loaded.geminiModel : loaded.provider === "openai" || loaded.provider === "openai-compatible" ? loaded.openaiModel : loaded.model,
-                    baseUrl: loaded.provider === "ollama" ? loaded.ollamaBaseUrl : loaded.openaiBaseUrl
-                }];
+                const initialProfiles = savedProfiles.map((profile) => {
+                    try { return normalizeModelProfile(profile); } catch (error) {
+                        console.warn("[Trust5] Ignoring invalid saved model profile:", error.message);
+                        return null;
+                    }
+                }).filter(Boolean);
+                if (!initialProfiles.length) {
+                    const provider = loaded.provider || "ollama";
+                    const legacyModel = provider === "anthropic" ? loaded.anthropicModel :
+                        provider === "gemini" ? loaded.geminiModel :
+                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiModel : loaded.model;
+                    const legacyBaseUrl = provider === "ollama" ? loaded.ollamaBaseUrl :
+                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiBaseUrl : "";
+                    initialProfiles.push({
+                        ...createModelProfile(provider, "default-local", "Default model"),
+                        model: legacyModel,
+                        baseUrl: legacyBaseUrl || getModelProfileDefaults(provider).baseUrl,
+                    });
+                }
                 setModelProfiles(initialProfiles);
                 if (!loaded.activeModelProfileId || !initialProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
-                    loaded.activeModelProfileId = initialProfiles[0].id;
-                    setSettings(loaded);
+                    loaded.activeModelProfileId = initialProfiles[0]?.id || "";
                 }
+                setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
                 for (const field of keyFields) {
@@ -107,7 +124,29 @@ export default function Options() {
         setBusy(true);
         setStatus("Saving securely…");
         try {
-            const settingsToSave = { ...settings, modelProfiles, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            const normalizedProfiles = modelProfiles.map((profile) => normalizeModelProfile(profile));
+            const activeId = normalizedProfiles.some((profile) => profile.id === settings.activeModelProfileId)
+                ? settings.activeModelProfileId
+                : (normalizedProfiles[0]?.id || "");
+            const selected = normalizedProfiles.find((profile) => profile.id === activeId);
+            const settingsToSave = {
+                ...settings,
+                provider: selected?.provider || settings.provider,
+                modelProfiles: normalizedProfiles,
+                activeModelProfileId: activeId,
+                fallbackProviders: parseFallbackProviders(fallbackProviderText),
+            };
+            if (selected) {
+                settingsToSave.model = selected.model;
+                if (selected.provider === "ollama") settingsToSave.ollamaBaseUrl = selected.baseUrl;
+                if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+                    settingsToSave.openaiModel = selected.model;
+                    settingsToSave.openaiBaseUrl = selected.baseUrl;
+                }
+                if (selected.provider === "anthropic") settingsToSave.anthropicModel = selected.model;
+                if (selected.provider === "gemini") settingsToSave.geminiModel = selected.model;
+            }
+            setModelProfiles(normalizedProfiles);
             setSettings(settingsToSave);
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
@@ -163,19 +202,103 @@ export default function Options() {
         finally { setBusy(false); }
     };
 
+    const updateModelProfile = (profileId, patch) => {
+        setModelProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, ...patch } : profile));
+        setProfileTestStates((current) => ({ ...current, [profileId]: "Configuration changed · test again before relying on this model." }));
+    };
+
+    const changeProfileProvider = (profileId, provider) => {
+        updateModelProfile(profileId, getModelProfileDefaults(provider));
+        setModels([]);
+        setPullStatus("");
+    };
+
+    const addModelProfile = () => {
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const profile = createModelProfile("ollama", id, "New local model");
+        setModelProfiles((current) => [...current, profile]);
+        update("activeModelProfileId", id);
+        setStatus("New model profile added. Configure it, test it, then save settings.");
+    };
+
+    const duplicateModelProfile = () => {
+        const source = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!source) return;
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const copy = { ...source, id, name: source.name + " copy" };
+        setModelProfiles((current) => [...current, copy]);
+        update("activeModelProfileId", id);
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Profile duplicated. Change its settings and save when ready.");
+    };
+
+    const removeModelProfile = () => {
+        const removedId = settings.activeModelProfileId;
+        const remaining = modelProfiles.filter((profile) => profile.id !== removedId);
+        setModelProfiles(remaining);
+        update("activeModelProfileId", remaining[0]?.id || "");
+        setProfileTestStates((current) => {
+            const next = { ...current };
+            delete next[removedId];
+            return next;
+        });
+        setModels([]);
+        setStatus(remaining.length ? "Profile removed from the editor. Save settings to confirm the change." : "All profiles removed. Add a model profile to use assistant chat.");
+    };
+
+    const selectModelProfile = async (profileId) => {
+        const selected = modelProfiles.find((profile) => profile.id === profileId);
+        if (!selected) return;
+        update("activeModelProfileId", profileId);
+        setModels([]);
+        setPullStatus("");
+        try {
+            const normalized = modelProfiles.map((profile) => normalizeModelProfile(profile));
+            await storageManager.setValue(C.Preferences, "modelProfiles", normalized);
+            await storageManager.setValue(C.Preferences, "activeModelProfileId", profileId);
+            await storageManager.setValue(C.Preferences, "provider", selected.provider);
+            setStatus("Active model switched to " + selected.name + ". New assistant requests will use this profile.");
+        } catch (error) {
+            setStatus("Selection changed in the editor but could not be applied yet: " + error.message + " Save settings after fixing the profile.");
+        }
+    };
+
+    const testCurrentModel = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected) return;
+        setTestingProfileId(selected.id);
+        setProfileTestStates((current) => ({ ...current, [selected.id]: "Sending a live test request…" }));
+        try {
+            const normalized = normalizeModelProfile(selected);
+            const keyName = apiKeyNameForProvider(normalized.provider);
+            const result = await testModelProfile(normalized, keyName ? draftKeys[keyName] || "" : "");
+            const preview = result.response.length > 90 ? result.response.slice(0, 87) + "…" : result.response;
+            setProfileTestStates((current) => ({ ...current, [selected.id]: "Connected · " + result.provider + " · " + result.model + " · “" + preview + "”" }));
+        } catch (error) {
+            setProfileTestStates((current) => ({ ...current, [selected.id]: "Test failed · " + error.message }));
+        } finally {
+            setTestingProfileId("");
+        }
+    };
+
     const downloadModel = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected || selected.provider !== "ollama") {
+            setPullStatus("Select an Ollama profile before downloading a local model.");
+            return;
+        }
         setBusy(true);
         setPullStatus("Starting model download…");
         try {
-            await pullOllamaModel(settings.ollamaBaseUrl, pullName, (progress) => {
+            await pullOllamaModel(selected.baseUrl, pullName, (progress) => {
                 const percent = progress.percent === null ? "" : " · " + progress.percent + "%";
                 setPullStatus(progress.status + percent);
             });
             setPullStatus("Download complete. Refreshing installed models…");
-            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            const found = await listOllamaModels(selected.baseUrl);
             setModels(found);
-            if (pullName.trim()) update("model", pullName.trim());
-            setStatus("Model downloaded and ready to select.");
+            if (pullName.trim()) updateModelProfile(selected.id, { model: pullName.trim() });
+            setStatus("Model downloaded and assigned to the active profile. Save settings to keep the change.");
         } catch (error) {
             setPullStatus("Download failed: " + error.message);
         } finally {
@@ -184,12 +307,17 @@ export default function Options() {
     };
 
     const discoverModels = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected || selected.provider !== "ollama") {
+            setStatus("Select an Ollama profile to discover local models.");
+            return;
+        }
         setBusy(true);
         setStatus("Connecting to Ollama…");
         try {
-            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            const found = await listOllamaModels(selected.baseUrl);
             setModels(found);
-            setStatus(found.length ? "Found " + found.length + " local model(s)." : "Ollama is reachable but no models are installed.");
+            setStatus(found.length ? "Found " + found.length + " local model(s) for " + selected.name + "." : "Ollama is reachable but no models are installed.");
         } catch (error) {
             setStatus(error.message);
         } finally {
@@ -197,8 +325,8 @@ export default function Options() {
         }
     };
 
-    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "openai" || settings.provider === "openai-compatible" ? "openaiModel" : "model";
-    const activeModel = settings[activeModelKey];
+    const activeProfile = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
+    const activeTestStatus = activeProfile ? profileTestStates[activeProfile.id] : "";
 
     return (
         <div className="trust5-settings">
@@ -208,61 +336,49 @@ export default function Options() {
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Manage multiple local and cloud models. The active profile controls new assistant requests.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section className="trust5-card trust5-model-profiles">
-                    <div className="trust5-section-heading"><div><h2>Model profiles</h2><p>Save separate models for different jobs and switch between them without overwriting your provider setup.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Provider credentials are shared securely from the API keys section below; secrets are never stored inside profiles.</p></div></div>
                     <div className="trust5-profile-toolbar">
-                        <select aria-label="Active model profile" value={settings.activeModelProfileId || modelProfiles[0]?.id || ""} onChange={(e) => update("activeModelProfileId", e.target.value)}>
-                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
-                        </select>
-                        <button type="button" className="secondary" onClick={() => {
-                            const id = "profile-" + Date.now().toString(36);
-                            const profile = { id, name: "New model", provider: "ollama", model: "gemma4:e4b", baseUrl: "http://localhost:11434" };
-                            setModelProfiles((current) => [...current, profile]);
-                            update("activeModelProfileId", id);
-                        }}>＋ Add model</button>
-                        <button type="button" className="danger" disabled={modelProfiles.length <= 1} onClick={() => {
-                            const active = settings.activeModelProfileId;
-                            const remaining = modelProfiles.filter((profile) => profile.id !== active);
-                            setModelProfiles(remaining);
-                            update("activeModelProfileId", remaining[0]?.id || "");
-                        }}>Remove</button>
+                        {modelProfiles.length > 0 && <select aria-label="Active model profile" value={settings.activeModelProfileId || ""} onChange={(event) => selectModelProfile(event.target.value)}>
+                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.provider}</option>)}
+                        </select>}
+                        <button type="button" className="secondary" onClick={addModelProfile}>＋ Add model</button>
+                        <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate</button>
+                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile}>Remove</button>
                     </div>
-                    {modelProfiles.filter((profile) => profile.id === settings.activeModelProfileId).map((profile) => <div className="trust5-profile-editor" key={profile.id}>
-                        <label>Profile name</label><input value={profile.name} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, name: e.target.value } : item))} />
-                        <label>Provider</label><select value={profile.provider} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, provider: e.target.value, model: e.target.value === "ollama" ? "gemma4:e4b" : e.target.value === "gemini" ? "gemini-2.5-flash" : e.target.value === "anthropic" ? "claude-3-7-sonnet-20250219" : "gpt-4o-mini", baseUrl: e.target.value === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1" } : item))}>
-                            <option value="ollama">Ollama · local</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option><option value="openai-compatible">OpenAI-compatible</option>
+                    {activeProfile ? <div className="trust5-profile-editor" key={activeProfile.id}>
+                        <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{activeProfile.provider} · {activeProfile.model}</span></div>
+                        <label>Profile name</label>
+                        <input value={activeProfile.name} onChange={(event) => updateModelProfile(activeProfile.id, { name: event.target.value })} placeholder="Give this model a useful name" />
+                        <label>Provider</label>
+                        <select value={activeProfile.provider} onChange={(event) => changeProfileProvider(activeProfile.id, event.target.value)}>
+                            <option value="ollama">Ollama · local models</option>
+                            <option value="openai">OpenAI</option>
+                            <option value="anthropic">Anthropic Claude</option>
+                            <option value="gemini">Google Gemini</option>
+                            <option value="openai-compatible">OpenAI-compatible endpoint</option>
                         </select>
-                        <label>Model name</label><input value={profile.model} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, model: e.target.value } : item))} placeholder="Model identifier" />
-                        <label>{profile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label><input value={profile.baseUrl} onChange={(e) => setModelProfiles((current) => current.map((item) => item.id === profile.id ? { ...item, baseUrl: e.target.value } : item))} />
-                        <p className="trust5-footnote">API keys are shared securely by provider and are not copied into profile records. The selected profile is used for new chats.</p>
-                    </div>)}
-                </section>
-                <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
-                    <label>Provider</label>
-                    <select value={settings.provider} onChange={(e) => update("provider", e.target.value)}>
-                        <option value="ollama">Ollama · local models</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="anthropic">Anthropic Claude</option>
-                        <option value="gemini">Google Gemini</option>
-                        <option value="openai-compatible">OpenAI-compatible server</option>
-                    </select>
-                    {settings.provider === "ollama" && <>
-                        <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Keep Ollama running on your PC.</span></div>
-                        <label>Download a model from the Ollama library</label>
-                        <div className="trust5-inline"><input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
-                        {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
-                        {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
-                        <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
-                    </>}
-                    {(settings.provider === "openai" || settings.provider === "openai-compatible") && <>
-                        <label>API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => update("openaiBaseUrl", e.target.value)} />
-                        <label>Model name</label><input value={settings.openaiModel} onChange={(e) => update("openaiModel", e.target.value)} />
-                    </>}
-                    {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
-                    {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
+                        <label>Model identifier</label>
+                        <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
+                        {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || activeProfile.provider === "openai-compatible") && <>
+                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
+                            <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={activeProfile.provider === "ollama" ? "http://localhost:11434" : activeProfile.provider === "openai" ? "https://api.openai.com/v1" : "http://localhost:1234/v1"} />
+                        </>}
+                        {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
+                        {activeProfile.provider === "ollama" && <>
+                            <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Ollama must be running and permit requests from this extension.</span></div>
+                            {models.length > 0 && <><label>Choose an installed model</label><select value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })}>{models.map((model) => <option key={model.name} value={model.name}>{model.name}{model.parameterSize ? " · " + model.parameterSize : ""}</option>)}</select></>}
+                            <label>Download a model from the Ollama library</label>
+                            <div className="trust5-inline"><input value={pullName} onChange={(event) => setPullName(event.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
+                            {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
+                        </>}
+                        <div className="trust5-profile-test">
+                            <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing model…" : "Test model connection"}</button>
+                            <span role="status" aria-live="polite">{activeTestStatus || "Not tested yet. Test sends a short live prompt and confirms a text response."}</span>
+                        </div>
+                        <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
+                    </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
