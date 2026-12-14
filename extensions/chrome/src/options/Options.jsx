@@ -185,15 +185,9 @@ export default function Options() {
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.autoFailover} onChange={(e) => update("autoFailover", e.target.checked)} /> Enable automatic provider switching</label>
-                    <label>Backup providers · select in the order you want Trust5 to try them</label>
-                    <select multiple size="4" value={settings.fallbackProviders || []} onChange={(e) => update("fallbackProviders", Array.from(e.target.selectedOptions).map((option) => option.value))}>
-                        <option value="ollama">Ollama · local</option>
-                        <option value="gemini">Google Gemini</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="anthropic">Anthropic Claude</option>
-                        <option value="openai-compatible">OpenAI-compatible server</option>
-                    </select>
-                    <p className="trust5-footnote">Only providers with working configuration and credentials can be used. Hold Ctrl (Windows) while selecting to choose several and arrange the order with the keyboard.</p>
+                    <label>Backup providers · enter names in priority order, separated by commas</label>
+                    <input value={(settings.fallbackProviders || []).join(", ")} onChange={(e) => update("fallbackProviders", e.target.value.split(",").map((item) => item.trim().toLowerCase()).filter((item, index, all) => item && all.indexOf(item) === index && ["ollama", "gemini", "openai", "anthropic", "openai-compatible"].includes(item)))} placeholder="gemini, openai, anthropic, ollama" />
+                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible. Trust5 skips backups without the required API key or local model configuration.</p>
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
