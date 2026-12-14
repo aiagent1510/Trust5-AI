@@ -290,9 +290,17 @@ const ChatApp = () => {
         };
     }, [activeTabId]);
 
-    const handleSendMessage = async (text) => {
+    const handleSendMessage = async (text, imageAttachment = null) => {
         console.log("[Trust5] Handling message:", text.slice(0, 80));
-        setMessages((prev) => [...prev, { type: "user", content: text }]);
+        if (imageAttachment && !isAssistantMode) {
+            setMessages((prev) => [...prev, {
+                type: "sidekick",
+                content: "Screen vision is available in Assistant mode. Switch back from Browser Agent and send the capture again.",
+            }]);
+            return;
+        }
+        const visibleText = imageAttachment ? text + "\n\n[Screen capture attached]" : text;
+        setMessages((prev) => [...prev, { type: "user", content: visibleText }]);
         if (!initializedChat) setInitializedChat(true);
         setIsOperating(true);
 
@@ -316,10 +324,12 @@ const ChatApp = () => {
             } catch (error) {
                 console.warn("[Trust5] Knowledge retrieval failed; continuing without library context:", error);
             }
+            const latestUserMessage = { role: "user", content: enrichedText };
+            if (imageAttachment) latestUserMessage.images = [imageAttachment];
             const conversation = [
                 ...messages.filter((item) => item.type === "user" || item.type === "sidekick")
                     .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
-                { role: "user", content: enrichedText },
+                latestUserMessage,
             ];
             chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId: Date.now().toString(), tabId: activeTabId });
         } else {
