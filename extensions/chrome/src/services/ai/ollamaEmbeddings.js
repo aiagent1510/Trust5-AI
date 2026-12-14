@@ -28,19 +28,6 @@ export async function createOllamaEmbeddings(texts, options = {}) {
     });
 }
 
-export function cosineSimilarity(left, right) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length || !left.length) return null;
-    let dot = 0;
-    let leftNorm = 0;
-    let rightNorm = 0;
-    for (let i = 0; i < left.length; i++) {
-        const a = Number(left[i]);
-        const b = Number(right[i]);
-        if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-        dot += a * b;
-        leftNorm += a * a;
-        rightNorm += b * b;
-    }
-    if (!leftNorm || !rightNorm) return null;
-    return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
-}
+import vectorUtils from "./providerUtils.cjs";
+
+export const cosineSimilarity = vectorUtils.cosineSimilarity;
