@@ -349,7 +349,7 @@ export default function Options() {
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Manage multiple local and cloud models. The active profile controls new assistant requests.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section className="trust5-card trust5-model-profiles">
-                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Provider credentials are shared securely from the API keys section below; secrets are never stored inside profiles.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are shared securely from the API keys section below; secrets are never stored inside profiles.</p></div></div>
                     <div className="trust5-profile-toolbar">
                         {modelProfiles.length > 0 && <select aria-label="Active model profile" value={settings.activeModelProfileId || ""} onChange={(event) => selectModelProfile(event.target.value)}>
                             {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.provider}</option>)}
