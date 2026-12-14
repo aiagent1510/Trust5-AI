@@ -67,9 +67,20 @@ function normalizeMessages(messages, systemPrompt) {
 export async function getProviderSettings() {
     const provider = await preference("provider");
     const model = await preference("model");
+    const profiles = await preference("modelProfiles") || [];
+    const activeId = await preference("activeModelProfileId");
+    const activeProfile = Array.isArray(profiles) ? profiles.find((profile) => profile.id === activeId) : null;
+    const selectedProvider = activeProfile?.provider || provider;
+    const selectedModel = activeProfile?.model || model;
     return {
-        provider,
-        model,
+        provider: selectedProvider,
+        model: selectedProvider === "ollama" ? selectedModel : model,
+        ...(activeProfile ? {
+            ...(selectedProvider === "ollama" ? { ollamaBaseUrl: activeProfile.baseUrl || DEFAULTS.ollamaBaseUrl } : {}),
+            ...(selectedProvider === "openai" || selectedProvider === "openai-compatible" ? { openaiBaseUrl: activeProfile.baseUrl || DEFAULTS.openaiBaseUrl, openaiModel: selectedModel } : {}),
+            ...(selectedProvider === "anthropic" ? { anthropicModel: selectedModel } : {}),
+            ...(selectedProvider === "gemini" ? { geminiModel: selectedModel } : {}),
+        } : {}),
         autoFailover: await preference("autoFailover"),
         fallbackProviders: await preference("fallbackProviders"),
         allowCloudFallback: await preference("allowCloudFallback"),
