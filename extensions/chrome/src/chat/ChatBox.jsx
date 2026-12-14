@@ -310,6 +310,7 @@ const ChatBox = ({
             {memoryOpen && <div className="trust5-memory-panel">
                 <div className="trust5-knowledge-heading"><strong>Trust5 Memory</strong><span>Saved on this device</span></div>
                 <label className="trust5-memory-toggle"><input type="checkbox" checked={memoryEnabled} onChange={(e) => toggleMemoryUse(e.target.checked)} /> Use relevant notes in assistant answers</label>
+                <p>Stored locally in this Chrome profile and not encrypted at rest. Do not save passwords or API keys.</p>
                 <textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="Add a preference, project detail or instruction you want Trust5 to remember…" />
                 <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>Save memory note</button>
                 {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
