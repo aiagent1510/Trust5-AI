@@ -27,6 +27,8 @@ jobs:
           node -e "const a=require('./npm-audit.json'); console.log(JSON.stringify(a.metadata && a.metadata.vulnerabilities, null, 2)); for (const [name, item] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' | direct=' + item.isDirect + ' | fix=' + JSON.stringify(item.fixAvailable));"
       - name: Check optional live voice server syntax
         run: node --check tools/live-voice-server/server.mjs
+      - name: Test Windows Companion queue
+        run: node --test tools/trust5-companion/src/*.test.cjs
       - name: Run regression tests
         working-directory: extensions/chrome
         run: npm test
