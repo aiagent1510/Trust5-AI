@@ -14,6 +14,7 @@ import { addMemory, listMemories, deleteMemory } from "../services/memory/memory
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction } from "../services/work/companionClient";
 
 const ChatBox = ({
     isOperating,
