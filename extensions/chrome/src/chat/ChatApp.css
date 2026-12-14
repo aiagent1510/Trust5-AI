@@ -1,4 +1,6 @@
 .chat-app {
+    background: #fff;
+    color: #222;
     display: flex;
     flex-direction: column;
     height: 100vh;
@@ -56,18 +58,3 @@
 .options-button:hover {
     color: rgb(151 151 151);
 }
-
-/* Trust5 additions, kept within the original light OpenSidekick visual language. */
-.trust5-chat-header{height:54px;min-height:54px;display:flex;align-items:center;gap:12px;justify-content:space-between;padding:0 14px;border-bottom:1px solid #e5e5e5;background:#fff;color:#222;z-index:5}
-.trust5-chat-brand{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700;letter-spacing:.1px;color:#222}
-.trust5-chat-brand small{font-size:11px;font-weight:400;color:#777;margin:2px 0 0 1px}
-.trust5-settings-trigger{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:8px;background:transparent;color:#555;cursor:pointer}
-.trust5-settings-trigger:hover{background:#f3f3f3;border-color:#e2e2e2;color:#111}
-.trust5-settings-trigger svg{width:19px;height:19px}
-.chat-app{background:#fff;color:#222}
-.messages-container{flex:1;min-height:0}
-.input-container.bottom-fixed{position:relative;bottom:auto;left:auto;right:auto;width:auto;margin:0 14px 14px;flex-shrink:0}
-.chat-app:not(.chat-initialized) .messages-container{flex:1;margin:0}
-.options-button-container{display:none}
-.trust5-active-model{max-width:min(44%,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto;margin-right:4px;padding:4px 8px;border:1px solid #e3e3e3;border-radius:6px;background:#f7f7f7;color:#555;font-size:10px;font-weight:600}
-.trust5-active-model:hover{background:#efefef}
