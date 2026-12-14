@@ -296,67 +296,120 @@ async function consumeProviderStream(response, provider, onChunk, label) {
     return complete;
 }
 
-/** Stream assistant output from the selected local or hosted provider. */
-export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
-    const settings = await getProviderSettings();
-    const provider = overrides.provider || settings.provider;
-    const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
-    const history = normalizeMessages(messages, systemPrompt);
-    const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
-    const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
-    let url;
-    let headers = { "Content-Type": "application/json" };
-    let body;
+const PROVIDER_COOLDOWN_MS = 60 * 1000;
+const providerCooldowns = new Map();
 
+function classifyFailoverError(error) {
+    const message = String(error?.message || error || "").toLowerCase();
+    const status = Number((message.match(/\b(\d{3})\b/) || [])[1] || 0);
+    if (status === 429 || status === 402) return { retry: true, reason: "rate limit or quota reached" };
+    if (status >= 500 && status <= 599) return { retry: true, reason: "provider service error" };
+    if (/resource_exhausted|quota|billing|rate.?limit|too many requests|capacity|overloaded|temporarily unavailable|failed to fetch|networkerror|could not connect|cannot reach ollama|timed? ?out|timeout/.test(message)) {
+        return { retry: true, reason: "provider unavailable or quota reached" };
+    }
+    return { retry: false, reason: "request rejected; check provider credentials, model and settings" };
+}
+
+async function buildStreamRequest(provider, settings, history, temperature, maxTokens) {
+    let url;
+    const headers = { "Content-Type": "application/json" };
+    let body;
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
-        body = { model: overrides.model || settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
+        body = { model: settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || provider === "openai-compatible") {
         const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
+        if (provider === "openai" && !key) throw new Error("No OpenAI API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: overrides.model || settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
+        body = { model: settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
-        if (!key) throw new Error("Add your Anthropic API key in Trust5 settings.");
+        if (!key) throw new Error("No Anthropic API key is configured.");
         url = "https://api.anthropic.com/v1/messages";
         headers["x-api-key"] = key;
         headers["anthropic-version"] = "2023-06-01";
         headers["anthropic-dangerous-direct-browser-access"] = "true";
         body = {
-            model: overrides.model || settings.anthropicModel,
-            max_tokens: maxTokens,
-            temperature,
-            system: history.find((m) => m.role === "system")?.content || systemPrompt,
-            messages: history.filter((m) => m.role !== "system"),
-            stream: true,
+            model: settings.anthropicModel, max_tokens: maxTokens, temperature,
+            system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
+            messages: history.filter((m) => m.role !== "system"), stream: true,
         };
     } else if (provider === "gemini") {
         const key = await apiKey("gemini");
-        if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
-        const model = overrides.model || settings.geminiModel;
+        if (!key) throw new Error("No Gemini API key is configured.");
+        const model = settings.geminiModel;
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
         body = {
-            systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || systemPrompt }] },
+            systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
             contents: history.filter((m) => m.role !== "system").map((m) => ({
-                role: m.role === "assistant" ? "model" : "user",
-                parts: [{ text: m.content }],
+                role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }],
             })),
             generationConfig: { temperature, maxOutputTokens: maxTokens },
         };
     } else {
         throw new Error("Unsupported Trust5 provider: " + provider);
     }
+    return { url, headers, body };
+}
 
-    let response;
-    try {
-        response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
-    } catch (error) {
-        if (provider === "ollama") {
-            throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+/** Stream assistant output with optional automatic provider failover. */
+export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
+    const settings = await getProviderSettings();
+    const primary = overrides.provider || settings.provider;
+    const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
+    const history = normalizeMessages(messages, systemPrompt);
+    const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
+    const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
+    const configuredBackups = Array.isArray(settings.fallbackProviders) ? settings.fallbackProviders : [];
+    const enabled = settings.autoFailover === true && overrides.disableFailover !== true;
+    const allowCloud = settings.allowCloudFallback === true;
+    const candidates = [primary, ...(enabled ? configuredBackups : [])]
+        .filter((provider, index, all) => provider && all.indexOf(provider) === index);
+    let lastError;
+
+    for (let index = 0; index < candidates.length; index += 1) {
+        const provider = candidates[index];
+        if (index > 0 && primary === "ollama" && provider !== "ollama" && !allowCloud) continue;
+        const coolingUntil = providerCooldowns.get(provider) || 0;
+        if (index > 0 && coolingUntil > Date.now()) continue;
+
+        let emitted = false;
+        try {
+            const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens);
+            let response;
+            try {
+                response = await fetch(request.url, {
+                    method: "POST", headers: request.headers, body: JSON.stringify(request.body),
+                });
+            } catch (error) {
+                if (provider === "ollama") {
+                    throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+                }
+                throw new Error("Could not connect to " + provider + ": " + error.message);
+            }
+            const result = await consumeProviderStream(response, provider, (chunk) => {
+                emitted = true;
+                onChunk(chunk);
+            }, provider);
+            providerCooldowns.delete(provider);
+            return result;
+        } catch (error) {
+            lastError = error;
+            // Never replay a prompt after any text has reached the user: that would duplicate output.
+            if (emitted) throw error;
+            const classification = classifyFailoverError(error);
+            if (!classification.retry) throw error;
+            providerCooldowns.set(provider, Date.now() + PROVIDER_COOLDOWN_MS);
+            const next = candidates.slice(index + 1).find((candidate) => (
+                !(primary === "ollama" && candidate !== "ollama" && !allowCloud) &&
+                (providerCooldowns.get(candidate) || 0) <= Date.now()
+            ));
+            if (!enabled || !next) throw new Error(error.message + (enabled ? " No configured, available backup provider could be used." : " Turn on Automatic failover and configure a backup provider in Trust5 settings to retry automatically."));
+            if (typeof overrides.onProviderSwitch === "function") {
+                overrides.onProviderSwitch({ from: provider, to: next, reason: classification.reason });
+            }
         }
-        throw new Error("Could not connect to " + provider + ": " + error.message);
     }
-    return consumeProviderStream(response, provider, onChunk, provider);
+    throw lastError || new Error("No eligible AI provider is available. Check your failover settings and configured API keys.");
 }
