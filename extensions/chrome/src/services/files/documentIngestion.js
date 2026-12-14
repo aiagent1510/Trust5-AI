@@ -83,7 +83,8 @@ function resolveWorkbookSheets(archive) {
     return sheetNodes.map((sheet, index) => {
         const relId = sheet.getAttribute("r:id") || sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
         const target = relationships.get(relId);
-        let path = target ? (target.startsWith("/") ? target.slice(1) : "xl/" + target.replace(/^\\.\\//, "")) : "xl/worksheets/sheet" + (index + 1) + ".xml";
+        const cleanTarget = target && target.startsWith("./") ? target.slice(2) : target;
+        let path = target ? (target.startsWith("/") ? target.slice(1) : "xl/" + cleanTarget) : "xl/worksheets/sheet" + (index + 1) + ".xml";
         const parts = [];
         path.split("/").forEach((part) => {
             if (part === "..") parts.pop();
