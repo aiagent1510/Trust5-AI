@@ -16,6 +16,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
+- Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
@@ -83,6 +84,10 @@ Failover is disabled by default. It retries quota/rate-limit and temporary avail
 Trust5 can start a natural speech-to-speech session using GPT-Live over WebRTC. The browser extension does not store or send your permanent OpenAI API key. A small local Node server keeps that key in its environment and creates the session. See [the live voice server setup guide](tools/live-voice-server/README.md).
 
 The helper requires Node.js 18+, an OpenAI API key with GPT-Live access, and the exact installed extension origin. It binds to 127.0.0.1 and rejects requests from origins other than the configured extension ID. Live audio is sent to OpenAI and API usage is billed separately from ChatGPT subscriptions. Live voice is disabled until explicitly enabled in Trust5 settings.
+
+## Local Memory
+
+Memory notes are created only when the user explicitly adds them in the Memory panel. They remain in the local Chrome profile's IndexedDB store and are not uploaded as a library or profile sync service. When **Use relevant notes in assistant answers** is enabled, matching notes are included in the prompt sent to the selected AI provider. Delete individual notes in the panel or disable retrieval in settings. Memory data is not currently encrypted at rest.
 
 ## Security and privacy notes
 
