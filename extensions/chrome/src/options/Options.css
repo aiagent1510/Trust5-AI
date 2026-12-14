@@ -14,3 +14,5 @@
 @media(max-width:520px){.trust5-backup-add{align-items:stretch;flex-direction:column}.trust5-backup-add button{width:100%}}
 
 .trust5-brand-icon{width:42px;height:42px;object-fit:contain;border-radius:12px;flex:0 0 auto}
+
+.trust5-profile-toolbar{display:flex;gap:10px;align-items:center}.trust5-profile-toolbar select{flex:1;min-width:0}.trust5-profile-editor{margin-top:16px;padding-top:14px;border-top:1px solid #263747}.trust5-profile-editor label{margin-top:12px}.trust5-model-profiles .trust5-profile-toolbar button{white-space:nowrap}.trust5-model-profiles .trust5-profile-toolbar .danger{background:#44242a;color:#ffb8bd;border:1px solid #753b44}@media(max-width:520px){.trust5-profile-toolbar{flex-wrap:wrap}.trust5-profile-toolbar select{flex-basis:100%}}
