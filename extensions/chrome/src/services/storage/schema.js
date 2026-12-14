@@ -26,6 +26,11 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        companion: {
+            description: "Bearer token for the local Windows Companion",
+            defaultValue: "",
+            sensitive: true,
+        },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",
@@ -71,6 +76,7 @@ export const STORAGE_SCHEMA = {
         handsFree: { description: "Keep microphone listening after user activation", defaultValue: false, sensitive: false },
         liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
+        companionBaseUrl: { description: "Local Windows Companion address", defaultValue: "http://127.0.0.1:43127", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
     },
 
