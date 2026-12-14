@@ -161,7 +161,7 @@ export default function Options() {
     return (
         <div className="trust5-settings">
             <aside className="trust5-sidebar">
-                <div className="trust5-brand"><span className="trust5-mark">T5</span><div><strong>Trust5</strong><small>AI assistant</small></div></div>
+                <div className="trust5-brand"><img className="trust5-brand-icon" src="../images/icon128.png" alt="" /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
                 <div className="trust5-nav-active">Model & providers</div>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
