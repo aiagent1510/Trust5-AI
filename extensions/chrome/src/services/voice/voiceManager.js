@@ -54,6 +54,19 @@ export function startListening({ language, continuous = false, onTranscript, onE
         if (event.error !== "no-speech" && event.error !== "aborted") onError?.(event.error || "unknown");
     };
     recognition.onend = () => {
+        // Chrome may end a continuous session after a silence window. Restart
+        // only while this recognition instance is still the active one.
+        if (recognitionInstance === recognition && continuous) {
+            setTimeout(() => {
+                if (recognitionInstance === recognition) {
+                    try { recognition.start(); } catch (_) {
+                        recognitionInstance = null;
+                        onEnd?.();
+                    }
+                }
+            }, 180);
+            return;
+        }
         if (recognitionInstance === recognition) recognitionInstance = null;
         onEnd?.();
     };
