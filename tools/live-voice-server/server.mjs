@@ -10,7 +10,7 @@ const INSTRUCTIONS = process.env.TRUST5_LIVE_INSTRUCTIONS ||
     "You are Trust5, a natural, friendly and capable voice assistant. Speak clearly and conversationally. Keep answers concise unless detail is requested. Ask one question at a time. Be honest about uncertainty.";
 
 function send(response, status, payload, origin) {
-    response.writeHead(status, {
+    const headers = {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
         "Access-Control-Allow-Origin": origin,
@@ -18,8 +18,9 @@ function send(response, status, payload, origin) {
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
         "X-Content-Type-Options": "nosniff",
-    });
-    response.end(JSON.stringify(payload));
+    };
+    response.writeHead(status, headers);
+    response.end(status === 204 ? undefined : JSON.stringify(payload));
 }
 
 const server = http.createServer(async (request, response) => {
