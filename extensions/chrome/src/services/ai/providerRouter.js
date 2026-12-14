@@ -19,6 +19,8 @@ const DEFAULTS = {
     temperature: 0.7,
     maxTokens: 4096,
     systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
+    liveVoiceEnabled: false,
+    liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
 };
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
@@ -84,6 +86,8 @@ export async function getProviderSettings() {
         voiceRate: Number(await preference("voiceRate")),
         voiceVolume: Number(await preference("voiceVolume")),
         handsFree: await preference("handsFree"),
+        liveVoiceEnabled: await preference("liveVoiceEnabled"),
+        liveVoiceSessionUrl: await preference("liveVoiceSessionUrl"),
     };
 }
 
