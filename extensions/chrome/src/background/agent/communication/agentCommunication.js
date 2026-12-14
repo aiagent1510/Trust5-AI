@@ -9,12 +9,12 @@ export class Communications {
      * Send an AI message to the sidepanel
      * @param {string} message - The message text to send
      */
-    sendTextToSidePanel(message) {
+    sendTextToSidePanel(message, tabId = state.agentTabId) {
         console.log("[Communications] Send message to sidepanel:", message);
         chrome.runtime.sendMessage({
             type: "AI_RESPONSE",
             aiMessage: message,
-            tabId: state.agentTabId,
+            tabId,
         });
     }
 
@@ -127,6 +127,11 @@ export class Communications {
         }
 
         return new Promise((resolve, reject) => {
+            let timeoutId;
+            const cleanup = () => {
+                clearTimeout(timeoutId);
+                chrome.runtime.onMessage.removeListener(messageListener);
+            };
             const messageListener = (message) => {
                 if (
                     message.type === "COPILOT_DONE_RESPONSE" &&
@@ -135,18 +140,17 @@ export class Communications {
                     console.log(
                         `[Communications] Received copilot done response for: ${actionData.name}`
                     );
-                    chrome.runtime.onMessage.removeListener(messageListener);
+                    cleanup();
                     resolve(message);
                 }
             };
 
             chrome.runtime.onMessage.addListener(messageListener);
-
-            setTimeout(() => {
+            timeoutId = setTimeout(() => {
                 console.log(
                     `[Communications] Action timed out after 60 seconds: ${actionData.name}`
                 );
-                chrome.runtime.onMessage.removeListener(messageListener);
+                cleanup();
                 reject(new Error("Action timed out after 60 seconds"));
             }, 60000);
 
@@ -154,6 +158,12 @@ export class Communications {
                 type: "COPILOT_CUE",
                 actionName: actionData.name,
                 payload: actionData.params,
+            }, () => {
+                if (chrome.runtime.lastError) {
+                    const message = chrome.runtime.lastError.message;
+                    cleanup();
+                    reject(new Error("Could not send browser action: " + message));
+                }
             });
 
             console.log(
