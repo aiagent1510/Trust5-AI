@@ -25,6 +25,9 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); console.log(JSON.stringify(a.metadata && a.metadata.vulnerabilities, null, 2)); for (const [name, item] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' | direct=' + item.isDirect + ' | fix=' + JSON.stringify(item.fixAvailable));"
+      - name: Run regression tests
+        working-directory: extensions/chrome
+        run: npm test
       - name: Build extension
         working-directory: extensions/chrome
         run: npm run build
