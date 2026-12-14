@@ -16,7 +16,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
-- A provider-independent voice manager that currently adapts Chrome speech recognition and speech synthesis for microphone input, hands-free listening after explicit activation, and configurable spoken responses.
+- A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
@@ -77,6 +77,12 @@ Set the API root (normally ending in `/v1`), model name and optional key. Trust5
 5. If Ollama is your primary provider, cloud backups remain blocked until you explicitly enable **Allow cloud backups**. Enabling this sends the current conversation prompt to the chosen cloud provider.
 
 Failover is disabled by default. It retries quota/rate-limit and temporary availability failures, not invalid credentials or invalid model selections. It will not restart on another provider after text has already streamed to the chat, to avoid duplicate answers. A provider's own account quota still applies; Trust5 cannot create extra quota or rotate multiple accounts for the same provider.
+
+## Optional GPT-Live voice
+
+Trust5 can start a natural speech-to-speech session using GPT-Live over WebRTC. The browser extension does not store or send your permanent OpenAI API key. A small local Node server keeps that key in its environment and creates the session. See [the live voice server setup guide](tools/live-voice-server/README.md).
+
+The helper requires Node.js 18+, an OpenAI API key with GPT-Live access, and the exact installed extension origin. It binds to 127.0.0.1 and rejects requests from origins other than the configured extension ID. Live audio is sent to OpenAI and API usage is billed separately from ChatGPT subscriptions. Live voice is disabled until explicitly enabled in Trust5 settings.
 
 ## Security and privacy notes
 
