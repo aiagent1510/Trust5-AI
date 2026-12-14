@@ -323,6 +323,28 @@ const ChatBox = ({
 
     return (
         <div className={"chat-box"}>
+            <div className="trust5-work-modes" role="tablist" aria-label="Trust5 working mode">
+                <button type="button" role="tab" aria-selected={workMode === "chat"} className={workMode === "chat" ? "active" : ""} onClick={() => setWorkMode("chat")}>Chat</button>
+                <button type="button" role="tab" aria-selected={workMode === "build"} className={workMode === "build" ? "active" : ""} onClick={() => setWorkMode("build")}>Build</button>
+                <button type="button" role="tab" aria-selected={workMode === "work"} className={workMode === "work" ? "active" : ""} onClick={() => { setWorkMode("work"); setWorkQueueOpen(true); refreshWorkTasks(); }}>24/7 Work</button>
+                <button type="button" className="trust5-queue-toggle" onClick={() => { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }}>Queue · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</button>
+            </div>
+            {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
+            {workMode === "work" && <div className="trust5-mode-note">Tasks are saved locally. Persistent execution while Chrome is closed requires the Windows Companion.</div>}
+            {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
+                <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
+                {workQueueError && <p role="alert">{workQueueError}</p>}
+                {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
+                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
+                    <div className="trust5-task-actions">
+                        {task.status === "queued" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "paused"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Pause</button>}
+                        {task.status === "paused" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Resume</button>}
+                        {["queued", "paused"].includes(task.status) && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "cancelled"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Cancel</button>}
+                        {["completed", "cancelled", "failed"].includes(task.status) && <button type="button" onClick={async () => { try { await removeWorkTask(task.id); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Remove</button>}
+                    </div>
+                </li>)}</ul>}
+                <button type="button" className="trust5-clear-queue" onClick={async () => { try { await clearFinishedWorkTasks(); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Clear finished tasks</button>
+            </section>}
             {memoryOpen && <div className="trust5-memory-panel">
                 <div className="trust5-knowledge-heading"><strong>Trust5 Memory</strong><span>Saved on this device</span></div>
                 <label className="trust5-memory-toggle"><input type="checkbox" checked={memoryEnabled} onChange={(e) => toggleMemoryUse(e.target.checked)} /> Use relevant notes in assistant answers</label>
@@ -346,7 +368,7 @@ const ChatBox = ({
                         value={inputValue}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder="Do anything"
+                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "work" ? "Give Trust5 a goal to add to the work queue…" : "Message Trust5…"}
                         disabled={isOperating}
                         className={inputValue ? "has-text" : ""}
                         rows="1"
@@ -401,7 +423,7 @@ const ChatBox = ({
                             type="submit"
                             className="send-button"
                             disabled={
-                                !inputValue.trim() || hasApiKeys === false
+                                !inputValue.trim() || (workMode !== "work" && hasApiKeys === false)
                             }
                         >
                             <SendSvg />
