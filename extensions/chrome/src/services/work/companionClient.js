@@ -1,3 +1,6 @@
+import storageManager from "../storage/storageManager";
+import { StorageCategoryEnum as C } from "../storage/enums";
+
 const DEFAULT_URL = "http://127.0.0.1:43127";
 
 function normalizeBaseUrl(value) {
@@ -50,6 +53,32 @@ export async function controlCompanionTask(baseUrl, token, taskId, action) {
 
 export async function stopAllCompanionTasks(baseUrl, token) {
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
+}
+
+export async function syncWorkTaskToCompanion(task) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) return { paired: false, synced: false };
+    const payload = {
+        id: task.id,
+        instruction: task.instruction,
+        priority: task.priority,
+        createdAt: task.createdAt,
+    };
+    const result = await sendCompanionTask(baseUrl || DEFAULT_URL, token, payload);
+    return { paired: true, synced: !!result.task, task: result.task };
+}
+
+export async function syncCompanionTaskAction(taskId, action) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) return { paired: false };
+    await controlCompanionTask(baseUrl || DEFAULT_URL, token, taskId, action);
+    return { paired: true };
 }
 
 export { DEFAULT_URL };
