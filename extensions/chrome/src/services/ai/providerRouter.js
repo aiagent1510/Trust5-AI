@@ -7,6 +7,7 @@ const KEYS = StorageCategoryEnum.ApiKeys;
 const DEFAULTS = {
     provider: "ollama",
     model: "gemma4:e4b",
+    embeddingModel: "nomic-embed-text",
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
     openaiModel: "gpt-4o-mini",
@@ -63,6 +64,7 @@ export async function getProviderSettings() {
     return {
         provider,
         model,
+        embeddingModel: await preference("embeddingModel"),
         ollamaBaseUrl: await preference("ollamaBaseUrl"),
         openaiBaseUrl: await preference("openaiBaseUrl"),
         openaiModel: await preference("openaiModel"),
