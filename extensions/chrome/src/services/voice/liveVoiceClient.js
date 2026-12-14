@@ -4,7 +4,7 @@
  */
 import voiceUtils from "./voiceUtils.cjs";
 
-const { parseLiveTranscriptEvent } = voiceUtils;
+const { parseLiveTranscriptEvent, validateLiveSessionUrl } = voiceUtils;
 
 export class LiveVoiceClient {
     constructor({ onStatus = () => {}, onEvent = () => {}, onTranscript = () => {} } = {}) {
@@ -28,9 +28,7 @@ export class LiveVoiceClient {
         if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
             throw new Error("This Chrome environment does not support WebRTC microphone access.");
         }
-        if (!sessionUrl || !/^https?:\/\//i.test(sessionUrl)) {
-            throw new Error("Enter a valid live voice session server URL in Trust5 settings.");
-        }
+        sessionUrl = validateLiveSessionUrl(sessionUrl);
 
         this.closed = false;
         this.setStatus("Requesting microphone permission…");
