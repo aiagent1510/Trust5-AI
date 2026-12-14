@@ -1,5 +1,8 @@
 import { encryptionService } from "../security/encryption";
 import { StorageEnum } from "./enums";
+import storageWriteUtils from "./storageWriteUtils.cjs";
+
+const { storageWriteError } = storageWriteUtils;
 
 /**
  * Creates a storage interface with specified options
@@ -72,7 +75,7 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async set(data) {
-            return new Promise(async (resolve) => {
+            return new Promise(async (resolve, reject) => {
                 let valueToStore = data;
 
                 if (encryption) {
@@ -82,11 +85,13 @@ export function createStorage(key, defaultValue = null, options = {}) {
                             data
                         );
                     } catch (error) {
+                        // Never resolve silently: a dropped write would lose
+                        // user data (API keys, settings) without any signal.
                         console.error(
                             `[Storage] Encryption error for key ${key}:`,
                             error
                         );
-                        resolve();
+                        reject(storageWriteError(key, "encrypt-and-set", error));
                         return;
                     }
                 }
@@ -98,7 +103,13 @@ export function createStorage(key, defaultValue = null, options = {}) {
                             `[Storage] Error setting key ${key}:`,
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(
+                            storageWriteError(
+                                key,
+                                "set",
+                                chrome.runtime.lastError.message
+                            )
+                        );
                         return;
                     }
 
@@ -112,14 +123,20 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async remove() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 storageArea.remove(key, () => {
                     if (chrome.runtime.lastError) {
                         console.error(
                             `[Storage] Error removing key ${key}:`,
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(
+                            storageWriteError(
+                                key,
+                                "remove",
+                                chrome.runtime.lastError.message
+                            )
+                        );
                         return;
                     }
                     resolve();
@@ -132,14 +149,20 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async clear() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 storageArea.clear(() => {
                     if (chrome.runtime.lastError) {
                         console.error(
                             "[Storage] Error clearing storage:",
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(
+                            storageWriteError(
+                                null,
+                                "clear",
+                                chrome.runtime.lastError.message
+                            )
+                        );
                         return;
                     }
                     resolve();
