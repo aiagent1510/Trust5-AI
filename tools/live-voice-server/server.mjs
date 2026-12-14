@@ -5,6 +5,7 @@ const PORT = Number(process.env.TRUST5_LIVE_PORT || 3215);
 const API_KEY = process.env.OPENAI_API_KEY;
 const ALLOWED_ORIGIN = process.env.TRUST5_EXTENSION_ORIGIN;
 const MODEL = "gpt-live-1.1";
+const VOICE = process.env.TRUST5_LIVE_VOICE || "halo";
 const INSTRUCTIONS = process.env.TRUST5_LIVE_INSTRUCTIONS ||
     "You are Trust5, a natural, friendly and capable voice assistant. Speak clearly and conversationally. Keep answers concise unless detail is requested. Ask one question at a time. Be honest about uncertainty.";
 
@@ -68,7 +69,7 @@ const server = http.createServer(async (request, response) => {
                 Accept: "application/json",
             },
             body: JSON.stringify({
-                session: { model: MODEL, instructions: INSTRUCTIONS },
+                session: { model: MODEL, instructions: INSTRUCTIONS, audio: { output: { voice: VOICE } } },
                 transport: { type: "webrtc", sdp },
             }),
             signal: AbortSignal.timeout(60000),
