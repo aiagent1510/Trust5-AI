@@ -5,7 +5,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
 .trust5-brand{display:flex;align-items:center;gap:10px;margin:0 24px 36px;color:#222}
 .trust5-brand strong{display:block;font-size:21px;letter-spacing:-.3px;font-weight:700}
 .trust5-brand small{display:block;color:#888;margin-top:2px;font-size:11px}
-.trust5-nav-active{padding:12px 24px;background:#f5f5f5;color:#222;font-weight:600;border-left:3px solid #555}
+.trust5-sidebar-nav{display:flex;flex-direction:column;gap:2px}.trust5-nav-item{display:block!important;width:100%;text-align:left;border:0!important;border-radius:0!important;padding:12px 24px!important;background:transparent!important;color:#555!important;font-size:13px!important;font-weight:500!important}.trust5-nav-item:hover{background:#f5f5f5!important;color:#333!important}.trust5-nav-item.active{background:#f5f5f5!important;color:#a9792b!important;font-weight:650!important;border-left:3px solid #a9792b!important;padding-left:21px!important}
 .trust5-nav-note{font-size:12px;line-height:1.5;color:#888;margin:18px 24px}
 .trust5-main{width:min(100%,1040px);padding:38px 42px 56px;margin:0 auto}
 .trust5-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:26px;gap:18px}
@@ -23,8 +23,8 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
 .trust5-settings textarea{resize:vertical;line-height:1.5}
 .trust5-inline{display:flex;align-items:center;gap:10px;margin-top:11px}
 .trust5-inline span,.trust5-footnote{font-size:12px;color:#777}
-.trust5-settings button{border:1px solid #222;border-radius:5px;padding:10px 14px;font-weight:600;cursor:pointer;background:#222;color:#fff;font-family:inherit;font-size:13px;transition:background .15s,border-color .15s}
-.trust5-settings button:hover:not(:disabled){background:#444;border-color:#444}
+.trust5-settings button{border:1px solid #00786f;border-radius:5px;padding:10px 14px;font-weight:600;cursor:pointer;background:#00786f;color:#fff;font-family:inherit;font-size:13px;transition:background .15s,border-color .15s}
+.trust5-settings button:hover:not(:disabled){background:#005f5a;border-color:#005f5a}
 .trust5-settings button:disabled{opacity:.45;cursor:not-allowed}
 .trust5-settings button.secondary{background:#f5f5f5;color:#333;border:1px solid #ddd}
 .trust5-settings button.secondary:hover:not(:disabled){background:#eaeaea;border-color:#ccc}
@@ -46,7 +46,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
 .trust5-progress{font-size:12px;color:#555;background:#f6f6f6;border:1px solid #e3e3e3;padding:10px 12px;border-radius:5px;margin:10px 0}
 .trust5-backup-add{display:flex;gap:10px;align-items:center}
 .trust5-backup-add select{flex:1;min-width:0}
-.trust5-settings .trust5-add-provider{flex:0 0 auto;background:#222;color:#fff;border:1px solid #222;border-radius:5px;padding:10px 14px;white-space:nowrap}
+.trust5-settings .trust5-add-provider{flex:0 0 auto;background:#00786f;color:#fff;border:1px solid #00786f;border-radius:5px;padding:10px 14px;white-space:nowrap}
 .trust5-backup-list{display:grid;gap:7px;margin-top:10px}
 .trust5-backup-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e5e5e5;border-radius:5px;background:#fafafa;color:#444;font-size:13px}
 .trust5-backup-order{display:grid;place-items:center;width:22px;height:22px;border-radius:4px;background:#eee;color:#555;font-size:11px;font-weight:700}
@@ -65,3 +65,14 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
 .trust5-empty-profiles{padding:18px;border:1px dashed #ccc;border-radius:5px;color:#666;font-size:13px;line-height:1.6}
 @media(max-width:760px){.trust5-sidebar{width:190px}.trust5-main{padding:26px 20px}.trust5-header h1{font-size:25px}.trust5-key-row{grid-template-columns:1fr}.trust5-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.trust5-settings{display:block}.trust5-sidebar{width:100%;padding:12px 0;border-right:0;border-bottom:1px solid #e2e2e2}.trust5-brand{margin:0 16px 12px}.trust5-nav-active{padding:8px 16px;border-left:0;border-top:1px solid #eee}.trust5-nav-note{display:none}.trust5-main{padding:22px 13px 38px}.trust5-header{display:block}.trust5-local-pill{display:inline-block;margin-top:12px}.trust5-card{padding:18px 15px}.trust5-inline{align-items:stretch;flex-wrap:wrap}.trust5-profile-toolbar{flex-wrap:wrap}.trust5-profile-toolbar select{flex-basis:100%}.trust5-backup-add{align-items:stretch;flex-direction:column}.trust5-backup-add button{width:100%}.trust5-profile-summary,.trust5-profile-test{align-items:stretch;flex-direction:column}.trust5-profile-summary span{text-align:left}.trust5-profile-test button{width:100%}.trust5-savebar{align-items:flex-start;flex-direction:column}}
+
+@media(max-width:760px){
+    .trust5-settings{display:block}
+    .trust5-sidebar{width:100%;padding:14px 0;border-right:0;border-bottom:1px solid #e2e2e2}
+    .trust5-brand{margin:0 16px 12px}
+    .trust5-sidebar-nav{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 8px}
+    .trust5-nav-item{padding:10px 12px!important;border-radius:5px!important}
+    .trust5-nav-item.active{border-left:0!important;border-bottom:2px solid #a9792b!important;padding:10px 12px!important}
+    .trust5-nav-note{display:none}
+    .trust5-main{padding:24px 16px 36px}
+}
