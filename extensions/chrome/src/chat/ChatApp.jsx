@@ -13,9 +13,9 @@ import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import providerUtils from "../services/ai/providerUtils.cjs";
+import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 
 const { splitSpeechText } = providerUtils;
-import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 
 const ChatApp = () => {
     const [initializedChat, setInitializedChat] = useState(false);
