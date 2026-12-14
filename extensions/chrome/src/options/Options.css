@@ -76,3 +76,27 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
     .trust5-nav-note{display:none}
     .trust5-main{padding:24px 16px 36px}
 }
+
+.trust5-new-model-row{display:flex;align-items:flex-end;gap:12px;padding:15px;background:#fafafa;border:1px solid #e5e5e5;border-radius:7px;margin-bottom:14px}
+.trust5-new-model-row>div{flex:1;min-width:0}
+.trust5-new-model-row label{margin:0 0 6px!important}
+.trust5-new-model-row select{width:100%}
+.trust5-new-model-row button{flex:0 0 auto;white-space:nowrap}
+.trust5-profiles-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.trust5-profile-choice{display:flex!important;align-items:center;justify-content:space-between;gap:10px;width:100%!important;min-width:0;text-align:left!important;padding:12px 13px!important;background:#fff!important;border:1px solid #dedede!important;border-radius:6px!important;color:#333!important}
+.trust5-profile-choice:hover{background:#fafafa!important;border-color:#cfcfcf!important}
+.trust5-profile-choice.active{background:#fdfbf7!important;border-color:#c8ab79!important;box-shadow:inset 3px 0 #a9792b}
+.trust5-profile-choice>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.trust5-profile-choice strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trust5-profile-choice small{font-size:11px;color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trust5-profile-choice em{flex:0 0 auto;font-size:10px;font-style:normal;font-weight:650;color:#777;background:#f2f2f2;border-radius:4px;padding:4px 6px}
+.trust5-profile-choice.active em{color:#805d26;background:#f3e9d8}
+.trust5-profile-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}
+.trust5-key-needed{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin-top:12px;border:1px solid #eadfc9;border-radius:6px;background:#fcf8f0;color:#755d35;font-size:12px;line-height:1.45}
+.trust5-key-needed button{flex:0 0 auto;padding:7px 10px!important;font-size:12px!important}
+@media(max-width:760px){
+ .trust5-new-model-row{align-items:stretch;flex-direction:column}
+ .trust5-profiles-list{grid-template-columns:1fr}
+ .trust5-profile-actions{justify-content:stretch}
+ .trust5-profile-actions button{flex:1}
+}
