@@ -1,3 +1,5 @@
+import vectorUtils from "./providerUtils.cjs";
+
 const trimSlash = (value) => String(value || "http://localhost:11434").replace(/\/+$/, "");
 
 export async function createOllamaEmbeddings(texts, options = {}) {
@@ -27,7 +29,5 @@ export async function createOllamaEmbeddings(texts, options = {}) {
         return vector.map(Number);
     });
 }
-
-import vectorUtils from "./providerUtils.cjs";
 
 export const cosineSimilarity = vectorUtils.cosineSimilarity;
