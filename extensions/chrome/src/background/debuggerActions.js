@@ -168,6 +168,10 @@ export class DebuggerHandler {
     }
 
     async handleTabActivated(activeInfo) {
+        if (state.agentBusy) {
+            console.log("[Debugger] Deferring tab switch until the active browser-agent run finishes");
+            return;
+        }
         if (this.tabId !== activeInfo.tabId) {
             console.log("[Debugger] Handle tab activated - detaching debugger");
             if (this.isAttached) {
