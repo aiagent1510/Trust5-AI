@@ -50,6 +50,7 @@ export default function Options() {
     const [settings, setSettings] = useState(defaults);
     const [activeSettingsSection, setActiveSettingsSection] = useState("models");
     const [modelProfiles, setModelProfiles] = useState([]);
+    const [newModelProvider, setNewModelProvider] = useState("ollama");
     const [profileTestStates, setProfileTestStates] = useState({});
     const [testingProfileId, setTestingProfileId] = useState("");
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
@@ -219,11 +220,22 @@ export default function Options() {
 
     const addModelProfile = () => {
         const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
-        const profile = createModelProfile("ollama", id, "New local model");
+        const providerNames = {
+            ollama: "Ollama local",
+            openai: "OpenAI",
+            anthropic: "Anthropic Claude",
+            gemini: "Google Gemini",
+            "openai-compatible": "Custom OpenAI-compatible",
+        };
+        const providerName = providerNames[newModelProvider] || newModelProvider;
+        const profile = createModelProfile(newModelProvider, id, "New " + providerName + " model");
         setModelProfiles((current) => [...current, profile]);
         update("activeModelProfileId", id);
         update("provider", profile.provider);
-        setStatus("New model profile added. Configure it, test it, then save settings.");
+        setModels([]);
+        setPullStatus("");
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Added a " + providerName + " profile. Discover available models, select one, add its API key if required, test it and save.");
     };
 
     const duplicateModelProfile = () => {
@@ -362,13 +374,32 @@ export default function Options() {
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are shared securely from the API keys section below; secrets are never stored inside profiles.</p></div></div>
-                    <div className="trust5-profile-toolbar">
-                        {modelProfiles.length > 0 && <select aria-label="Active model profile" value={settings.activeModelProfileId || ""} onChange={(event) => selectModelProfile(event.target.value)}>
-                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.provider}</option>)}
-                        </select>}
-                        <button type="button" className="secondary" onClick={addModelProfile}>＋ Add model</button>
-                        <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate</button>
-                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile || modelProfiles.length <= 1}>Remove</button>
+                    <div className="trust5-new-model-row">
+                        <div>
+                            <label htmlFor="trust5-new-model-provider">Add a model provider</label>
+                            <select id="trust5-new-model-provider" value={newModelProvider} onChange={(event) => setNewModelProvider(event.target.value)}>
+                                <option value="ollama">Ollama · local models</option>
+                                <option value="openai">OpenAI</option>
+                                <option value="anthropic">Anthropic Claude</option>
+                                <option value="gemini">Google Gemini</option>
+                                <option value="openai-compatible">Custom OpenAI-compatible endpoint</option>
+                            </select>
+                        </div>
+                        <button type="button" onClick={addModelProfile}>＋ Add model</button>
+                    </div>
+                    <div className="trust5-profiles-list" aria-label="Saved model profiles">
+                        {modelProfiles.map((profile) => {
+                            const selected = profile.id === settings.activeModelProfileId;
+                            const providerName = profile.provider === "ollama" ? "Ollama" : profile.provider === "openai" ? "OpenAI" : profile.provider === "anthropic" ? "Anthropic" : profile.provider === "gemini" ? "Google Gemini" : "Custom endpoint";
+                            return <button type="button" key={profile.id} className={selected ? "trust5-profile-choice active" : "trust5-profile-choice"} onClick={() => selectModelProfile(profile.id)} aria-pressed={selected}>
+                                <span><strong>{profile.name}</strong><small>{providerName} · {profile.model}</small></span>
+                                <em>{selected ? "Active" : "Select"}</em>
+                            </button>;
+                        })}
+                    </div>
+                    <div className="trust5-profile-actions">
+                        <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate selected</button>
+                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile || modelProfiles.length <= 1}>Remove selected</button>
                     </div>
                     {activeProfile ? <div className="trust5-profile-editor" key={activeProfile.id}>
                         <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{activeProfile.provider} · {activeProfile.model}</span></div>
@@ -382,6 +413,7 @@ export default function Options() {
                             <option value="gemini">Google Gemini</option>
                             <option value="openai-compatible">OpenAI-compatible endpoint</option>
                         </select>
+                        {["openai", "anthropic", "gemini"].includes(activeProfile.provider) && !keys[apiKeyNameForProvider(activeProfile.provider)] && !draftKeys[apiKeyNameForProvider(activeProfile.provider)] && <div className="trust5-key-needed"><span>An API key is needed before Trust5 can discover and test this provider's models.</span><button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Add API key</button></div>}
                         <label>Model identifier</label>
                         <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || activeProfile.provider === "openai-compatible") && <>
