@@ -13,3 +13,6 @@
 .options-button-container{display:none}
 .chat-app:not(.chat-initialized) .messages-container{flex:1;margin:0}
 @media(max-width:420px){.trust5-chat-brand small{display:none}.messages-container{padding:16px 12px 8px}.input-container.bottom-fixed{margin:0 10px 10px}}
+
+.trust5-active-model{max-width:min(44%,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto;margin-right:12px;padding:5px 9px;border:1px solid #34495d;border-radius:7px;background:#172431;color:#ffbd87;font-size:10px;font-weight:650;letter-spacing:.15px}
+@media(max-width:420px){.trust5-active-model{max-width:36%;margin-right:7px;font-size:9px;padding:4px 6px}}
