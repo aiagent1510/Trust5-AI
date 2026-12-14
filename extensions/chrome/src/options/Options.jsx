@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
+import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
@@ -319,18 +319,23 @@ export default function Options() {
 
     const discoverModels = async () => {
         const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
-        if (!selected || selected.provider !== "ollama") {
-            setStatus("Select an Ollama profile to discover local models.");
+        if (!selected) {
+            setStatus("Select a model profile before discovering models.");
             return;
         }
         setBusy(true);
-        setStatus("Connecting to Ollama…");
+        setStatus("Connecting to " + selected.provider + " to retrieve available models…");
+        setModels([]);
         try {
-            const found = await listOllamaModels(selected.baseUrl);
+            const keyName = apiKeyNameForProvider(selected.provider);
+            const keyOverride = keyName ? (draftKeys[keyName] || "") : "";
+            const found = await listProviderModels(selected, keyOverride);
             setModels(found);
-            setStatus(found.length ? "Found " + found.length + " local model(s) for " + selected.name + "." : "Ollama is reachable but no models are installed.");
+            setStatus(found.length
+                ? "Found " + found.length + " available model(s) for " + selected.name + ". Choose one below, test it, then save."
+                : "The provider responded, but did not return any selectable chat models.");
         } catch (error) {
-            setStatus(error.message);
+            setStatus("Model discovery failed · " + error.message);
         } finally {
             setBusy(false);
         }
@@ -377,9 +382,23 @@ export default function Options() {
                             <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={activeProfile.provider === "ollama" ? "http://localhost:11434" : activeProfile.provider === "openai" ? "https://api.openai.com/v1" : "http://localhost:1234/v1"} />
                         </>}
                         {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
+                        <div className="trust5-inline">
+                            <button type="button" className="secondary" onClick={discoverModels} disabled={busy}>
+                                {busy ? "Discovering…" : "Discover available models"}
+                            </button>
+                            <span>{activeProfile.provider === "ollama"
+                                ? "Reads models installed on your local Ollama server."
+                                : activeProfile.provider === "openai-compatible"
+                                    ? "Reads models exposed by this compatible endpoint; authentication is optional."
+                                    : "Reads the models exposed to the API key configured for this provider."}</span>
+                        </div>
+                        {models.length > 0 && <>
+                            <label>Available models · {models.length} found</label>
+                            <select value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })}>
+                                {models.map((model) => <option key={model.name} value={model.name}>{model.displayName && model.displayName !== model.name ? model.displayName + " · " : ""}{model.name}{model.parameterSize ? " · " + model.parameterSize : ""}</option>)}
+                            </select>
+                        </>}
                         {activeProfile.provider === "ollama" && <>
-                            <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Ollama must be running and permit requests from this extension.</span></div>
-                            {models.length > 0 && <><label>Choose an installed model</label><select value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })}>{models.map((model) => <option key={model.name} value={model.name}>{model.name}{model.parameterSize ? " · " + model.parameterSize : ""}</option>)}</select></>}
                             <label>Download a model from the Ollama library</label>
                             <div className="trust5-inline"><input value={pullName} onChange={(event) => setPullName(event.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
                             {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
