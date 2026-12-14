@@ -8,6 +8,8 @@ Current product version: **0.1.0**. The latest dependency cleanup removed unused
 
 - Trust5-branded Chrome extension and settings page.
 - Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
+- Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
+- Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Ollama model discovery through the local tags endpoint.
 - Provider/model, endpoint, generation and system-prompt preferences.
 - Ollama local model discovery and streamed model downloads.
@@ -32,7 +34,7 @@ npm ci
 npm run build
 ```
 
-The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. The latest verified artifact is available from [GitHub Actions build #82](https://github.com/aiagent1510/Trust5-AI/actions/runs/49243259521) (successful dependency install, npm audit and webpack build).
+The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. Download the newest successful `trust5-chrome-extension` artifact from [GitHub Actions](https://github.com/aiagent1510/Trust5-AI/actions). Open a successful Chrome extension build, expand **Artifacts**, and download the ZIP.
 
 To update after pulling changes, run the build again and press Reload on the extension card.
 
@@ -56,6 +58,16 @@ Add the relevant API key in Trust5 settings, choose the provider, set the model 
 ### OpenAI-compatible servers
 
 Set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`.
+
+### Automatic provider failover
+
+1. Add and save API keys for the online providers you want to use as backups.
+2. In **Automatic provider failover**, enable automatic switching.
+3. Enter backup provider IDs in priority order, separated by commas: `gemini, openai, anthropic, ollama`.
+4. Save settings. Trust5 skips backups that are not configured and temporarily cools down providers after retryable failures.
+5. If Ollama is your primary provider, cloud backups remain blocked until you explicitly enable **Allow cloud backups**. Enabling this sends the current conversation prompt to the chosen cloud provider.
+
+Failover is disabled by default. It retries quota/rate-limit and temporary availability failures, not invalid credentials or invalid model selections. It will not restart on another provider after text has already streamed to the chat, to avoid duplicate answers. A provider's own account quota still applies; Trust5 cannot create extra quota or rotate multiple accounts for the same provider.
 
 ## Security and privacy notes
 
