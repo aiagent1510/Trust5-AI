@@ -16,7 +16,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
-- Browser speech recognition for microphone input, optional continuous listening after explicit activation, and configurable spoken responses.
+- A provider-independent voice manager that currently adapts Chrome speech recognition and speech synthesis for microphone input, hands-free listening after explicit activation, and configurable spoken responses.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
@@ -45,7 +45,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider failover error classification, vector-similarity edge cases and spoken-response text cleanup/chunking. The same tests run automatically in GitHub Actions before every extension build.
+The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
 
 ## Configure a provider
 
@@ -89,7 +89,7 @@ Failover is disabled by default. It retries quota/rate-limit and temporary avail
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. Voice input and spoken output currently use browser speech APIs; natural real-time speech-to-speech, interruption handling and provider-independent live voice are not yet implemented. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the current browser speech engine, so additional engines can be introduced without rewriting chat. Browser speech recognition and synthesis remain the current fallback. Natural real-time speech-to-speech, low-latency interruption handling and cloud/local live-voice adapters are not yet implemented. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 
