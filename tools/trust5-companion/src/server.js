@@ -8,9 +8,9 @@ const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 
-function send(res, status, body, origin = "") {
+function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
-    if (origin && EXTENSION_ID && origin === "chrome-extension://" + EXTENSION_ID) {
+    if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
         headers["access-control-allow-origin"] = origin;
         headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
         headers["access-control-allow-headers"] = "Authorization, Content-Type";
@@ -48,27 +48,27 @@ function createServer(options = {}) {
             if (origin && !allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
             if (req.method === "OPTIONS") {
                 if (!allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
-                return send(res, 204, {}, origin);
+                return send(res, 204, {}, origin, extensionId);
             }
             if (req.url === "/v1/health" && req.method === "GET") {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"] }, origin);
+                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"] }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
-            if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin);
-            if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin);
-            if (req.url === "/v1/stop-all" && req.method === "POST") return send(res, 200, { paused: await store.stopAll() }, origin);
+            if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
+            if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
+            if (req.url === "/v1/stop-all" && req.method === "POST") return send(res, 200, { paused: await store.stopAll() }, origin, extensionId);
             const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
             if (match && req.method === "POST") {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
-                return task ? send(res, 200, { task }, origin) : send(res, 404, { error: "task_not_found" }, origin);
+                return task ? send(res, 200, { task }, origin, extensionId) : send(res, 404, { error: "task_not_found" }, origin, extensionId);
             }
-            return send(res, 404, { error: "not_found" }, origin);
+            return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
             const status = error instanceof SyntaxError ? 400 : /too large/i.test(error.message) ? 413 : 409;
-            return send(res, status, { error: error.message || "request_failed" }, origin);
+            return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
     });
 }
