@@ -1,9 +1,9 @@
 const PROVIDER_DEFAULTS = Object.freeze({
     ollama: { model: "gemma4:e4b", baseUrl: "http://localhost:11434" },
-    openai: { model: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1" },
-    anthropic: { model: "claude-3-7-sonnet-20250219", baseUrl: "" },
-    gemini: { model: "gemini-2.5-flash", baseUrl: "" },
-    "openai-compatible": { model: "gpt-4o-mini", baseUrl: "http://localhost:1234/v1" },
+    openai: { model: "gpt-6.2-sol", baseUrl: "https://api.openai.com/v1" },
+    anthropic: { model: "claude-sonnet-5-5", baseUrl: "" },
+    gemini: { model: "gemini-3.8-flash", baseUrl: "" },
+    "openai-compatible": { model: "custom-model", baseUrl: "http://localhost:1234/v1" },
 });
 
 const SUPPORTED_PROVIDERS = Object.freeze(Object.keys(PROVIDER_DEFAULTS));
@@ -18,7 +18,7 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
     const defaults = getModelProfileDefaults(provider);
     return {
         id: String(id),
-        name: String(name || (provider === "ollama" ? "Local model" : provider + " model")),
+        name: String(name || (provider === "ollama" ? "Local model" : provider === "openai-compatible" ? "Custom endpoint model" : provider + " model")),
         ...defaults,
     };
 }
