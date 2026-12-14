@@ -8,6 +8,7 @@ import { Parser } from "./parser.js";
 import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
+import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
 
 // Singleton instance
 let instance = null;
@@ -31,6 +32,7 @@ export class CUAgent {
     constructor() {
         this.cancelRequest = false;
         this.isRunning = false;
+        this.maxIterations = MAX_AGENT_ITERATIONS;
         this.trajectory = new TrajectoryManager();
         this.communications = new Communications();
         this.actions = new ActionHandler();
@@ -75,7 +77,14 @@ export class CUAgent {
             this.cancelRequest = false;
             this.trajectory.append({ role: "user", content: text });
 
+            let iterationCount = 0;
+            let hitIterationLimit = false;
             while (!this.cancelRequest) {
+                if (hasReachedAgentIterationLimit(iterationCount, this.maxIterations)) {
+                    hitIterationLimit = true;
+                    break;
+                }
+                iterationCount += 1;
                 const actionBlocks = await this.llmEngine.process(this.trajectory.get());
                 if (this.cancelRequest) break;
                 if (!Array.isArray(actionBlocks)) {
@@ -115,6 +124,11 @@ export class CUAgent {
                         content,
                     }],
                 });
+            }
+            if (hitIterationLimit && !this.cancelRequest) {
+                this.communications.sendTextToSidePanel(
+                    `The browser task was stopped after reaching its safety limit of ${this.maxIterations} steps. You can give Trust5 a more specific instruction to continue.`
+                );
             }
         } catch (error) {
             console.error("[CUAgent] Browser task failed:", error);
