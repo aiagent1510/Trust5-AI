@@ -30,6 +30,7 @@ export class CUAgent {
 
     constructor() {
         this.cancelRequest = false;
+        this.isRunning = false;
         this.trajectory = new TrajectoryManager();
         this.communications = new Communications();
         this.actions = new ActionHandler();
@@ -43,120 +44,88 @@ export class CUAgent {
      * Process a user message
      */
     async processUserMessage(text, tabId = null) {
-        if (tabId !== null && state.agentTabId !== tabId) {
-            console.log("[CUAgent] Switching agent context to tab:", tabId);
-            this.trajectory.reset();
-            state.agentTabId = tabId;
+        // This agent controls one browser debugger target and one trajectory.
+        // Reject overlapping runs instead of allowing requests to corrupt each
+        // other's history, cancellation state or active-tab context.
+        if (this.isRunning) {
+            this.communications.sendTextToSidePanel(
+                "Trust5 is already carrying out a browser task. Wait for it to finish or stop it before starting another."
+            );
+            return;
         }
-        console.log("[CUAgent] Processing user message:", text);
-        let result, type;
 
-        this.cancelRequest = false;
-        this.trajectory.append({
-            role: "user",
-            content: text,
-        });
+        this.isRunning = true;
+        let finished = false;
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            this.communications.finishRun();
+        };
 
-        while (true) {
-            // Check cancellation flag at the start of each loop iteration
-            if (this.cancelRequest) {
-                console.log("[CUAgent] Agent stopped successfully.");
-                break;
+        try {
+            if (tabId !== null && state.agentTabId !== tabId) {
+                console.log("[CUAgent] Switching agent context to tab:", tabId);
+                this.trajectory.reset();
+                state.agentTabId = tabId;
             }
 
-            // Process the trajectory with LLM engine
-            const actionBlocks = await this.llmEngine.process(
-                this.trajectory.get()
-            );
+            console.log("[CUAgent] Processing user message:", text);
+            this.cancelRequest = false;
+            this.trajectory.append({ role: "user", content: text });
 
-            // Check cancellation flag after potentially long-running operation
-            if (this.cancelRequest) {
-                console.log("[CUAgent] Agent stopped successfully.");
-                break;
-            }
+            while (!this.cancelRequest) {
+                const actionBlocks = await this.llmEngine.process(this.trajectory.get());
+                if (this.cancelRequest) break;
+                if (!Array.isArray(actionBlocks)) {
+                    throw new Error("The browser agent returned an invalid action response.");
+                }
 
-            // Append actions to trajectory
-            this.trajectory.append({
-                role: "assistant",
-                content: actionBlocks,
-            });
+                this.trajectory.append({ role: "assistant", content: actionBlocks });
+                const textAction = actionBlocks.find((block) => block.type === "text");
+                const realAction = actionBlocks.find((block) => block.type === "tool_use");
 
-            // Extract text action and real action
-            const textAction = actionBlocks.find((b) => b.type === "text");
-            const realAction = actionBlocks.find((b) => b.type === "tool_use");
+                if (textAction) this.communications.sendTextToSidePanel(textAction.text);
+                if (!realAction) break;
+                if (this.cancelRequest) break;
 
-            // Process text actions for the chat
-            if (textAction) {
-                this.communications.sendTextToSidePanel(textAction.text);
-            }
+                const actionPayload = this.parser.convertToActionData(realAction.input);
+                const [result, type] = state.isCopilotMode
+                    ? await this.actions.copilotAction(actionPayload)
+                    : await this.actions.sendAction(actionPayload);
 
-            // If no real action, finish the run
-            if (!realAction) {
-                this.communications.finishRun();
-                break;
-            }
+                if (this.cancelRequest) break;
 
-            // Check cancellation flag before starting next potentially long operation
-            if (this.cancelRequest) {
-                console.log("[CUAgent] Agent stopped successfully.");
-                break;
-            }
-
-            // Convert action data
-            const actionPayload = this.parser.convertToActionData(
-                realAction.input
-            );
-
-            // Handle validation based on copilot mode
-            // let validation;
-            // if (!isCopilotMode) {
-            //     validation = await this.actions.validateElement(actionPayload);
-            // } else {
-            //     validation = DEFAULT_VALIDATION;
-            // }
-
-            if (state.isCopilotMode) {
-                [result, type] = await this.actions.copilotAction(
-                    actionPayload
-                );
-            } else {
-                [result, type] = await this.actions.sendAction(actionPayload);
-            }
-
-            // Check cancellation flag after another potentially long-running operation
-            if (this.cancelRequest) {
-                console.log("[CUAgent] Agent stopped successfully.");
-                break;
-            }
-
-            // Prepare content based on result type
-            let content;
-            if (type === RESULT_SCREENSHOT) {
-                content = [
-                    {
+                let content;
+                if (type === RESULT_SCREENSHOT) {
+                    content = [{
                         type: "image",
-                        source: {
-                            type: "base64",
-                            media_type: "image/png",
-                            data: result,
-                        },
-                    },
-                ];
-            } else {
-                content = result;
-            }
+                        source: { type: "base64", media_type: "image/png", data: result },
+                    }];
+                } else {
+                    content = result;
+                }
 
-            // Append environment observation to trajectory
-            this.trajectory.append({
-                role: "user",
-                content: [
-                    {
+                this.trajectory.append({
+                    role: "user",
+                    content: [{
                         type: "tool_result",
                         tool_use_id: realAction.id,
-                        content: content,
-                    },
-                ],
-            });
+                        content,
+                    }],
+                });
+            }
+        } catch (error) {
+            console.error("[CUAgent] Browser task failed:", error);
+            if (!this.cancelRequest) {
+                this.communications.sendTextToSidePanel(
+                    "The browser task stopped because an action failed: " +
+                    (error?.message || "Unknown error")
+                );
+            }
+        } finally {
+            finish();
+            this.isRunning = false;
+            this.cancelRequest = false;
         }
     }
 
