@@ -1,6 +1,9 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
+import modelProfileUtils from "./modelProfiles.cjs";
+
+const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
 
 const { classifyFailoverError } = providerUtils;
 
@@ -84,12 +87,8 @@ export async function getProviderSettings() {
         preference("handsFree"), preference("liveVoiceEnabled"),
         preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
     ]);
-    const activeProfile = Array.isArray(profiles)
-        ? profiles.find((profile) => profile && profile.id === activeId)
-        : null;
-    const selectedProvider = activeProfile?.provider || provider;
     const settings = {
-        provider: selectedProvider,
+        provider,
         model,
         autoFailover,
         fallbackProviders,
@@ -113,22 +112,9 @@ export async function getProviderSettings() {
         memoryEnabled,
         activeModelProfileId: activeId,
     };
-    if (activeProfile) {
-        const profileModel = String(activeProfile.model || "").trim();
-        const profileBaseUrl = String(activeProfile.baseUrl || "").trim();
-        if (selectedProvider === "ollama") {
-            settings.model = profileModel || model;
-            settings.ollamaBaseUrl = profileBaseUrl || ollamaBaseUrl || DEFAULTS.ollamaBaseUrl;
-        } else if (selectedProvider === "openai" || selectedProvider === "openai-compatible") {
-            settings.openaiModel = profileModel || openaiModel;
-            settings.openaiBaseUrl = profileBaseUrl || openaiBaseUrl || DEFAULTS.openaiBaseUrl;
-        } else if (selectedProvider === "anthropic") {
-            settings.anthropicModel = profileModel || anthropicModel;
-        } else if (selectedProvider === "gemini") {
-            settings.geminiModel = profileModel || geminiModel;
-        }
-    }
-    return settings;
+    // The selected profile is authoritative for every assistant chat request.
+    // Legacy provider/model preferences remain available only when no valid profile is selected.
+    return applyModelProfile(settings, resolveActiveModelProfile(profiles, activeId));
 }
 
 export async function listOllamaModels(baseUrl) {
@@ -142,6 +128,82 @@ export async function listOllamaModels(baseUrl) {
         parameterSize: item.details?.parameter_size,
         quantization: item.details?.quantization_level,
     }));
+}
+
+/**
+ * Make a small live inference request using the profile being edited.
+ * This does not change the active profile or save credentials into profile data.
+ */
+export async function testModelProfile(profile, apiKeyOverride = "") {
+    const selected = normalizeModelProfile(profile);
+    const keyName = apiKeyNameForProvider(selected.provider);
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const prompt = "Reply with exactly: TRUST5_OK";
+    let reply = "";
+
+    if (selected.provider === "ollama") {
+        const data = await requestJson(trimSlash(selected.baseUrl) + "/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                model: selected.model,
+                messages: [{ role: "user", content: prompt }],
+                stream: false,
+                options: { temperature: 0, num_predict: 24 },
+            }),
+        }, "Ollama");
+        reply = data.message?.content || data.response || "";
+    } else if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+        if (selected.provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings before testing this profile.");
+        const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+            body: JSON.stringify({
+                model: selected.model,
+                messages: [{ role: "user", content: prompt }],
+                temperature: 0,
+                max_tokens: 24,
+                stream: false,
+            }),
+        }, selected.provider === "openai" ? "OpenAI" : "OpenAI-compatible endpoint");
+        reply = data.choices?.[0]?.message?.content || "";
+    } else if (selected.provider === "anthropic") {
+        if (!key) throw new Error("Add your Anthropic API key in Trust5 settings before testing this profile.");
+        const data = await requestJson("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-api-key": key,
+                "anthropic-version": "2023-06-01",
+                "anthropic-dangerous-direct-browser-access": "true",
+            },
+            body: JSON.stringify({
+                model: selected.model,
+                max_tokens: 24,
+                temperature: 0,
+                messages: [{ role: "user", content: prompt }],
+            }),
+        }, "Anthropic");
+        reply = (data.content || []).filter((part) => part.type === "text").map((part) => part.text).join("");
+    } else if (selected.provider === "gemini") {
+        if (!key) throw new Error("Add your Gemini API key in Trust5 settings before testing this profile.");
+        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            encodeURIComponent(selected.model) + ":generateContent?key=" + encodeURIComponent(key);
+        const data = await requestJson(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0, maxOutputTokens: 24 },
+            }),
+        }, "Gemini");
+        reply = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
+    }
+
+    if (!String(reply || "").trim()) {
+        throw new Error("The endpoint accepted the request but " + selected.model + " returned no text. Check the model name and provider response format.");
+    }
+    return { ok: true, provider: selected.provider, model: selected.model, response: String(reply).trim() };
 }
 
 export async function chatCompletion(messages, overrides = {}) {
