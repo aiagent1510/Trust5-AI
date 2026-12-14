@@ -6,6 +6,9 @@ import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter
 
 const defaults = {
     provider: "ollama",
+    autoFailover: false,
+    fallbackProviders: [],
+    allowCloudFallback: false,
     model: "gemma4:e4b",
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
@@ -178,6 +181,21 @@ export default function Options() {
                     </>}
                     {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
                     {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.autoFailover} onChange={(e) => update("autoFailover", e.target.checked)} /> Enable automatic provider switching</label>
+                    <label>Backup providers · select in the order you want Trust5 to try them</label>
+                    <select multiple size="4" value={settings.fallbackProviders || []} onChange={(e) => update("fallbackProviders", Array.from(e.target.selectedOptions).map((option) => option.value))}>
+                        <option value="ollama">Ollama · local</option>
+                        <option value="gemini">Google Gemini</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic Claude</option>
+                        <option value="openai-compatible">OpenAI-compatible server</option>
+                    </select>
+                    <p className="trust5-footnote">Only providers with working configuration and credentials can be used. Hold Ctrl (Windows) while selecting to choose several and arrange the order with the keyboard.</p>
+                    {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
+                    {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
