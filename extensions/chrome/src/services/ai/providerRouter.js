@@ -65,43 +65,70 @@ function normalizeMessages(messages, systemPrompt) {
 }
 
 export async function getProviderSettings() {
-    const provider = await preference("provider");
-    const model = await preference("model");
-    const profiles = await preference("modelProfiles") || [];
-    const activeId = await preference("activeModelProfileId");
-    const activeProfile = Array.isArray(profiles) ? profiles.find((profile) => profile.id === activeId) : null;
+    const [
+        provider, model, profiles, activeId, autoFailover, fallbackProviders,
+        allowCloudFallback, embeddingModel, ollamaBaseUrl, openaiBaseUrl,
+        openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
+        systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
+        liveVoiceEnabled, liveVoiceSessionUrl, memoryEnabled,
+    ] = await Promise.all([
+        preference("provider"), preference("model"), preference("modelProfiles"),
+        preference("activeModelProfileId"), preference("autoFailover"),
+        preference("fallbackProviders"), preference("allowCloudFallback"),
+        preference("embeddingModel"), preference("ollamaBaseUrl"),
+        preference("openaiBaseUrl"), preference("openaiModel"),
+        preference("anthropicModel"), preference("geminiModel"),
+        preference("temperature"), preference("maxTokens"),
+        preference("systemPrompt"), preference("voiceOutput"),
+        preference("voiceName"), preference("voiceRate"), preference("voiceVolume"),
+        preference("handsFree"), preference("liveVoiceEnabled"),
+        preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
+    ]);
+    const activeProfile = Array.isArray(profiles)
+        ? profiles.find((profile) => profile && profile.id === activeId)
+        : null;
     const selectedProvider = activeProfile?.provider || provider;
-    const selectedModel = activeProfile?.model || model;
-    return {
+    const settings = {
         provider: selectedProvider,
-        model: selectedProvider === "ollama" ? selectedModel : model,
-        ...(activeProfile ? {
-            ...(selectedProvider === "ollama" ? { ollamaBaseUrl: activeProfile.baseUrl || DEFAULTS.ollamaBaseUrl } : {}),
-            ...(selectedProvider === "openai" || selectedProvider === "openai-compatible" ? { openaiBaseUrl: activeProfile.baseUrl || DEFAULTS.openaiBaseUrl, openaiModel: selectedModel } : {}),
-            ...(selectedProvider === "anthropic" ? { anthropicModel: selectedModel } : {}),
-            ...(selectedProvider === "gemini" ? { geminiModel: selectedModel } : {}),
-        } : {}),
-        autoFailover: await preference("autoFailover"),
-        fallbackProviders: await preference("fallbackProviders"),
-        allowCloudFallback: await preference("allowCloudFallback"),
-        embeddingModel: await preference("embeddingModel"),
-        ollamaBaseUrl: await preference("ollamaBaseUrl"),
-        openaiBaseUrl: await preference("openaiBaseUrl"),
-        openaiModel: await preference("openaiModel"),
-        anthropicModel: await preference("anthropicModel"),
-        geminiModel: await preference("geminiModel"),
-        temperature: Number(await preference("temperature")),
-        maxTokens: Number(await preference("maxTokens")),
-        systemPrompt: await preference("systemPrompt"),
-        voiceOutput: await preference("voiceOutput"),
-        voiceName: await preference("voiceName"),
-        voiceRate: Number(await preference("voiceRate")),
-        voiceVolume: Number(await preference("voiceVolume")),
-        handsFree: await preference("handsFree"),
-        liveVoiceEnabled: await preference("liveVoiceEnabled"),
-        liveVoiceSessionUrl: await preference("liveVoiceSessionUrl"),
-        memoryEnabled: await preference("memoryEnabled"),
+        model,
+        autoFailover,
+        fallbackProviders,
+        allowCloudFallback,
+        embeddingModel,
+        ollamaBaseUrl,
+        openaiBaseUrl,
+        openaiModel,
+        anthropicModel,
+        geminiModel,
+        temperature: Number(temperature),
+        maxTokens: Number(maxTokens),
+        systemPrompt,
+        voiceOutput,
+        voiceName,
+        voiceRate: Number(voiceRate),
+        voiceVolume: Number(voiceVolume),
+        handsFree,
+        liveVoiceEnabled,
+        liveVoiceSessionUrl,
+        memoryEnabled,
+        activeModelProfileId: activeId,
     };
+    if (activeProfile) {
+        const profileModel = String(activeProfile.model || "").trim();
+        const profileBaseUrl = String(activeProfile.baseUrl || "").trim();
+        if (selectedProvider === "ollama") {
+            settings.model = profileModel || model;
+            settings.ollamaBaseUrl = profileBaseUrl || ollamaBaseUrl || DEFAULTS.ollamaBaseUrl;
+        } else if (selectedProvider === "openai" || selectedProvider === "openai-compatible") {
+            settings.openaiModel = profileModel || openaiModel;
+            settings.openaiBaseUrl = profileBaseUrl || openaiBaseUrl || DEFAULTS.openaiBaseUrl;
+        } else if (selectedProvider === "anthropic") {
+            settings.anthropicModel = profileModel || anthropicModel;
+        } else if (selectedProvider === "gemini") {
+            settings.geminiModel = profileModel || geminiModel;
+        }
+    }
+    return settings;
 }
 
 export async function listOllamaModels(baseUrl) {
