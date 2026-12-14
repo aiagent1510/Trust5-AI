@@ -47,7 +47,7 @@ test("speech text handles empty and short responses", () => {
     assert.deepEqual(splitSpeechText("A short answer."), ["A short answer."]);
 });
 
-const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = require("../src/services/voice/voiceUtils.cjs");
+const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent } = require("../src/services/voice/voiceUtils.cjs");
 
 test("voice selection prefers the saved voice then British English", () => {
     const voices = [
@@ -84,4 +84,14 @@ test("local memory matching ignores common words and scores relevant overlap", (
     assert.equal(scoreMemoryMatch("CCTV project Yorkshire", "The user's CCTV project covers West Yorkshire"), 1);
     assert.equal(scoreMemoryMatch("starlink installation", "CCTV installation notes"), 0.5);
     assert.equal(scoreMemoryMatch("the and is", "ordinary words"), 0);
+});
+
+test("GPT-Live transcript events identify caller and assistant captions", () => {
+    assert.deepEqual(parseLiveTranscriptEvent({ type: "session.input_transcript.delta", delta: "Hello", start_ms: 100, end_ms: 300 }), {
+        role: "user", delta: "Hello", startMs: 100, endMs: 300,
+    });
+    assert.deepEqual(parseLiveTranscriptEvent({ type: "session.output_transcript.delta", delta: "Hi there", start_ms: 400, end_ms: 800 }), {
+        role: "assistant", delta: "Hi there", startMs: 400, endMs: 800,
+    });
+    assert.equal(parseLiveTranscriptEvent({ type: "session.closed" }), null);
 });
