@@ -13,8 +13,10 @@ const {
 test("model profiles expose the supported providers and sensible defaults", () => {
     assert.deepEqual(SUPPORTED_PROVIDERS, ["ollama", "openai", "anthropic", "gemini", "openai-compatible"]);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
-    assert.equal(getModelProfileDefaults("gemini").model, "gemini-2.5-flash");
-    assert.equal(createModelProfile("openai", "p1", "Cloud GPT").model, "gpt-4o-mini");
+    assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
+    assert.equal(createModelProfile("openai", "p1", "Cloud GPT").model, "gpt-6.2-sol");
+    assert.equal(getModelProfileDefaults("anthropic").model, "claude-sonnet-5-5");
+    assert.equal(getModelProfileDefaults("openai-compatible").model, "custom-model");
 });
 
 test("normalization preserves editable fields but strips unknown secrets and metadata", () => {
