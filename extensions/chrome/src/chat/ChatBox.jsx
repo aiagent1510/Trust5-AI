@@ -335,10 +335,11 @@ const ChatBox = ({
                 <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}
                 {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
-                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
+                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · attempts {task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
                     <div className="trust5-task-actions">
                         {task.status === "queued" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "paused"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Pause</button>}
                         {task.status === "paused" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Resume</button>}
+                        {task.status === "failed" && task.attempts < task.maxAttempts && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Retry</button>}
                         {["queued", "paused"].includes(task.status) && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "cancelled"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Cancel</button>}
                         {["completed", "cancelled", "failed"].includes(task.status) && <button type="button" onClick={async () => { try { await removeWorkTask(task.id); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Remove</button>}
                     </div>
