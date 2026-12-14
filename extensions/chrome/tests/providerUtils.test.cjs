@@ -18,6 +18,51 @@ test("provider failover does not retry credential or request errors", () => {
     assert.equal(classifyFailoverError(new Error("Provider returned 400: invalid model")).retry, false);
 });
 
+test("provider failures are classified into distinguishable kinds", () => {
+    assert.equal(classifyFailoverError(new Error("Provider returned 429: too many requests")).kind, "rate-limit");
+    assert.equal(classifyFailoverError(new Error("Provider returned 503: unavailable")).kind, "server-error");
+    assert.equal(classifyFailoverError(new Error("Connection timed out")).kind, "timeout");
+    assert.equal(classifyFailoverError(new Error("Provider returned 401: invalid API key")).kind, "auth");
+    assert.equal(classifyFailoverError(new Error("Provider returned 403: forbidden")).kind, "auth");
+    assert.equal(classifyFailoverError(new Error("Provider returned 404: model not found")).kind, "invalid-request");
+    assert.equal(classifyFailoverError(new Error("Provider returned 400: invalid request")).kind, "invalid-request");
+});
+
+test("temporarily unreachable providers are retryable, not configuration errors", () => {
+    // Regression test: these transport failures previously fell through to the
+    // non-retryable "request rejected" bucket, so a working provider that was
+    // merely unreachable was treated like an invalid configuration.
+    const transient = [
+        "Ollama connection refused",
+        "fetch failed",
+        "getaddrinfo ENOTFOUND ollama.local",
+        "connect ECONNREFUSED 127.0.0.1:11434",
+        "socket hang up",
+        "net::ERR_CONNECTION_REFUSED",
+        "net::ERR_NAME_NOT_RESOLVED",
+        "NetworkError when attempting to fetch resource",
+        "Cannot reach Ollama. Check that Ollama is running",
+    ];
+    for (const message of transient) {
+        const classification = classifyFailoverError(new Error(message));
+        assert.equal(classification.retry, true, "expected retryable: " + message);
+        assert.equal(classification.kind, "connection", "expected connection kind: " + message);
+    }
+});
+
+test("authentication and invalid-response failures stay non-retryable with clear reasons", () => {
+    const auth = classifyFailoverError(new Error("Gemini returned 401: API key not valid"));
+    assert.equal(auth.retry, false);
+    assert.equal(auth.kind, "auth");
+    assert.match(auth.reason, /API key/i);
+
+    const invalid = classifyFailoverError(new Error("Ollama returned 404: model \"missing\" not found"));
+    assert.equal(invalid.retry, false);
+    assert.equal(invalid.kind, "invalid-request");
+    assert.match(invalid.reason, /model and settings/i);
+});
+
+
 test("cosine similarity handles matching vectors", () => {
     assert.equal(cosineSimilarity([1, 0], [1, 0]), 1);
     assert.equal(cosineSimilarity([1, 0], [0, 1]), 0);

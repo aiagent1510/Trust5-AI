@@ -25,7 +25,8 @@ const defaults = {
     handsFree: false,
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
-    memoryEnabled: false
+    memoryEnabled: false,
+    agentMaxSteps: 50
 };
 
 const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible"];
@@ -203,7 +204,13 @@ export default function Options() {
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
-                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key" />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Browser agent safety</h2><p>Stop runaway browser tasks before they spiral in circles.</p></div></div>
+                    <label>Maximum steps per browser task</label>
+                    <input type="number" min="1" max="500" step="1" value={settings.agentMaxSteps} onChange={(e) => update("agentMaxSteps", Number(e.target.value))} />
+                    <p className="trust5-footnote">The browser agent stops cleanly and tells you when a task reaches this step limit (1–500, default 50). Stop and restart buttons keep working at all times. Ollama chat answers are not affected.</p>
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
