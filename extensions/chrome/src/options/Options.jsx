@@ -285,7 +285,7 @@ export default function Options() {
             const keyName = apiKeyNameForProvider(normalized.provider);
             const result = await testModelProfile(normalized, keyName ? draftKeys[keyName] || "" : "");
             const preview = result.response.length > 90 ? result.response.slice(0, 87) + "…" : result.response;
-            setProfileTestStates((current) => ({ ...current, [selected.id]: "Connected · " + result.provider + " · " + result.model + " · " + preview + "" }));
+            setProfileTestStates((current) => ({ ...current, [selected.id]: "Connected · " + result.provider + " · " + result.model + " · “" + preview + "”" }));
         } catch (error) {
             setProfileTestStates((current) => ({ ...current, [selected.id]: "Test failed · " + error.message }));
         } finally {
