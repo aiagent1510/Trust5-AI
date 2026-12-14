@@ -56,6 +56,7 @@ export class CUAgent {
         }
 
         this.isRunning = true;
+        state.agentBusy = true;
         let finished = false;
         const finish = () => {
             if (finished) return;
@@ -127,6 +128,17 @@ export class CUAgent {
             finish();
             this.isRunning = false;
             this.cancelRequest = false;
+            state.agentBusy = false;
+            // If the user changed tabs during a task, reattach only after the
+            // task has stopped so the in-flight action cannot jump targets.
+            try {
+                const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+                if (activeTab?.id !== undefined && state.debuggerHandler?.tabId !== activeTab.id) {
+                    await state.debuggerHandler?.handleTabActivated({ tabId: activeTab.id });
+                }
+            } catch (error) {
+                console.warn("[CUAgent] Could not restore debugger to the active tab:", error);
+            }
         }
     }
 
