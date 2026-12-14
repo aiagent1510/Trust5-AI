@@ -21,7 +21,7 @@ $env:TRUST5_EXTENSION_ORIGIN = "chrome-extension://YOUR_32_CHARACTER_EXTENSION_I
 node .\server.mjs
 ```
 
-The server binds to `127.0.0.1` only. It rejects requests unless the Origin exactly matches the extension ID you configured. Do not expose this local service to the public internet. Keep the API key in the server environment; never paste it into Trust5's extension settings or source code.
+The default voice is `halo` (natural British English); set `TRUST5_LIVE_VOICE` to `vesper` for a natural British male voice. The server binds to `127.0.0.1` only. It rejects requests unless the Origin exactly matches the extension ID you configured. Do not expose this local service to the public internet. Keep the API key in the server environment; never paste it into Trust5's extension settings or source code.
 
 ## Configure Trust5
 
