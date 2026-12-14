@@ -58,7 +58,7 @@ function normalizeWorkQueue(value) {
     if (!Array.isArray(value)) return [];
     return value.filter((task) => task && typeof task.id === "string" &&
         typeof task.instruction === "string" && VALID_STATUSES.has(task.status))
-        .slice(0, 100);
+        .slice(-100);
 }
 
 module.exports = { VALID_STATUSES, ACTIVE_STATUSES, createWorkTask, transitionWorkTask, normalizeWorkQueue };

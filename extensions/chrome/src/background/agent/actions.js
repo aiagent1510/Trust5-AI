@@ -29,10 +29,7 @@ export class ActionHandler {
         let resultType;
         let validStatus = false;
 
-        console.log(
-            `[ActionHandler] Received action: ${action.name}. Params:`,
-            action.params
-        );
+        console.log(`[ActionHandler] Received browser action: ${action.name}.`);
 
         // Ensure debugger is available for actions that need it
         if (action.name !== "screenshot") {
@@ -44,10 +41,7 @@ export class ActionHandler {
             }
         }
 
-        console.log(
-            `[ActionHandler] Executing action: ${action.name}. Params:`,
-            action.params
-        );
+        console.log(`[ActionHandler] Executing browser action: ${action.name}.`);
 
         if (action.name === "screenshot") {
             result = await this.envManager.getScreenshot();

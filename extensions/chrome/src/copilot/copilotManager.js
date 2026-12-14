@@ -61,7 +61,7 @@ class CopilotManager {
      */
     handleMessage(message, _, sendResponse) {
         if (message.type === "COPILOT_CUE") {
-            console.log("Received COPILOT_CUE message:", message);
+            console.log("Received COPILOT_CUE request.");
 
             if (this.actionInProgress) {
                 console.warn(
@@ -76,7 +76,7 @@ class CopilotManager {
         }
 
         if (message.type === "AUTOPILOT_CUE") {
-            console.log("Received AUTOPILOT_CUE message:", message);
+            console.log("Received AUTOPILOT_CUE request.");
 
             this.processAutopilotCue(message, sendResponse);
 

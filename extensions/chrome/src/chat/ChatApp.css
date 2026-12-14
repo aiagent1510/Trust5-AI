@@ -3,6 +3,14 @@
 .trust5-chat-header{height:54px;min-height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #243140;background:#101923;z-index:5}
 .trust5-chat-brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:750;letter-spacing:.1px;color:#f4f6f8}
 .trust5-chat-brand img{width:28px;height:28px;object-fit:contain;border-radius:8px}
+.trust5-action-approval{margin:4px 0;padding:12px;border:1px solid #a66a35;border-radius:12px;background:#2a241e;color:#f7e9db;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.trust5-action-approval strong{display:block;color:#ffc18c;font-size:13px}
+.trust5-action-approval p{margin:7px 0;color:#f2f3f4;overflow-wrap:anywhere;white-space:pre-wrap}
+.trust5-approval-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.trust5-approval-actions button{padding:7px 10px;border:1px solid #5d6771;border-radius:8px;background:#222d38;color:#fff;font:inherit;cursor:pointer}
+.trust5-approval-actions button.approve{border-color:#a56430;background:#bb6b35;color:#fff}
+.trust5-approval-actions button:hover{filter:brightness(1.12)}
+.trust5-action-approval small{color:#b7c1cb}
 .trust5-chat-brand small{font-size:11px;font-weight:500;color:#8e9baa;margin:2px 0 0 1px}
 .trust5-settings-trigger{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:9px;background:transparent;color:#aeb9c5;cursor:pointer}
 .trust5-settings-trigger:hover{background:#1d2a38;border-color:#344456;color:#fff}

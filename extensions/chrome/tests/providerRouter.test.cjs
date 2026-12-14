@@ -1,0 +1,136 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const babel = require("@babel/core");
+const { classifyFailoverError } = require("../src/services/ai/providerUtils.cjs");
+
+const defaults = {
+    provider: "ollama", model: "local-model", embeddingModel: "nomic-embed-text",
+    ollamaBaseUrl: "http://localhost:11434", openaiBaseUrl: "https://api.openai.com/v1",
+    openaiModel: "gpt-default", anthropicModel: "claude-default", geminiModel: "gemini-default",
+    temperature: 0.4, maxTokens: 128, systemPrompt: "system",
+};
+function loadRouter(values = {}, keys = {}) {
+    const source = fs.readFileSync(path.join(__dirname, "../src/services/ai/providerRouter.js"), "utf8");
+    const compiled = babel.transformSync(source, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
+    const mod = new Module(path.join(__dirname, "providerRouter.generated.cjs"), module);
+    mod.filename = path.join(__dirname, "providerRouter.generated.cjs");
+    mod.paths = module.paths;
+    mod.require = (id) => {
+        if (id === "../storage/storageManager") return { getValue: async (category, key) => category === "preferences" ? (values[key] ?? defaults[key]) : keys[key] };
+        if (id === "../storage/enums") return { StorageCategoryEnum: { Preferences: "preferences", ApiKeys: "keys" } };
+        if (id === "./providerUtils.cjs") return require("../src/services/ai/providerUtils.cjs");
+        return require(id);
+    };
+    mod._compile(compiled, mod.filename);
+    return mod.exports;
+}
+function jsonResponse(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
+
+for (const [provider, keys, values, expectedModel, expectedUrl] of [
+    ["ollama", {}, {}, "local-model", "http://localhost:11434/api/chat"],
+    ["openai", { openai: "key" }, {}, "gpt-default", "https://api.openai.com/v1/chat/completions"],
+    ["openai-compatible", { openai_compatible: "compat-key" }, { openaiBaseUrl: "http://localhost:8080/v1", openaiModel: "compat-model" }, "compat-model", "http://localhost:8080/v1/chat/completions"],
+    ["gemini", { gemini: "gem-key" }, {}, "gemini-default", "https://generativelanguage.googleapis.com/"],
+    ["anthropic", { anthropic: "anth-key" }, {}, "claude-default", "https://api.anthropic.com/v1/messages"],
+]) {
+    test(`router selects ${provider} model and endpoint`, async () => {
+        const router = loadRouter({ provider, ...values }, keys);
+        const previousFetch = global.fetch;
+        let request;
+        global.fetch = async (url, options) => { request = { url: String(url), headers: options.headers, body: JSON.parse(options.body) }; return jsonResponse(provider === "ollama" ? { message: { content: "ok" } } : provider === "openai" || provider === "openai-compatible" ? { choices: [{ message: { content: "ok" } }] } : provider === "anthropic" ? { content: [{ type: "text", text: "ok" }] } : { candidates: [{ content: { parts: [{ text: "ok" }] } }] }); };
+        try {
+            assert.equal(await router.chatCompletion([{ role: "user", content: "hello" }]), "ok");
+            assert.equal(request.url.startsWith(expectedUrl), true);
+            if (provider === "gemini") {
+                assert.match(request.url, /models\/gemini-default:generateContent/);
+                assert.equal(request.headers["x-goog-api-key"], "gem-key");
+                assert.equal(request.url.includes("gem-key"), false);
+            } else assert.equal(request.body.model, expectedModel);
+        } finally { global.fetch = previousFetch; }
+    });
+}
+
+test("missing credentials fail before network access; OpenAI-compatible key is optional", async () => {
+    const original = global.fetch;
+    global.fetch = async () => jsonResponse({ choices: [{ message: { content: "" } }] });
+    try {
+        for (const provider of ["openai", "anthropic", "gemini"]) {
+            await assert.rejects(loadRouter({ provider }).chatCompletion([]), /API key/);
+        }
+        const router = loadRouter({ provider: "openai-compatible" });
+        assert.equal(await router.chatCompletion([]), "");
+    } finally { global.fetch = original; }
+});
+
+test("failover classifications cover rate limit, quota, outage, timeout, and reject invalid credentials", () => {
+    for (const error of [new Error("429 rate limit"), new Error("402 quota exceeded"), new Error("503 server error"), new Error("Could not connect"), new Error("request timed out")]) assert.equal(classifyFailoverError(error).retry, true, error.message);
+    for (const error of [new Error("401 invalid API key"), new Error("400 invalid model")]) assert.equal(classifyFailoverError(error).retry, false, error.message);
+});
+
+test("stream model override is respected and Ollama cloud fallback requires explicit consent", async () => {
+    const original = global.fetch;
+    let calls = [];
+    global.fetch = async (url, options) => { calls.push({ url: String(url), body: JSON.parse(options.body) }); return jsonResponse({ message: { content: "local" }, done: true }); };
+    try {
+        const router = loadRouter({ provider: "ollama", fallbackProviders: ["openai"], autoFailover: true, allowCloudFallback: false }, { openai: "secret" });
+        await router.chatCompletionStream([{ role: "user", content: "x" }], () => {}, { model: "override-model" });
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].body.model, "override-model");
+    } finally { global.fetch = original; }
+});
+
+test("Gemini streaming keeps its API key in a header instead of the request URL", async () => {
+    const original = global.fetch;
+    let request;
+    global.fetch = async (url, options) => {
+        request = { url: String(url), headers: options.headers };
+        return new Response('data: {"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}\n\n');
+    };
+    try {
+        const router = loadRouter({ provider: "gemini" }, { gemini: "secret-gemini" });
+        assert.equal(await router.chatCompletionStream([], () => {}), "ok");
+        assert.equal(request.headers["x-goog-api-key"], "secret-gemini");
+        assert.equal(request.url.includes("secret-gemini"), false);
+    } finally { global.fetch = original; }
+});
+
+test("malformed provider stream payloads reject rather than returning an empty success", async () => {
+    const original = global.fetch;
+    global.fetch = async () => new Response('data: {not-json}\n\n');
+    try {
+        const router = loadRouter({ provider: "openai", autoFailover: false }, { openai: "key" });
+        await assert.rejects(router.chatCompletionStream([], () => {}), /Malformed openai streaming response/i);
+    } finally { global.fetch = original; }
+});
+
+test("stream requests forward AbortSignal so the user can stop generation", async () => {
+    const original = global.fetch;
+    let gotSignal;
+    global.fetch = async (_url, options) => {
+        gotSignal = options.signal;
+        throw new DOMException("The operation was aborted", "AbortError");
+    };
+    try {
+        const controller = new AbortController();
+        controller.abort();
+        const router = loadRouter({ provider: "ollama" });
+        await assert.rejects(router.chatCompletionStream([], () => {}, { signal: controller.signal }), { name: "AbortError" });
+        assert.equal(gotSignal, controller.signal);
+    } finally { global.fetch = original; }
+});
+
+test("a stream error after emitted text never replays to a backup", async () => {
+    const original = global.fetch;
+    let calls = 0;
+    global.fetch = async () => { calls++; return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('{"message":{"content":"partial"}}\n')); setTimeout(() => controller.error(new Error("network interrupted")), 0); } })); };
+    try {
+        const router = loadRouter({ provider: "ollama", autoFailover: true, fallbackProviders: ["openai"] }, { openai: "key" });
+        let output = "";
+        await assert.rejects(router.chatCompletionStream([], (chunk) => { output += chunk; }), /network interrupted/);
+        assert.equal(output, "partial");
+        assert.equal(calls, 1);
+    } finally { global.fetch = original; }
+});

@@ -45,5 +45,22 @@
 .trust5-live-transcript p{margin:0 0 7px;white-space:pre-wrap;overflow-wrap:anywhere}
 .trust5-live-transcript p:last-child{margin-bottom:0}
 .trust5-live-transcript strong{display:block;margin-bottom:2px;color:#f2a06c}
+.trust5-tasks-panel{margin:10px 12px 0;padding:13px;border:1px solid #34485b;border-radius:12px;background:#182635;color:#e6edf4;max-height:310px;overflow:auto;font-size:12px}
+.trust5-task-privacy,.trust5-tasks-panel>p{margin:7px 0;color:#9eacba;line-height:1.45}
+.trust5-task-health{color:#9fe0b7!important}
+.trust5-task-error{color:#ffb2a8!important}
+.trust5-task-compose{display:flex;gap:7px;align-items:stretch;margin:9px 0}
+.trust5-task-compose textarea{flex:1;min-width:0;resize:vertical;padding:9px;border:1px solid #3b4d5e;border-radius:8px;background:#101a24;color:#edf2f7;font:inherit}
+.trust5-task-compose button,.trust5-task-controls button,.trust5-knowledge-heading button{height:auto;min-height:29px;padding:0 9px;border:1px solid #425568;border-radius:8px;background:#263646;color:#f4f6f8;font:inherit;cursor:pointer}
+.trust5-tasks-panel ul{list-style:none;margin:0;padding:0}
+.trust5-tasks-panel li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:9px 0;border-top:1px solid #2b3b4b}
+.trust5-tasks-panel li>span{min-width:0;display:flex;flex-direction:column;gap:4px}
+.trust5-tasks-panel li strong{overflow-wrap:anywhere;color:#f1f4f7}
+.trust5-tasks-panel li small{color:#9eacba;font-size:11px}
+.trust5-tasks-panel li .trust5-task-result{max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#e3eaf0}
+.trust5-task-controls{display:flex;gap:4px;flex:0 0 auto}
+.trust5-task-controls button{min-width:0;height:26px;padding:0 7px;font-size:10px}
+.trust5-task-controls button:hover:not(:disabled),.trust5-task-compose button:hover:not(:disabled){background:#364b5e}
+.trust5-tasks-panel button:disabled{opacity:.5;cursor:not-allowed}
 .trust5-indexing-status progress{accent-color:#e98245}
 @media(max-width:380px){.buttons-container{gap:3px;padding:7px}.chat-box .voice-input-button{padding:0 6px;font-size:11px}.chat-box .mode-toggle-button{padding:0 7px;font-size:11px}}

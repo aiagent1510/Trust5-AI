@@ -110,7 +110,12 @@ test("live voice session URLs require HTTPS or loopback HTTP", () => {
 });
 
 
-const { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } = require("../src/background/agent/agentSafety.cjs");
+const { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit, requiresUserApproval } = require("../src/background/agent/agentSafety.cjs");
+
+test("browser agent gates page-interacting actions behind explicit approval", () => {
+    for (const action of ["type", "key", "left_click", "double_click", "left_click_drag", "right_click"]) assert.equal(requiresUserApproval(action), true, action);
+    for (const action of ["screenshot", "wait", "scroll", "mouse_move", "cursor_position"]) assert.equal(requiresUserApproval(action), false, action);
+});
 
 test("browser agent iteration limit stops runaway action loops", () => {
     assert.equal(MAX_AGENT_ITERATIONS, 30);

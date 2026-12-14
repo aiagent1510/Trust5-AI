@@ -26,6 +26,7 @@ const ChatApp = () => {
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const messagesEndRef = useRef(null);
+    const activeChatRef = useRef(null);
 
     console.log("[ChatApp] Component initialized");
 
@@ -149,9 +150,19 @@ const ChatApp = () => {
 
         const handleSidekickMessage = (message) => {
             if (message.tabId !== undefined && activeTabId !== null && message.tabId !== activeTabId) return;
+            if (["TRUST5_CHAT_CHUNK", "TRUST5_PROVIDER_SWITCH", "TRUST5_CHAT_ERROR", "TRUST5_CHAT_FINISHED"].includes(message.type) &&
+                (!activeChatRef.current || activeChatRef.current.requestId !== message.requestId)) return;
             console.log(`[ChatApp] Received message of type: ${message.type}`);
 
-            if (message.type === "AI_RESPONSE") {
+            if (message.type === "AGENT_ACTION_APPROVAL_REQUEST") {
+                setMessages((prev) => [...prev, {
+                    type: "approval",
+                    approvalId: message.approvalId,
+                    actionName: message.actionName,
+                    summary: message.summary,
+                    approvalStatus: "pending",
+                }]);
+            } else if (message.type === "AI_RESPONSE") {
                 console.log("[ChatApp] Processing AI response message");
                 setMessages((prev) => [
                     ...prev,
@@ -236,6 +247,7 @@ const ChatApp = () => {
                 setMessages((prev) => [...prev, { type: "sidekick", content: "Trust5 error: " + message.error }]);
                 setIsOperating(false);
             } else if (message.type === "TRUST5_CHAT_FINISHED") {
+                if (activeChatRef.current?.requestId === message.requestId) activeChatRef.current = null;
                 setMessages((prev) => {
                     const next = [...prev];
                     const last = next[next.length - 1];
@@ -260,8 +272,17 @@ const ChatApp = () => {
         };
     }, [activeTabId]);
 
+    const respondToActionApproval = (approvalId, approved) => {
+        setMessages((prev) => prev.map((item) => item.approvalId === approvalId
+            ? { ...item, approvalStatus: approved ? "approved" : "denied" }
+            : item));
+        chrome.runtime.sendMessage({ type: "AGENT_ACTION_APPROVAL_DECISION", approvalId, approved });
+    };
+
     const handleSendMessage = async (text) => {
-        console.log("[Trust5] Handling message:", text.slice(0, 80));
+        console.log("[Trust5] Handling user message (content omitted for privacy).");
+        const requestId = isAssistantMode ? crypto.randomUUID() : null;
+        if (requestId) activeChatRef.current = { requestId, tabId: activeTabId, sent: false };
         setMessages((prev) => [...prev, { type: "user", content: text }]);
         if (!initializedChat) setInitializedChat(true);
         setIsOperating(true);
@@ -286,12 +307,15 @@ const ChatApp = () => {
             } catch (error) {
                 console.warn("[Trust5] Knowledge retrieval failed; continuing without library context:", error);
             }
+            if (activeChatRef.current?.requestId !== requestId) return;
             const conversation = [
                 ...messages.filter((item) => item.type === "user" || item.type === "sidekick")
                     .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
                 { role: "user", content: enrichedText },
             ];
-            chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId: Date.now().toString(), tabId: activeTabId });
+            const requestTabId = activeChatRef.current.tabId;
+            activeChatRef.current.sent = true;
+            chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId, tabId: requestTabId });
         } else {
             chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: activeTabId });
         }
@@ -300,10 +324,19 @@ const ChatApp = () => {
     const handleStopOperation = () => {
         console.log("[ChatApp] Handling stop operation");
 
+        const activeChat = activeChatRef.current;
+        activeChatRef.current = null;
         chrome.runtime.sendMessage({ type: "STOP_AGENT", tabId: activeTabId });
+        if (activeChat?.sent) chrome.runtime.sendMessage({ type: "STOP_CHAT", tabId: activeChat.tabId, requestId: activeChat.requestId });
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         console.log("[ChatApp] STOP_AGENT message sent to background");
 
+        setMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last?.type === "sidekick" && last.streaming) next[next.length - 1] = { ...last, streaming: false };
+            return next;
+        });
         setIsOperating(false);
         console.log("[ChatApp] Set operating: false");
     };
@@ -357,6 +390,19 @@ const ChatApp = () => {
                     } else if (msg.type === "action") {
                         return (
                             <ActionMessage key={index} action={msg.content} />
+                        );
+                    } else if (msg.type === "approval") {
+                        return (
+                            <div className="trust5-action-approval" key={msg.approvalId} role="group" aria-label="Browser action approval">
+                                <strong>Trust5 wants to interact with this page</strong>
+                                <p>{msg.summary}</p>
+                                {msg.approvalStatus === "pending" ? (
+                                    <div className="trust5-approval-actions">
+                                        <button type="button" onClick={() => respondToActionApproval(msg.approvalId, false)}>Deny and stop</button>
+                                        <button type="button" className="approve" onClick={() => respondToActionApproval(msg.approvalId, true)}>Approve once</button>
+                                    </div>
+                                ) : <small>{msg.approvalStatus === "approved" ? "Approved once" : "Denied — agent stopping"}</small>}
+                            </div>
                         );
                     } else if (msg.type === "copilot_wait") {
                         return <CopilotWaitMessage key={index} />;

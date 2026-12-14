@@ -31,6 +31,12 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        companion_token: {
+            description: "Local companion pairing token",
+            defaultValue: "",
+            sensitive: true,
+        },
+
     },
 
     [StorageCategoryEnum.Preferences]: {
@@ -70,6 +76,7 @@ export const STORAGE_SCHEMA = {
         liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
+        companionBaseUrl: { description: "Loopback Trust5 companion API URL", defaultValue: "http://127.0.0.1:3216", sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {

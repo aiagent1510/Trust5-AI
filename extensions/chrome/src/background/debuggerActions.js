@@ -955,11 +955,11 @@ export class DebuggerHandler {
     // Fixed pressKey method
     async pressKey(keyCommand) {
         return this.queueAction(async () => {
-            console.log(`Executing key command: ${keyCommand}`);
+            console.log("Executing browser key command.");
 
             // Parse the key command (handles syntax like "ctrl+c" or "alt+Tab")
             const keys = this.parseKeyCommand(keyCommand);
-            console.log("Parsed keys:", keys);
+            console.log("Parsed browser key command.");
 
             // Get all modifier keys
             const modifierKeys = keys.filter((k) => k.isModifier);

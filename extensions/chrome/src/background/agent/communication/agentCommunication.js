@@ -1,16 +1,55 @@
 import { mapActionToTitle } from "../../../utils/actionResponseHandler";
 import { state } from "../state";
 
+const pendingApprovals = new Map();
+const APPROVAL_TIMEOUT_MS = 2 * 60 * 1000;
+
+export function resolveActionApproval(approvalId, approved) {
+    const pending = pendingApprovals.get(approvalId);
+    if (!pending) return false;
+    clearTimeout(pending.timeout);
+    pendingApprovals.delete(approvalId);
+    pending.resolve(approved === true);
+    return true;
+}
+
+function summarizeAction(actionData) {
+    const params = actionData?.params || {};
+    const detail = params.text || params.coordinate?.join(", ") || params.scroll_direction || "";
+    const safeDetail = String(detail).slice(0, 200);
+    return safeDetail ? `${actionData.name}: ${safeDetail}` : String(actionData?.name || "browser action");
+}
+
 /**
  * Handles communication between the agent and UI components
  */
 export class Communications {
+    requestActionApproval(actionData) {
+        const approvalId = crypto.randomUUID();
+        return new Promise((resolve) => {
+            const timeout = setTimeout(() => resolveActionApproval(approvalId, false), APPROVAL_TIMEOUT_MS);
+            pendingApprovals.set(approvalId, { resolve, timeout });
+            chrome.runtime.sendMessage({
+                type: "AGENT_ACTION_APPROVAL_REQUEST",
+                approvalId,
+                actionName: String(actionData?.name || "browser action"),
+                summary: summarizeAction(actionData),
+                tabId: state.agentTabId,
+                expiresAt: Date.now() + APPROVAL_TIMEOUT_MS,
+            });
+        });
+    }
+
+    cancelPendingApprovals() {
+        for (const approvalId of pendingApprovals.keys()) resolveActionApproval(approvalId, false);
+    }
+
     /**
      * Send an AI message to the sidepanel
      * @param {string} message - The message text to send
      */
     sendTextToSidePanel(message, tabId = state.agentTabId) {
-        console.log("[Communications] Send message to sidepanel:", message);
+        console.log("[Communications] Sending assistant response to side panel (content omitted).");
         chrome.runtime.sendMessage({
             type: "AI_RESPONSE",
             aiMessage: message,

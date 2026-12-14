@@ -15,7 +15,7 @@ export class TrajectoryManager {
      * @param {Object} message - Message to append to the trajectory
      */
     append(message) {
-        console.log("[TrajectoryManager] Add message to trajectory:", message);
+        console.log("[TrajectoryManager] Added trajectory entry; content omitted for privacy.");
         this.trajectory.push(message);
     }
 

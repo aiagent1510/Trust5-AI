@@ -22,7 +22,7 @@ class PolicyEngine {
      * @return {Promise<Array>} - The processed trajectory
      */
     async process(trajectory) {
-        console.log("[PolicyEngine] Processing trajectory:", trajectory);
+        console.log("[PolicyEngine] Processing agent trajectory (contents omitted for privacy).");
         return this.model.getCUCompletion(trajectory, state.isCopilotMode);
     }
 }

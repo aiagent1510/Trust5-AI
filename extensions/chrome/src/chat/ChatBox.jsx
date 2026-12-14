@@ -13,6 +13,7 @@ import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
 import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
+import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask } from "../services/work/companionClient";
 
 const ChatBox = ({
     isOperating,
@@ -40,6 +41,12 @@ const ChatBox = ({
     const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
     const [indexingFile, setIndexingFile] = useState("");
     const [indexingProgress, setIndexingProgress] = useState(null);
+    const [tasksOpen, setTasksOpen] = useState(false);
+    const [taskDraft, setTaskDraft] = useState("");
+    const [companionTasks, setCompanionTasks] = useState([]);
+    const [companionHealth, setCompanionHealth] = useState(null);
+    const [companionError, setCompanionError] = useState("");
+    const [taskBusy, setTaskBusy] = useState(false);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -77,6 +84,36 @@ const ChatBox = ({
         }
     };
 
+    const refreshCompanion = async () => {
+        try {
+            const [health, tasks] = await Promise.all([getCompanionHealth(), listCompanionTasks()]);
+            setCompanionHealth(health);
+            setCompanionTasks(Array.isArray(tasks) ? tasks : []);
+            setCompanionError("");
+        } catch (error) {
+            setCompanionHealth(null);
+            setCompanionError(error.message);
+        }
+    };
+
+    const submitCompanionTask = async () => {
+        if (!taskDraft.trim() || taskBusy) return;
+        setTaskBusy(true);
+        try {
+            await enqueueCompanionTask(taskDraft.trim(), 2);
+            setTaskDraft("");
+            await refreshCompanion();
+        } catch (error) { setCompanionError(error.message); }
+        finally { setTaskBusy(false); }
+    };
+
+    const controlTask = async (taskId, action) => {
+        setTaskBusy(true);
+        try { await controlCompanionTask(taskId, action); await refreshCompanion(); }
+        catch (error) { setCompanionError(error.message); }
+        finally { setTaskBusy(false); }
+    };
+
     const saveMemoryNote = async () => {
         if (!memoryDraft.trim()) return;
         try {
@@ -106,6 +143,13 @@ const ChatBox = ({
             window.alert("Could not update memory setting: " + error.message);
         }
     };
+
+    useEffect(() => {
+        if (!tasksOpen) return undefined;
+        refreshCompanion();
+        const timer = setInterval(refreshCompanion, 5000);
+        return () => clearInterval(timer);
+    }, [tasksOpen]);
 
     useEffect(() => {
         refreshKnowledgeDocuments();
@@ -315,6 +359,14 @@ const ChatBox = ({
                 <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>Save memory note</button>
                 {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
             </div>}
+            {tasksOpen && <section className="trust5-tasks-panel" aria-label="Local companion tasks">
+                <div className="trust5-knowledge-heading"><strong>Local background tasks</strong><button type="button" onClick={refreshCompanion} disabled={taskBusy}>Refresh</button></div>
+                <p className="trust5-task-privacy">Tasks run in the paired Windows companion using your configured local Ollama model. The browser can close; this panel is only for control and results. The companion cannot execute browser or shell actions.</p>
+                {companionError && <p className="trust5-task-error" role="status">{companionError}</p>}
+                {companionHealth && <p className="trust5-task-health" role="status">Companion online · {companionHealth.executorConfigured ? "local model ready" : "Ollama model not configured"}</p>}
+                <div className="trust5-task-compose"><textarea rows="2" maxLength="12000" value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)} placeholder="Queue a local draft, research outline, or other text task…" /><button type="button" onClick={submitCompanionTask} disabled={taskBusy || !taskDraft.trim()}>Queue task</button></div>
+                {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <small className="trust5-task-result">{task.result}</small>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
+            </section>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
             {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
@@ -340,6 +392,7 @@ const ChatBox = ({
                 <div className="buttons-container">
                     <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
                     <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
+                    <button type="button" className={`voice-input-button ${tasksOpen ? "knowledge-active" : ""}`} onClick={() => setTasksOpen((value) => !value)} title="Manage local background tasks">Tasks</button>
                     <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory {memoryEntries.length}</button>
                     <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Index files into Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Index files" : "Attach files"}>{indexingFile ? "Indexing…" : knowledgeMode ? "Choose files" : "Files"}</button>
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>

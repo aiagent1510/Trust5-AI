@@ -8,7 +8,7 @@ import { Parser } from "./parser.js";
 import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
-import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
+import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit, requiresUserApproval } from "./agentSafety.cjs";
 
 // Singleton instance
 let instance = null;
@@ -78,7 +78,7 @@ export class CUAgent {
                 state.agentTabId = tabId;
             }
 
-            console.log("[CUAgent] Processing user message:", text);
+            console.log("[CUAgent] Processing user message (content omitted for privacy).");
             this.cancelRequest = false;
             this.trajectory.append({ role: "user", content: text });
 
@@ -105,6 +105,14 @@ export class CUAgent {
                 if (this.cancelRequest) break;
 
                 const actionPayload = this.parser.convertToActionData(realAction.input);
+                if (requiresUserApproval(actionPayload.name)) {
+                    const approved = await this.communications.requestActionApproval(actionPayload);
+                    if (!approved) {
+                        this.cancelRequest = true;
+                        this.communications.sendTextToSidePanel("Stopped: the browser action was not approved.");
+                        break;
+                    }
+                }
                 const [result, type] = state.isCopilotMode
                     ? await this.actions.copilotAction(actionPayload)
                     : await this.actions.sendAction(actionPayload);
@@ -178,6 +186,7 @@ export class CUAgent {
         console.log("[CUAgent] Stopping agent operation");
 
         this.cancelRequest = true;
+        this.communications.cancelPendingApprovals();
         try {
             await this.performStopCleanup();
         } catch (error) {

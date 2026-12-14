@@ -25,7 +25,8 @@ const defaults = {
     handsFree: false,
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
-    memoryEnabled: false
+    memoryEnabled: false,
+    companionBaseUrl: "http://127.0.0.1:3216"
 };
 
 const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible"];
@@ -35,7 +36,8 @@ const keyFields = [
     { key: "openai", label: "OpenAI API key" },
     { key: "anthropic", label: "Anthropic API key" },
     { key: "gemini", label: "Google Gemini API key" },
-    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" }
+    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },
+    { key: "companion_token", label: "Local companion pairing token" }
 ];
 
 export default function Options() {
@@ -212,7 +214,7 @@ export default function Options() {
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
                 <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Provider keys & local pairing</h2><p>Credentials are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
                     {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
                 </section>
                 <section className="trust5-card">
@@ -223,6 +225,8 @@ export default function Options() {
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.handsFree} onChange={(e) => update("handsFree", e.target.checked)} /> Enable continuous listening after I press the microphone</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.liveVoiceEnabled} onChange={(e) => update("liveVoiceEnabled", e.target.checked)} /> Enable GPT-Live natural speech-to-speech</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Use saved Trust5 Memory notes when answering</label>
+                        <label>Local companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(e) => update("companionBaseUrl", e.target.value)} placeholder="http://127.0.0.1:3216" />
+                        <p className="trust5-footnote">Pair using the companion token below. The companion accepts loopback URLs only and needs a local Ollama model configured to execute queued text tasks.</p>
                         <label>Live voice session server URL</label><input type="url" value={settings.liveVoiceSessionUrl} onChange={(e) => update("liveVoiceSessionUrl", e.target.value)} placeholder="http://127.0.0.1:3215/api/session" />
                         <p className="trust5-footnote">Live voice is optional and uses OpenAI API billing. Run the separate local session server; keep your permanent API key on that server, not in this extension.</p>
                         <label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select>

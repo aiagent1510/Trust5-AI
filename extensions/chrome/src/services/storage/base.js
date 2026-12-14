@@ -28,14 +28,12 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<any>} - Stored data or default value
          */
         async get() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 storageArea.get([key], async (result) => {
                     if (chrome.runtime.lastError) {
-                        console.error(
-                            `[Storage] Error getting ${key}:`,
-                            chrome.runtime.lastError
-                        );
-                        resolve(defaultValue);
+                        const error = chrome.runtime.lastError;
+                        console.error(`[Storage] Error getting ${key}:`, error);
+                        reject(new Error(error.message || `Could not read storage key ${key}.`));
                         return;
                     }
 
@@ -57,7 +55,7 @@ export function createStorage(key, defaultValue = null, options = {}) {
                                 `[Storage] Decryption error for key ${key}:`,
                                 error
                             );
-                            resolve(defaultValue);
+                            reject(error);
                         }
                     } else {
                         resolve(result[key]);
@@ -72,7 +70,7 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async set(data) {
-            return new Promise(async (resolve) => {
+            return new Promise(async (resolve, reject) => {
                 let valueToStore = data;
 
                 if (encryption) {
@@ -86,7 +84,7 @@ export function createStorage(key, defaultValue = null, options = {}) {
                             `[Storage] Encryption error for key ${key}:`,
                             error
                         );
-                        resolve();
+                        reject(error);
                         return;
                     }
                 }
@@ -98,7 +96,7 @@ export function createStorage(key, defaultValue = null, options = {}) {
                             `[Storage] Error setting key ${key}:`,
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(new Error(chrome.runtime.lastError.message || `Could not save storage key ${key}.`));
                         return;
                     }
 
@@ -112,14 +110,14 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async remove() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 storageArea.remove(key, () => {
                     if (chrome.runtime.lastError) {
                         console.error(
                             `[Storage] Error removing key ${key}:`,
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(new Error(chrome.runtime.lastError.message || `Could not remove storage key ${key}.`));
                         return;
                     }
                     resolve();
@@ -132,14 +130,14 @@ export function createStorage(key, defaultValue = null, options = {}) {
          * @returns {Promise<void>}
          */
         async clear() {
-            return new Promise((resolve) => {
+            return new Promise((resolve, reject) => {
                 storageArea.clear(() => {
                     if (chrome.runtime.lastError) {
                         console.error(
                             "[Storage] Error clearing storage:",
                             chrome.runtime.lastError
                         );
-                        resolve();
+                        reject(new Error(chrome.runtime.lastError.message || "Could not clear storage."));
                         return;
                     }
                     resolve();

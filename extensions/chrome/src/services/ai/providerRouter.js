@@ -178,10 +178,10 @@ export async function chatCompletion(messages, overrides = {}) {
             parts: [{ text: m.content }],
         }));
         const system = history.find((m) => m.role === "system")?.content || systemPrompt;
-        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
         const data = await requestJson(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify({
                 systemInstruction: { parts: [{ text: system }] },
                 contents,
@@ -274,7 +274,7 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!trimmed) return;
         if (provider === "ollama") {
             let event;
-            try { event = JSON.parse(trimmed); } catch (_) { return; }
+            try { event = JSON.parse(trimmed); } catch (_) { throw new Error("Malformed Ollama streaming response."); }
             if (event.error) throw new Error(event.error);
             emit(event.message?.content || event.response || "");
             return;
@@ -283,7 +283,7 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         const payload = trimmed.slice(5).trim();
         if (!payload || payload === "[DONE]") return;
         let event;
-        try { event = JSON.parse(payload); } catch (_) { return; }
+        try { event = JSON.parse(payload); } catch (_) { throw new Error("Malformed " + label + " streaming response."); }
         if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
@@ -322,19 +322,19 @@ async function isProviderConfigured(provider, settings) {
 
 
 
-async function buildStreamRequest(provider, settings, history, temperature, maxTokens) {
+async function buildStreamRequest(provider, settings, history, temperature, maxTokens, modelOverride) {
     let url;
     const headers = { "Content-Type": "application/json" };
     let body;
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
-        body = { model: settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
+        body = { model: modelOverride || settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || provider === "openai-compatible") {
         const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
         if (provider === "openai" && !key) throw new Error("No OpenAI API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
+        body = { model: modelOverride || settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");
@@ -343,15 +343,16 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         headers["anthropic-version"] = "2023-06-01";
         headers["anthropic-dangerous-direct-browser-access"] = "true";
         body = {
-            model: settings.anthropicModel, max_tokens: maxTokens, temperature,
+            model: modelOverride || settings.anthropicModel, max_tokens: maxTokens, temperature,
             system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
             messages: history.filter((m) => m.role !== "system"), stream: true,
         };
     } else if (provider === "gemini") {
         const key = await apiKey("gemini");
         if (!key) throw new Error("No Gemini API key is configured.");
-        const model = settings.geminiModel;
-        url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
+        const model = modelOverride || settings.geminiModel;
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse";
+        headers["x-goog-api-key"] = key;
         body = {
             systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
             contents: history.filter((m) => m.role !== "system").map((m) => ({
@@ -396,13 +397,15 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
 
         let emitted = false;
         try {
-            const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens);
+            const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens, overrides.model);
             let response;
             try {
                 response = await fetch(request.url, {
                     method: "POST", headers: request.headers, body: JSON.stringify(request.body),
+                    ...(overrides.signal ? { signal: overrides.signal } : {}),
                 });
             } catch (error) {
+                if (error?.name === "AbortError") throw error;
                 if (provider === "ollama") {
                     throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
                 }

@@ -12,7 +12,7 @@ export class EnvironmentDataHandler {
      */
     setupMessageListeners() {
         chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
-            console.log("[EnvironmentDataHandler] Received message:", message);
+            console.log("[EnvironmentDataHandler] Received environment request:", message?.type);
 
             if (message.type === "GET_DPR") {
                 this.fetchDPR(sendResponse);

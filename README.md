@@ -46,7 +46,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
+The Node test suite covers provider routing and model selection across Ollama, OpenAI, OpenAI-compatible, Gemini and Anthropic; credential and failure classification; cloud-fallback privacy; streamed response safety; storage error handling; persistent companion queue state; vector-similarity edge cases; and voice utilities. Tests use mocked fetch/storage and do not require paid API credentials. The suite runs from `extensions/chrome` and includes the local companion tests.
 
 ## Configure a provider
 
@@ -79,6 +79,10 @@ Set the API root (normally ending in `/v1`), model name and optional key. Trust5
 
 Failover is disabled by default. It retries quota/rate-limit and temporary availability failures, not invalid credentials or invalid model selections. It will not restart on another provider after text has already streamed to the chat, to avoid duplicate answers. A provider's own account quota still applies; Trust5 cannot create extra quota or rotate multiple accounts for the same provider.
 
+## Experimental local companion prototype
+
+An optional Node.js loopback task service is documented in [tools/companion](tools/companion/README.md). The Chat side panel includes a task queue for the paired companion. With a local Ollama model configured, the companion can generate draft/plan/answer results while Chrome is closed; it does not browse, run shell commands, or perform external actions.
+
 ## Optional GPT-Live voice
 
 Trust5 can start a natural speech-to-speech session using GPT-Live over WebRTC. The browser extension does not store or send your permanent OpenAI API key. A small local Node server keeps that key in its environment and creates the session. See [the live voice server setup guide](tools/live-voice-server/README.md).
@@ -94,7 +98,7 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 - Keys are stored in this browser profile using the existing extension storage encryption mechanism. This is local-at-rest obfuscation/encryption, not a server-side secrets vault or protection against malware or someone with access to the unlocked browser profile.
 - Knowledge Library document text and search indexes are stored in this Chrome profile's IndexedDB database; they are not uploaded to a Trust5 server by the library feature. When you ask a question, matching excerpts are included in the prompt sent to your selected AI provider. Indexed document contents are not currently encrypted at rest, so protect your Windows account and Chrome profile accordingly.
 - Local models keep inference on your own machine, subject to the local server and its configuration.
-- The browser agent requires powerful Chrome debugging permissions to interact with websites. Use it only on sites and tasks you trust.
+- The browser agent requires powerful Chrome debugging permissions to interact with websites. Click, typing, keypress and drag actions now pause for explicit one-time approval in the side panel; passive actions such as wait, scroll and screenshot do not. Approval requests expire after two minutes, and Stop cancels a pending approval. Review each action and use the agent only on sites and tasks you trust.
 - The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
 - Do not paste credentials, private keys or confidential data into a provider unless you are comfortable with that provider processing it.
 
