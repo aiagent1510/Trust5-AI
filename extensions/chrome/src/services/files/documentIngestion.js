@@ -29,8 +29,8 @@ function paragraphText(paragraph) {
         if (name === "r") return Array.from(node.childNodes).map((part) => {
             if (part.nodeType !== 1) return "";
             if (part.localName === "t" || part.localName === "delText") return part.textContent || "";
-            if (part.localName === "tab") return "\\t";
-            if (part.localName === "br" || part.localName === "cr") return "\\n";
+            if (part.localName === "tab") return "\t";
+            if (part.localName === "br" || part.localName === "cr") return "\n";
             return "";
         }).join("");
         if (name === "hyperlink" || name === "smartTag" || name === "sdt") return textNodes(node, "w:t");
@@ -64,7 +64,7 @@ function extractDocx(bytes) {
             }
         }
     });
-    return blocks.join("\\n");
+    return blocks.join("\n");
 }
 
 function resolveWorkbookSheets(archive) {
@@ -123,7 +123,7 @@ function extractXlsx(bytes) {
             });
             return cells.join(" | ");
         }).filter(Boolean);
-        return "[Worksheet: " + sheet.name + "]\\n" + rows.join("\\n");
+        return "[Worksheet: " + sheet.name + "]\\n" + rows.join("\n");
     }).join("\\n\\n");
 }
 
