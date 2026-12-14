@@ -34,7 +34,7 @@ function normalizeModelProfile(profile) {
     const defaults = getModelProfileDefaults(provider);
     const model = String(profile.model || "").trim();
     if (!model) throw new Error("Enter a model identifier for " + name + ".");
-    const baseUrl = String(profile.baseUrl || defaults.baseUrl).trim().replace(/\\/+$/, "");
+    const baseUrl = String(profile.baseUrl || defaults.baseUrl).trim().replace(/\/+$/, "");
     if (provider === "ollama" || provider === "openai" || provider === "openai-compatible") {
         let parsed;
         try { parsed = new URL(baseUrl); } catch (_) { throw new Error("Enter a valid HTTP(S) base URL for " + name + "."); }
