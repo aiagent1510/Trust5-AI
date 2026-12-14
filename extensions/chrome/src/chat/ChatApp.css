@@ -11,7 +11,7 @@
 .trust5-approval-actions button.approve{border-color:#a56430;background:#bb6b35;color:#fff}
 .trust5-approval-actions button:hover{filter:brightness(1.12)}
 .trust5-action-approval small{color:#b7c1cb}
-.trust5-chat-brand small{font-size:11px;font-weight:500;color:#8e9baa;margin:2px 0 0 1px}
+.trust5-chat-brand small{font-size:11px;font-weight:500;color:#8e9baa;margin:2px 0 0 1px;max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trust5-settings-trigger{width:34px;height:34px;display:grid;place-items:center;border:1px solid transparent;border-radius:9px;background:transparent;color:#aeb9c5;cursor:pointer}
 .trust5-settings-trigger:hover{background:#1d2a38;border-color:#344456;color:#fff}
 .trust5-settings-trigger svg{width:19px;height:19px}
@@ -20,4 +20,4 @@
 .input-container.bottom-fixed{position:relative;bottom:auto;left:auto;right:auto;width:auto;margin:0 14px 14px;flex-shrink:0}
 .options-button-container{display:none}
 .chat-app:not(.chat-initialized) .messages-container{flex:1;margin:0}
-@media(max-width:420px){.trust5-chat-brand small{display:none}.messages-container{padding:16px 12px 8px}.input-container.bottom-fixed{margin:0 10px 10px}}
+@media(max-width:420px){.trust5-chat-brand small{max-width:135px;font-size:10px}.messages-container{padding:16px 12px 8px}.input-container.bottom-fixed{margin:0 10px 10px}}

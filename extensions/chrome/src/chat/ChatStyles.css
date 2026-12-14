@@ -5,16 +5,19 @@
 }
 
 .user-message .message-bubble {
-    background-color: #f0f0f0;
-    color: #000;
-    border-radius: 18px;
-    padding: 10px 14px;
-    max-width: 70%;
+    background: linear-gradient(145deg,#2b3c4d,#223242);
+    color: #f1f5f8;
+    border: 1px solid #3a4c5e;
+    border-radius: 16px 16px 4px 16px;
+    padding: 11px 14px;
+    max-width: 86%;
     word-wrap: break-word;
     font-size: 15.5px;
     line-height: 1.4;
     text-align: left;
 }
+
+.user-shared-frame{display:block;max-width:min(100%,420px);max-height:280px;object-fit:contain;margin-top:8px;border-radius:9px;border:1px solid rgba(0,0,0,.18)}
 
 .sidekick-message {
     display: flex;
@@ -23,8 +26,8 @@
 }
 
 .sidekick-message .message-content {
-    color: #000;
-    padding: 0 14px;
+    color: #e6edf3;
+    padding: 2px 10px;
     width: 100%;
     word-wrap: break-word;
     font-size: 15.5px;
@@ -60,10 +63,12 @@
 }
 
 .action-message .action-bubble {
-    color: #3c3c3c;
-    border-radius: 18px;
-    padding: 6px 14px;
-    max-width: 80%;
+    color: #aebbc8;
+    border: 1px solid #293947;
+    background: rgba(18,28,39,.72);
+    border-radius: 12px;
+    padding: 7px 12px;
+    max-width: 90%;
     word-wrap: break-word;
     font-size: 16.5px;
     line-height: 1.4;
@@ -160,7 +165,8 @@
 .copilot-wait-message .wait-bubble {
     display: flex;
     align-items: center;
-    background-color: #f5f5f538;
+    background-color: #1b2a38;
+    border: 1px solid #304354;
     border-radius: 16px;
     padding: 10px 16px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -177,7 +183,7 @@
 }
 
 .copilot-wait-message .wait-text {
-    color: #666;
+    color: #c7d2dd;
     font-size: 14px;
     font-weight: 500;
 }
@@ -200,7 +206,8 @@
 .copilot-done-message .done-bubble {
     display: flex;
     align-items: center;
-    background-color: #e6f7e6;
+    background-color: #20382d;
+    border: 1px solid #345744;
     border-radius: 16px;
     padding: 10px 16px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
@@ -221,7 +228,7 @@
 }
 
 .copilot-done-message .done-text {
-    color: #333;
+    color: #d5f1df;
     font-size: 14px;
     font-weight: 500;
 }

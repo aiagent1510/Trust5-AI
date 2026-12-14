@@ -21,6 +21,11 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        zai: {
+            description: "Z.ai API key",
+            defaultValue: "",
+            sensitive: true,
+        },
         gemini: {
             description: "Gemini API key",
             defaultValue: "",
@@ -63,6 +68,8 @@ export const STORAGE_SCHEMA = {
         ollamaBaseUrl: { description: "Ollama server base URL", defaultValue: "http://localhost:11434", sensitive: false },
         openaiBaseUrl: { description: "OpenAI-compatible API base URL", defaultValue: "https://api.openai.com/v1", sensitive: false },
         openaiModel: { description: "OpenAI-compatible model name", defaultValue: "gpt-4o-mini", sensitive: false },
+        zaiBaseUrl: { description: "Z.ai OpenAI-compatible API base URL", defaultValue: "https://api.z.ai/api/paas/v4", sensitive: false },
+        zaiModel: { description: "Z.ai model name", defaultValue: "glm-4.5", sensitive: false },
         anthropicModel: { description: "Anthropic model name", defaultValue: "claude-3-7-sonnet-20250219", sensitive: false },
         geminiModel: { description: "Gemini model name", defaultValue: "gemini-2.5-flash", sensitive: false },
         temperature: { description: "Model temperature", defaultValue: 0.7, sensitive: false },

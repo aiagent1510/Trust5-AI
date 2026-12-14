@@ -14,6 +14,8 @@ const DEFAULTS = {
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
     openaiModel: "gpt-4o-mini",
+    zaiBaseUrl: "https://api.z.ai/api/paas/v4",
+    zaiModel: "glm-4.5",
     anthropicModel: "claude-3-7-sonnet-20250219",
     geminiModel: "gemini-2.5-flash",
     temperature: 0.7,
@@ -60,8 +62,42 @@ function normalizeMessages(messages, systemPrompt) {
     return [
         { role: "system", content: systemPrompt },
         ...safe.filter((m) => ["user", "assistant", "system"].includes(m.role))
-            .map((m) => ({ role: m.role, content: String(m.content ?? "") })),
+            .map((m) => ({
+                role: m.role,
+                content: String(m.content ?? ""),
+                images: m.role === "user" && Array.isArray(m.images) ? m.images.filter((image) =>
+                    image && typeof image.data === "string" && image.data.length <= 4_000_000 && /^image\/(png|jpeg|webp)$/.test(image.mimeType || "")
+                ).slice(0, 2).map((image) => ({ mimeType: image.mimeType, data: image.data })) : [],
+            })),
     ];
+}
+
+function ollamaMessages(history) {
+    return history.map((message) => ({ role: message.role, content: message.content, ...(message.images?.length ? { images: message.images.map((image) => image.data) } : {}) }));
+}
+function openAiMessages(history) {
+    return history.map((message) => ({
+        role: message.role,
+        content: message.images?.length ? [
+            { type: "text", text: message.content },
+            ...message.images.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mimeType};base64,${image.data}` } })),
+        ] : message.content,
+    }));
+}
+function anthropicMessages(history) {
+    return history.filter((message) => message.role !== "system").map((message) => ({
+        role: message.role,
+        content: message.images?.length ? [
+            { type: "text", text: message.content },
+            ...message.images.map((image) => ({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.data } })),
+        ] : message.content,
+    }));
+}
+function geminiContents(history) {
+    return history.filter((message) => message.role !== "system").map((message) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: [{ text: message.content }, ...(message.images || []).map((image) => ({ inlineData: { mimeType: image.mimeType, data: image.data } }))],
+    }));
 }
 
 export async function getProviderSettings() {
@@ -77,6 +113,8 @@ export async function getProviderSettings() {
         ollamaBaseUrl: await preference("ollamaBaseUrl"),
         openaiBaseUrl: await preference("openaiBaseUrl"),
         openaiModel: await preference("openaiModel"),
+        zaiBaseUrl: await preference("zaiBaseUrl"),
+        zaiModel: await preference("zaiModel"),
         anthropicModel: await preference("anthropicModel"),
         geminiModel: await preference("geminiModel"),
         temperature: Number(await preference("temperature")),
@@ -122,7 +160,7 @@ export async function chatCompletion(messages, overrides = {}) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 model,
-                messages: history,
+                messages: ollamaMessages(history),
                 stream: false,
                 options: { temperature, num_predict: maxTokens },
             }),
@@ -130,18 +168,20 @@ export async function chatCompletion(messages, overrides = {}) {
         return data.message?.content || data.response || "";
     }
 
-    if (provider === "openai" || provider === "openai-compatible") {
-        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
-        const model = overrides.model || settings.openaiModel;
-        const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
+    if (["openai", "openai-compatible", "zai"].includes(provider)) {
+        const isZai = provider === "zai";
+        const key = await apiKey(isZai ? "zai" : provider === "openai-compatible" ? "openai_compatible" : "openai");
+        if ((provider === "openai" || isZai) && !key) throw new Error("Add your " + (isZai ? "Z.ai" : "OpenAI") + " API key in Trust5 settings.");
+        const baseUrl = isZai ? settings.zaiBaseUrl : settings.openaiBaseUrl;
+        const model = overrides.model || (isZai ? settings.zaiModel : settings.openaiModel);
+        const data = await requestJson(trimSlash(baseUrl) + "/chat/completions", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 ...(key ? { Authorization: "Bearer " + key } : {}),
             },
-            body: JSON.stringify({ model, messages: history, temperature, max_tokens: maxTokens }),
-        }, "OpenAI-compatible provider");
+            body: JSON.stringify({ model, messages: openAiMessages(history), temperature, max_tokens: maxTokens }),
+        }, isZai ? "Z.ai" : "OpenAI-compatible provider");
         return data.choices?.[0]?.message?.content || "";
     }
 
@@ -163,7 +203,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 max_tokens: maxTokens,
                 temperature,
                 system,
-                messages: history.filter((m) => m.role !== "system"),
+                messages: anthropicMessages(history),
             }),
         }, "Anthropic");
         return (data.content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
@@ -173,10 +213,7 @@ export async function chatCompletion(messages, overrides = {}) {
         const key = await apiKey("gemini");
         if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
         const model = overrides.model || settings.geminiModel;
-        const contents = history.filter((m) => m.role !== "system").map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-        }));
+        const contents = geminiContents(history);
         const system = history.find((m) => m.role === "system")?.content || systemPrompt;
         const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
         const data = await requestJson(url, {
@@ -314,6 +351,7 @@ const providerCooldowns = new Map();
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai") return Boolean(await apiKey("openai"));
+    if (provider === "zai") return Boolean(await apiKey("zai"));
     if (provider === "openai-compatible") return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
     if (provider === "anthropic") return Boolean(await apiKey("anthropic"));
     if (provider === "gemini") return Boolean(await apiKey("gemini"));
@@ -328,13 +366,15 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
     let body;
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
-        body = { model: modelOverride || settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
-    } else if (provider === "openai" || provider === "openai-compatible") {
-        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if (provider === "openai" && !key) throw new Error("No OpenAI API key is configured.");
-        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
+        body = { model: modelOverride || settings.model, messages: ollamaMessages(history), stream: true, options: { temperature, num_predict: maxTokens } };
+    } else if (["openai", "openai-compatible", "zai"].includes(provider)) {
+        const isZai = provider === "zai";
+        const key = await apiKey(isZai ? "zai" : provider === "openai-compatible" ? "openai_compatible" : "openai");
+        if ((provider === "openai" || isZai) && !key) throw new Error("No " + (isZai ? "Z.ai" : "OpenAI") + " API key is configured.");
+        const baseUrl = isZai ? settings.zaiBaseUrl : settings.openaiBaseUrl;
+        url = trimSlash(baseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: modelOverride || settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
+        body = { model: modelOverride || (isZai ? settings.zaiModel : settings.openaiModel), messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");
@@ -345,7 +385,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         body = {
             model: modelOverride || settings.anthropicModel, max_tokens: maxTokens, temperature,
             system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
-            messages: history.filter((m) => m.role !== "system"), stream: true,
+            messages: anthropicMessages(history), stream: true,
         };
     } else if (provider === "gemini") {
         const key = await apiKey("gemini");
@@ -355,9 +395,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         headers["x-goog-api-key"] = key;
         body = {
             systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
-            contents: history.filter((m) => m.role !== "system").map((m) => ({
-                role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }],
-            })),
+            contents: geminiContents(history),
             generationConfig: { temperature, maxOutputTokens: maxTokens },
         };
     } else {

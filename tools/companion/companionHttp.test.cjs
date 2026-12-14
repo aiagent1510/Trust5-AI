@@ -1,0 +1,55 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+
+function waitForListen(child) {
+    return new Promise((resolve, reject) => {
+        let output = "";
+        const timeout = setTimeout(() => reject(new Error("Companion did not start. " + output)), 8000);
+        child.stdout.on("data", (chunk) => {
+            output += chunk.toString();
+            const match = output.match(/listening on 127\.0\.0\.1:(\d+)/);
+            if (match) { clearTimeout(timeout); resolve(Number(match[1])); }
+        });
+        child.once("error", (error) => { clearTimeout(timeout); reject(error); });
+        child.once("exit", (code) => { if (code !== null) { clearTimeout(timeout); reject(new Error("Companion exited before ready: " + output)); } });
+    });
+}
+
+test("companion API enforces bearer auth and exact extension-origin CORS", async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-http-"));
+    const extensionOrigin = "chrome-extension://testextensionid";
+    const child = spawn(process.execPath, [path.join(__dirname, "companion.cjs")], {
+        env: { ...process.env, TRUST5_DATA_DIR: directory, TRUST5_EXTENSION_ORIGIN: extensionOrigin, TRUST5_PORT: "0", TRUST5_OLLAMA_MODEL: "" },
+        stdio: ["ignore", "pipe", "pipe"],
+    });
+    try {
+        const port = await waitForListen(child);
+        const base = "http://127.0.0.1:" + port;
+        const token = (await fs.readFile(path.join(directory, "pairing-token.txt"), "utf8")).trim();
+        const unauthorized = await fetch(base + "/health", { headers: { Origin: extensionOrigin } });
+        assert.equal(unauthorized.status, 401);
+        const forbidden = await fetch(base + "/health", { headers: { Origin: "https://evil.example", Authorization: "Bearer " + token } });
+        assert.equal(forbidden.status, 403);
+        const preflight = await fetch(base + "/tasks", { method: "OPTIONS", headers: { Origin: extensionOrigin, "Access-Control-Request-Method": "POST" } });
+        assert.equal(preflight.status, 204);
+        assert.equal(preflight.headers.get("access-control-allow-origin"), extensionOrigin);
+        const health = await fetch(base + "/health", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
+        assert.equal(health.status, 200);
+        assert.equal((await health.json()).ok, true);
+        const created = await fetch(base + "/tasks", { method: "POST", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ instruction: "Summarize a local note" }) });
+        assert.equal(created.status, 201);
+        const task = await created.json();
+        const stopped = await fetch(base + "/tasks/" + task.id + "/stop", { method: "POST", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
+        assert.equal((await stopped.json()).status, "cancelled");
+    } finally {
+        if (child.exitCode === null) {
+            child.kill();
+            await new Promise((resolve) => child.once("exit", resolve));
+        }
+        await fs.rm(directory, { recursive: true, force: true });
+    }
+});

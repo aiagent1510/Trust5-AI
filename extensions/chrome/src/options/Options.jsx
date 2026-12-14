@@ -13,6 +13,8 @@ const defaults = {
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
     openaiModel: "gpt-4o-mini",
+    zaiBaseUrl: "https://api.z.ai/api/paas/v4",
+    zaiModel: "glm-4.5",
     anthropicModel: "claude-3-7-sonnet-20250219",
     geminiModel: "gemini-2.5-flash",
     temperature: 0.7,
@@ -29,11 +31,12 @@ const defaults = {
     companionBaseUrl: "http://127.0.0.1:3216"
 };
 
-const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible"];
+const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible", "zai"];
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 
 const keyFields = [
     { key: "openai", label: "OpenAI API key" },
+    { key: "zai", label: "Z.ai API key" },
     { key: "anthropic", label: "Anthropic API key" },
     { key: "gemini", label: "Google Gemini API key" },
     { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },
@@ -157,7 +160,7 @@ export default function Options() {
         }
     };
 
-    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "openai" || settings.provider === "openai-compatible" ? "openaiModel" : "model";
+    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "openai" || settings.provider === "openai-compatible" ? "openaiModel" : "model";
     const activeModel = settings[activeModelKey];
 
     return (
@@ -177,6 +180,7 @@ export default function Options() {
                         <option value="openai">OpenAI</option>
                         <option value="anthropic">Anthropic Claude</option>
                         <option value="gemini">Google Gemini</option>
+                        <option value="zai">Z.ai · GLM models</option>
                         <option value="openai-compatible">OpenAI-compatible server</option>
                     </select>
                     {settings.provider === "ollama" && <>
@@ -192,6 +196,10 @@ export default function Options() {
                         <label>API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => update("openaiBaseUrl", e.target.value)} />
                         <label>Model name</label><input value={settings.openaiModel} onChange={(e) => update("openaiModel", e.target.value)} />
                     </>}
+                    {settings.provider === "zai" && <>
+                        <label>Z.ai API base URL</label><input value={settings.zaiBaseUrl} onChange={(e) => update("zaiBaseUrl", e.target.value)} />
+                        <label>Z.ai model ID</label><input value={settings.zaiModel} onChange={(e) => update("zaiModel", e.target.value)} placeholder="glm-4.5" />
+                    </>}
                     {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
                     {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
                 </section>
@@ -201,15 +209,15 @@ export default function Options() {
                     <label>Backup providers · add them in the order Trust5 should try</label>
                     <div className="trust5-backup-add">
                         <select value={backupProviderToAdd} onChange={(e) => setBackupProviderToAdd(e.target.value)}>
-                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{name === "ollama" ? "Ollama · local" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : "OpenAI-compatible"}</option>)}
+                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{name === "ollama" ? "Ollama · local" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : name === "zai" ? "Z.ai · GLM" : "OpenAI-compatible"}</option>)}
                         </select>
                         <button type="button" className="trust5-add-provider" onClick={() => { const current = parseFallbackProviders(fallbackProviderText); if (!current.includes(backupProviderToAdd)) setFallbackProviderText([...current, backupProviderToAdd].join(", ")); }} disabled={parseFallbackProviders(fallbackProviderText).length >= fallbackProviderNames.length || parseFallbackProviders(fallbackProviderText).includes(backupProviderToAdd)} aria-label="Add backup provider">＋ Add</button>
                     </div>
                     <div className="trust5-backup-list">
-                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{name === "ollama" ? "Ollama · local model" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : "OpenAI-compatible"}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
+                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{name === "ollama" ? "Ollama · local model" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : name === "zai" ? "Z.ai · GLM" : "OpenAI-compatible"}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
                         {!parseFallbackProviders(fallbackProviderText).length && <p className="trust5-footnote">No backup providers added yet. Use ＋ Add to build your failover list.</p>}
                     </div>
-                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible. Separate providers with commas; order sets priority. Unknown names are ignored when saved. Trust5 skips backups without the required API key or local model configuration.</p>
+                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible, zai. Separate providers with commas; order sets priority. Unknown names are ignored when saved. Trust5 skips backups without the required API key or local model configuration.</p>
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>

@@ -7,7 +7,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
-- Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
+- Provider router for local Ollama, OpenAI, Anthropic, Gemini, Z.ai and OpenAI-compatible chat-completions servers, including opt-in single-frame visual understanding.
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Ollama model discovery through the local tags endpoint.
@@ -46,7 +46,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider routing and model selection across Ollama, OpenAI, OpenAI-compatible, Gemini and Anthropic; credential and failure classification; cloud-fallback privacy; streamed response safety; storage error handling; persistent companion queue state; vector-similarity edge cases; and voice utilities. Tests use mocked fetch/storage and do not require paid API credentials. The suite runs from `extensions/chrome` and includes the local companion tests.
+The Node test suite covers provider routing and model selection across Ollama, OpenAI, OpenAI-compatible, Gemini, Anthropic and Z.ai; credential and failure classification; cloud-fallback privacy; streamed response safety; storage error handling; persistent companion queue state; vector-similarity edge cases; and voice utilities. Tests use mocked fetch/storage and do not require paid API credentials. The suite runs from `extensions/chrome` and includes the local companion tests.
 
 ## Configure a provider
 
@@ -65,6 +65,10 @@ Ollama must permit requests from the extension origin. If the browser blocks loc
 
 Add the relevant API key in Trust5 settings, choose the provider, set the model and save. Prompts sent to an online provider are processed by that provider and are not local-only.
 
+### Z.ai / GLM
+
+Choose **Z.ai · GLM models**, save a Z.ai API key, and set the model ID and API base URL in provider settings. The default API root is `https://api.z.ai/api/paas/v4`; Trust5 appends `/chat/completions`. Verify model availability and billing with Z.ai before use.
+
 ### OpenAI-compatible servers
 
 Set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`.
@@ -73,7 +77,7 @@ Set the API root (normally ending in `/v1`), model name and optional key. Trust5
 
 1. Add and save API keys for the online providers you want to use as backups.
 2. In **Automatic provider failover**, enable automatic switching.
-3. Enter backup provider IDs in priority order, separated by commas: `gemini, openai, anthropic, ollama`.
+3. Enter backup provider IDs in priority order, separated by commas: `gemini, openai, anthropic, zai, ollama`.
 4. Save settings. Trust5 skips backups that are not configured and temporarily cools down providers after retryable failures.
 5. If Ollama is your primary provider, cloud backups remain blocked until you explicitly enable **Allow cloud backups**. Enabling this sends the current conversation prompt to the chosen cloud provider.
 
@@ -97,14 +101,15 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 - Keys are stored in this browser profile using the existing extension storage encryption mechanism. This is local-at-rest obfuscation/encryption, not a server-side secrets vault or protection against malware or someone with access to the unlocked browser profile.
 - Knowledge Library document text and search indexes are stored in this Chrome profile's IndexedDB database; they are not uploaded to a Trust5 server by the library feature. When you ask a question, matching excerpts are included in the prompt sent to your selected AI provider. Indexed document contents are not currently encrypted at rest, so protect your Windows account and Chrome profile accordingly.
-- Local models keep inference on your own machine, subject to the local server and its configuration.
+- Local models keep inference on your own machine, subject to the local server and its configuration. The companion sends task text only to loopback Ollama; queued task instructions and results are plaintext in the companion's local JSON file.
+- Screen sharing captures a single user-selected frame after Chrome's sharing chooser; Trust5 stops the capture track immediately and sends the image only when you submit the chat. The image remains in local chat history until cleared and is not encrypted at rest.
 - The browser agent requires powerful Chrome debugging permissions to interact with websites. Click, typing, keypress and drag actions now pause for explicit one-time approval in the side panel; passive actions such as wait, scroll and screenshot do not. Approval requests expire after two minutes, and Stop cancels a pending approval. Review each action and use the agent only on sites and tasks you trust.
 - The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
 - Do not paste credentials, private keys or confidential data into a provider unless you are comfortable with that provider processing it.
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library supports hybrid lexical/vector retrieval with optional local Ollama embeddings and a keyword fallback; semantic scans are capped at 5,000 chunks. Browser-agent actions that can interact with page controls require approval, while passive page observation and scrolling remain automatic. The local companion executes queued text-generation tasks with Ollama and persists/retries them, but it does not perform browser, shell, email, or file-system actions. The chat supports a user-selected single screen frame for vision-capable providers; the frame is not continuously captured. Remaining work includes OCR for scanned PDFs, advanced spreadsheet formula/chart understanding, conversation search/export and retention controls, multi-step agent plans, real Windows/Chrome pairing validation, and end-to-end safety/evaluation tests. GPT-Live remains a separate voice conversation rather than shared chat/tool context. Browser storage, local model capacity, context windows and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 

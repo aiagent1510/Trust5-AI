@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Minimal secure local queue service. Deliberately does not execute task instructions.
+// Local authenticated queue service. Its worker uses only loopback Ollama for text generation; no shell, browser, or external-action tools are exposed.
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");

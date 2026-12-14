@@ -23,6 +23,7 @@ const ChatBox = ({
     onReset,
     isCopilotMode,
     onToggleCopilot,
+    onTaskResult,
 }) => {
     const [inputValue, setInputValue] = useState("");
     const textareaRef = useRef(null);
@@ -47,6 +48,7 @@ const ChatBox = ({
     const [companionHealth, setCompanionHealth] = useState(null);
     const [companionError, setCompanionError] = useState("");
     const [taskBusy, setTaskBusy] = useState(false);
+    const [screenFrame, setScreenFrame] = useState(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -59,7 +61,7 @@ const ChatBox = ({
                 setHasApiKeys(true);
                 return;
             }
-            const keyName = provider === "openai" ? "openai" : provider === "gemini" ? "gemini" : "anthropic";
+            const keyName = provider === "openai" ? "openai" : provider === "gemini" ? "gemini" : provider === "zai" ? "zai" : "anthropic";
             const key = await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
             setHasApiKeys(!!key);
         } catch (error) {
@@ -244,6 +246,36 @@ const ChatBox = ({
         }
     };
 
+    const captureScreenFrame = async () => {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+            window.alert("Screen sharing is not available in this browser context.");
+            return;
+        }
+        let stream;
+        try {
+            // This is deliberately called only from the user's click handler.
+            // Browser UI chooses what to share and shows its sharing indicator.
+            stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+            const video = document.createElement("video");
+            video.srcObject = stream;
+            video.muted = true;
+            await video.play();
+            if (!video.videoWidth || !video.videoHeight) throw new Error("No screen frame was available.");
+            const scale = Math.min(1, 1280 / video.videoWidth);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(video.videoWidth * scale);
+            canvas.height = Math.round(video.videoHeight * scale);
+            canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+            setScreenFrame({ mimeType: "image/jpeg", data: dataUrl.split(",")[1], preview: dataUrl });
+            video.srcObject = null;
+        } catch (error) {
+            if (error.name !== "NotAllowedError" && error.name !== "AbortError") window.alert("Could not capture a screen frame: " + error.message);
+        } finally {
+            stream?.getTracks().forEach((track) => track.stop());
+        }
+    };
+
     const toggleVoiceInput = async () => {
         if (isListening) {
             stopListening();
@@ -324,9 +356,10 @@ const ChatBox = ({
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (inputValue.trim() && !isOperating && hasApiKeys) {
-            onSendMessage(inputValue);
+        if ((inputValue.trim() || screenFrame) && !isOperating && hasApiKeys) {
+            onSendMessage(inputValue.trim() || "Describe this shared screen frame.", screenFrame ? [{ mimeType: screenFrame.mimeType, data: screenFrame.data }] : []);
             setInputValue("");
+            setScreenFrame(null);
         }
     };
 
@@ -365,7 +398,7 @@ const ChatBox = ({
                 {companionError && <p className="trust5-task-error" role="status">{companionError}</p>}
                 {companionHealth && <p className="trust5-task-health" role="status">Companion online · {companionHealth.executorConfigured ? "local model ready" : "Ollama model not configured"}</p>}
                 <div className="trust5-task-compose"><textarea rows="2" maxLength="12000" value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)} placeholder="Queue a local draft, research outline, or other text task…" /><button type="button" onClick={submitCompanionTask} disabled={taskBusy || !taskDraft.trim()}>Queue task</button></div>
-                {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <small className="trust5-task-result">{task.result}</small>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
+                {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <><small className="trust5-task-result">{task.result}</small><button type="button" onClick={() => onTaskResult?.(task)}>Add result to chat</button></>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
             </section>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
@@ -374,6 +407,8 @@ const ChatBox = ({
                 {liveVoiceCaptions.user && <p><strong>You</strong>{liveVoiceCaptions.user}</p>}
                 {liveVoiceCaptions.assistant && <p><strong>Trust5</strong>{liveVoiceCaptions.assistant}</p>}
             </div>}
+
+            {screenFrame && <div className="trust5-screen-frame-preview" role="status"><img src={screenFrame.preview} alt="User-selected screen frame preview" /><div><strong>One frame captured</strong><small>Sent to the selected AI provider only when you send. The frame is kept in local chat history until that chat is cleared.</small></div><button type="button" onClick={() => setScreenFrame(null)}>Remove</button></div>}
 
             <form onSubmit={handleSubmit}>
                 <div className="input-container textarea-container">
@@ -391,6 +426,7 @@ const ChatBox = ({
                 <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
                 <div className="buttons-container">
                     <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
+                    {isCopilotMode && <button type="button" className="voice-input-button" onClick={captureScreenFrame} disabled={isOperating} title="Use the browser's visible screen-share chooser to capture one still frame">Share frame</button>}
                     <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
                     <button type="button" className={`voice-input-button ${tasksOpen ? "knowledge-active" : ""}`} onClick={() => setTasksOpen((value) => !value)} title="Manage local background tasks">Tasks</button>
                     <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory {memoryEntries.length}</button>
@@ -438,7 +474,7 @@ const ChatBox = ({
                             type="submit"
                             className="send-button"
                             disabled={
-                                !inputValue.trim() || hasApiKeys === false
+                                (!inputValue.trim() && !screenFrame) || hasApiKeys === false
                             }
                         >
                             <SendSvg />

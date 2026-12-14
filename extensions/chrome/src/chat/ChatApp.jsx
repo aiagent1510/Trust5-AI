@@ -25,6 +25,7 @@ const ChatApp = () => {
     const [activeTabId, setActiveTabId] = useState(null);
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
+    const [activeProviderLabel, setActiveProviderLabel] = useState("Loading model…");
     const messagesEndRef = useRef(null);
     const activeChatRef = useRef(null);
 
@@ -69,6 +70,29 @@ const ChatApp = () => {
         const listener = (activeInfo) => setActiveTabId(activeInfo.tabId);
         chrome.tabs.onActivated.addListener(listener);
         return () => chrome.tabs.onActivated.removeListener(listener);
+    }, []);
+
+    useEffect(() => {
+        let mounted = true;
+        const refreshModelBadge = async () => {
+            try {
+                const settings = await getProviderSettings();
+                if (!mounted) return;
+                const names = { ollama: "Ollama", openai: "OpenAI", "openai-compatible": "Compatible API", anthropic: "Anthropic", gemini: "Gemini", zai: "Z.ai" };
+                const model = settings.provider === "ollama" ? settings.model : settings.provider === "anthropic" ? settings.anthropicModel : settings.provider === "gemini" ? settings.geminiModel : settings.provider === "zai" ? settings.zaiModel : settings.openaiModel;
+                const isLoopback = (value) => { try { return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(value).hostname); } catch (_) { return false; } };
+                const local = settings.provider === "ollama" || (settings.provider === "openai-compatible" && isLoopback(settings.openaiBaseUrl));
+                setActiveProviderLabel((names[settings.provider] || settings.provider) + " · " + (model || "model not set") + (local ? " · local" : " · cloud"));
+            } catch (_) { if (mounted) setActiveProviderLabel("Provider unavailable"); }
+        };
+        refreshModelBadge();
+        window.addEventListener("focus", refreshModelBadge);
+        chrome.storage.onChanged.addListener(refreshModelBadge);
+        return () => {
+            mounted = false;
+            window.removeEventListener("focus", refreshModelBadge);
+            chrome.storage.onChanged.removeListener(refreshModelBadge);
+        };
     }, []);
 
     useEffect(() => {
@@ -279,11 +303,11 @@ const ChatApp = () => {
         chrome.runtime.sendMessage({ type: "AGENT_ACTION_APPROVAL_DECISION", approvalId, approved });
     };
 
-    const handleSendMessage = async (text) => {
+    const handleSendMessage = async (text, attachments = []) => {
         console.log("[Trust5] Handling user message (content omitted for privacy).");
         const requestId = isAssistantMode ? crypto.randomUUID() : null;
         if (requestId) activeChatRef.current = { requestId, tabId: activeTabId, sent: false };
-        setMessages((prev) => [...prev, { type: "user", content: text }]);
+        setMessages((prev) => [...prev, { type: "user", content: text, images: attachments }]);
         if (!initializedChat) setInitializedChat(true);
         setIsOperating(true);
 
@@ -311,7 +335,7 @@ const ChatApp = () => {
             const conversation = [
                 ...messages.filter((item) => item.type === "user" || item.type === "sidekick")
                     .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
-                { role: "user", content: enrichedText },
+                { role: "user", content: enrichedText, ...(attachments.length ? { images: attachments } : {}) },
             ];
             const requestTabId = activeChatRef.current.tabId;
             activeChatRef.current.sent = true;
@@ -370,7 +394,7 @@ const ChatApp = () => {
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
             <header className="trust5-chat-header">
-                <div className="trust5-chat-brand"><img src="../images/icon128.png" alt="" /><span>Trust5</span><small>AI assistant</small></div>
+                <div className="trust5-chat-brand"><img src="../images/icon128.png" alt="" /><span>Trust5</span><small>{activeProviderLabel}</small></div>
                 <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Trust5 settings" aria-label="Trust5 settings"><SettingsSvg /></button>
             </header>
             <div className="options-button-container" hidden>
@@ -382,7 +406,7 @@ const ChatApp = () => {
             <div className="messages-container">
                 {messages.map((msg, index) => {
                     if (msg.type === "user") {
-                        return <UserMessage key={index} text={msg.content} />;
+                        return <UserMessage key={index} text={msg.content} images={msg.images} />;
                     } else if (msg.type === "sidekick") {
                         return (
                             <SidekickMessage key={index} text={msg.content} />
@@ -437,6 +461,13 @@ const ChatApp = () => {
                     initializedChat={initializedChat}
                     isCopilotMode={isAssistantMode}
                     onToggleCopilot={handleToggleCopilot}
+                    onTaskResult={(task) => {
+                        setMessages((prev) => prev.some((item) => item.taskId === task.id) ? prev : [
+                            ...prev,
+                            { type: "sidekick", taskId: task.id, content: "Completed local task: " + task.instruction + "\n\n" + task.result },
+                        ]);
+                        setInitializedChat(true);
+                    }}
                 />
             </div>
         </div>

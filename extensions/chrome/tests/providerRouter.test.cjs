@@ -9,7 +9,7 @@ const { classifyFailoverError } = require("../src/services/ai/providerUtils.cjs"
 const defaults = {
     provider: "ollama", model: "local-model", embeddingModel: "nomic-embed-text",
     ollamaBaseUrl: "http://localhost:11434", openaiBaseUrl: "https://api.openai.com/v1",
-    openaiModel: "gpt-default", anthropicModel: "claude-default", geminiModel: "gemini-default",
+    openaiModel: "gpt-default", zaiBaseUrl: "https://api.z.ai/api/paas/v4", zaiModel: "glm-4.5", anthropicModel: "claude-default", geminiModel: "gemini-default",
     temperature: 0.4, maxTokens: 128, systemPrompt: "system",
 };
 function loadRouter(values = {}, keys = {}) {
@@ -33,6 +33,7 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
     ["ollama", {}, {}, "local-model", "http://localhost:11434/api/chat"],
     ["openai", { openai: "key" }, {}, "gpt-default", "https://api.openai.com/v1/chat/completions"],
     ["openai-compatible", { openai_compatible: "compat-key" }, { openaiBaseUrl: "http://localhost:8080/v1", openaiModel: "compat-model" }, "compat-model", "http://localhost:8080/v1/chat/completions"],
+    ["zai", { zai: "zai-key" }, {}, "glm-4.5", "https://api.z.ai/api/paas/v4/chat/completions"],
     ["gemini", { gemini: "gem-key" }, {}, "gemini-default", "https://generativelanguage.googleapis.com/"],
     ["anthropic", { anthropic: "anth-key" }, {}, "claude-default", "https://api.anthropic.com/v1/messages"],
 ]) {
@@ -40,7 +41,7 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
         const router = loadRouter({ provider, ...values }, keys);
         const previousFetch = global.fetch;
         let request;
-        global.fetch = async (url, options) => { request = { url: String(url), headers: options.headers, body: JSON.parse(options.body) }; return jsonResponse(provider === "ollama" ? { message: { content: "ok" } } : provider === "openai" || provider === "openai-compatible" ? { choices: [{ message: { content: "ok" } }] } : provider === "anthropic" ? { content: [{ type: "text", text: "ok" }] } : { candidates: [{ content: { parts: [{ text: "ok" }] } }] }); };
+        global.fetch = async (url, options) => { request = { url: String(url), headers: options.headers, body: JSON.parse(options.body) }; return jsonResponse(provider === "ollama" ? { message: { content: "ok" } } : provider === "openai" || provider === "openai-compatible" || provider === "zai" ? { choices: [{ message: { content: "ok" } }] } : provider === "anthropic" ? { content: [{ type: "text", text: "ok" }] } : { candidates: [{ content: { parts: [{ text: "ok" }] } }] }); };
         try {
             assert.equal(await router.chatCompletion([{ role: "user", content: "hello" }]), "ok");
             assert.equal(request.url.startsWith(expectedUrl), true);
@@ -53,11 +54,36 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
     });
 }
 
+test("image frames are converted to each provider's native vision payload", async () => {
+    const original = global.fetch;
+    const image = { mimeType: "image/jpeg", data: "QUJD" };
+    const cases = [
+        ["ollama", {}, (body) => assert.deepEqual(body.messages.at(-1).images, ["QUJD"])],
+        ["openai", { openai: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].image_url.url, "data:image/jpeg;base64,QUJD")],
+        ["zai", { zai: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].image_url.url, "data:image/jpeg;base64,QUJD")],
+        ["anthropic", { anthropic: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].source.data, "QUJD")],
+        ["gemini", { gemini: "key" }, (body) => assert.equal(body.contents.at(-1).parts[1].inlineData.data, "QUJD")],
+    ];
+    try {
+        for (const [provider, keys, verify] of cases) {
+            global.fetch = async (_url, options) => {
+                verify(JSON.parse(options.body));
+                return jsonResponse(provider === "ollama" ? { message: { content: "seen" } }
+                    : provider === "anthropic" ? { content: [{ type: "text", text: "seen" }] }
+                        : provider === "gemini" ? { candidates: [{ content: { parts: [{ text: "seen" }] } }] }
+                            : { choices: [{ message: { content: "seen" } }] });
+            };
+            const router = loadRouter({ provider }, keys);
+            assert.equal(await router.chatCompletion([{ role: "user", content: "Describe this frame", images: [image] }]), "seen");
+        }
+    } finally { global.fetch = original; }
+});
+
 test("missing credentials fail before network access; OpenAI-compatible key is optional", async () => {
     const original = global.fetch;
     global.fetch = async () => jsonResponse({ choices: [{ message: { content: "" } }] });
     try {
-        for (const provider of ["openai", "anthropic", "gemini"]) {
+        for (const provider of ["openai", "zai", "anthropic", "gemini"]) {
             await assert.rejects(loadRouter({ provider }).chatCompletion([]), /API key/);
         }
         const router = loadRouter({ provider: "openai-compatible" });
