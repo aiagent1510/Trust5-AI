@@ -68,7 +68,7 @@ export class LiveVoiceClient {
                     this.setStatus("Live voice connected. You can speak naturally.");
                 } else if (event.type === "session.closed") {
                     this.setStatus("Live voice session ended.");
-                    this.cleanup();
+                    if (!this.closed) this.cleanup();
                 } else if (event.type === "error") {
                     this.setStatus(event.error?.message || "The live voice service reported an error.");
                 }
@@ -143,14 +143,22 @@ export class LiveVoiceClient {
         if (this.events?.readyState === "open") {
             this.setStatus("Ending live voice session…");
             this.closed = true;
-            try { this.events.send(JSON.stringify({ type: "session.close" })); } catch (_) { /* close below */ }
+            const channel = this.events;
             await new Promise((resolve) => {
-                this.closeTimer = setTimeout(resolve, 5000);
-                this.events?.addEventListener("message", ({ data }) => {
+                const finish = () => {
+                    clearTimeout(this.closeTimer);
+                    this.closeTimer = null;
+                    channel.removeEventListener("message", onMessage);
+                    resolve();
+                };
+                const onMessage = ({ data }) => {
                     try {
-                        if (JSON.parse(data).type === "session.closed") resolve();
+                        if (JSON.parse(data).type === "session.closed") finish();
                     } catch (_) { /* ignore malformed events */ }
-                }, { once: false });
+                };
+                channel.addEventListener("message", onMessage);
+                this.closeTimer = setTimeout(finish, 5000);
+                try { channel.send(JSON.stringify({ type: "session.close" })); } catch (_) { finish(); }
             });
         }
         this.setStatus("Live voice stopped.");
