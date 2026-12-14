@@ -189,6 +189,10 @@ const ChatBox = ({
             return;
         }
         try {
+            if (isListening) {
+                stopListening();
+                setIsListening(false);
+            }
             const settings = await getProviderSettings();
             if (!settings.liveVoiceEnabled) {
                 setLiveVoiceStatus("Enable GPT-Live in Trust5 settings first.");
@@ -198,7 +202,10 @@ const ChatBox = ({
                 onStatus: (message) => {
                     setLiveVoiceStatus(message);
                     if (message.toLowerCase().includes("connected")) setLiveVoiceActive(true);
-                    if (/ended|disconnected|failed|stopped/i.test(message)) setLiveVoiceActive(false);
+                    if (/ended|disconnected|failed|stopped/i.test(message)) {
+                        setLiveVoiceActive(false);
+                        if (liveVoiceRef.current === client) liveVoiceRef.current = null;
+                    }
                 },
             });
             liveVoiceRef.current = client;
@@ -269,10 +276,10 @@ const ChatBox = ({
                     <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
                     <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
                     <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Index files into Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Index files" : "Attach files"}>{indexingFile ? "Indexing…" : knowledgeMode ? "Choose files" : "Files"}</button>
-                    <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
+                    <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
                         {isListening ? "Stop mic" : "Mic"}
                     </button>
-                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</button>
+                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} disabled={isOperating} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</button>
                     <button
                         type="button"
                         className={`mode-toggle-button ${
