@@ -77,6 +77,20 @@ const ChatBox = ({
 
     const refreshWorkTasks = async () => { try { setWorkTasks(await listWorkTasks()); setWorkQueueError(""); } catch (error) { setWorkQueueError(error.message || "Could not load work queue."); } };
 
+    const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
+        try {
+            await updateWorkTask(taskId, nextStatus);
+            if (companionAction) {
+                const sync = await syncCompanionTaskAction(taskId, companionAction);
+                if (!sync.paired) setWorkQueueError("Task updated in Chrome. Pair the Windows Companion to sync task controls.");
+            }
+            await refreshWorkTasks();
+        } catch (error) {
+            setWorkQueueError(error.message || "Could not update this task.");
+            await refreshWorkTasks();
+        }
+    };
+
     const refreshMemories = async () => {
         try {
             setMemoryEntries(await listMemories());
@@ -338,10 +352,10 @@ const ChatBox = ({
                 {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
                     <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · attempts {task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
                     <div className="trust5-task-actions">
-                        {task.status === "queued" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "paused"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Pause</button>}
-                        {task.status === "paused" && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Resume</button>}
+                        {task.status === "queued" && <button type="button" onClick={() => changeQueuedTask(task.id, "paused", "pause")}>Pause</button>}
+                        {task.status === "paused" && <button type="button" onClick={() => changeQueuedTask(task.id, "queued", "resume")}>Resume</button>}
                         {task.status === "failed" && task.attempts < task.maxAttempts && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Retry</button>}
-                        {["queued", "paused"].includes(task.status) && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "cancelled"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Cancel</button>}
+                        {["queued", "paused"].includes(task.status) && <button type="button" onClick={() => changeQueuedTask(task.id, "cancelled", "cancel")}>Cancel</button>}
                         {["completed", "cancelled", "failed"].includes(task.status) && <button type="button" onClick={async () => { try { await removeWorkTask(task.id); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Remove</button>}
                     </div>
                 </li>)}</ul>}
