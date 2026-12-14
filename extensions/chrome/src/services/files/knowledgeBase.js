@@ -1,7 +1,11 @@
 import { extractDocumentFile } from "./documentIngestion";
+import { getProviderSettings } from "../ai/providerRouter";
+import { createOllamaEmbeddings, cosineSimilarity } from "../ai/ollamaEmbeddings";
 
 const DB_NAME = "trust5-knowledge";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const EMBEDDING_BATCH_SIZE = 16;
+const MAX_SEMANTIC_SCAN_CHUNKS = 5000;
 const DOCUMENTS = "documents";
 const CHUNKS = "chunks";
 const CHUNK_SIZE = 1400;
@@ -62,6 +66,25 @@ function makeChunks(text) {
     return chunks;
 }
 
+async function createDocumentEmbeddings(pieces, settings, onProgress) {
+    const vectors = [];
+    const texts = pieces.map((piece) => piece.content);
+    for (let offset = 0; offset < texts.length; offset += EMBEDDING_BATCH_SIZE) {
+        const batch = texts.slice(offset, offset + EMBEDDING_BATCH_SIZE);
+        const embeddings = await createOllamaEmbeddings(batch, {
+            baseUrl: settings.ollamaBaseUrl,
+            model: settings.embeddingModel,
+        });
+        vectors.push(...embeddings);
+        const completed = Math.min(offset + batch.length, texts.length);
+        onProgress({
+            stage: "Semantic indexing",
+            percent: 35 + Math.round((completed / texts.length) * 50),
+        });
+    }
+    return vectors.length === pieces.length ? vectors : null;
+}
+
 function transactionDone(transaction) {
     return new Promise((resolve, reject) => {
         transaction.oncomplete = resolve;
@@ -90,7 +113,17 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
             chunkCount: pieces.length,
             addedAt: new Date().toISOString(),
         };
-        onProgress({ stage: "Indexing", percent: 35 });
+        let embeddings = null;
+        try {
+            const settings = await getProviderSettings();
+            if (settings.embeddingModel && settings.ollamaBaseUrl) {
+                embeddings = await createDocumentEmbeddings(pieces, settings, onProgress);
+            }
+        } catch (error) {
+            console.warn("[Trust5] Local semantic indexing unavailable; using keyword search:", error);
+            onProgress({ stage: "Keyword indexing", percent: 85 });
+        }
+        onProgress({ stage: "Saving to library", percent: 90 });
         const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
         tx.objectStore(DOCUMENTS).add(document);
         const store = tx.objectStore(CHUNKS);
@@ -102,6 +135,7 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
                 index,
                 content: piece.content,
                 terms: tokenize(piece.content),
+                embedding: embeddings ? embeddings[index] : null,
             });
         });
         await transactionDone(tx);
@@ -156,6 +190,19 @@ export async function searchKnowledgeBase(query, options = {}) {
     const terms = [...new Set(tokenize(query))];
     if (!terms.length) return [];
     const limit = Math.min(8, Math.max(1, Number(options.limit) || 5));
+    let queryVector = null;
+    try {
+        const settings = await getProviderSettings();
+        if (settings.embeddingModel && settings.ollamaBaseUrl) {
+            const vectors = await createOllamaEmbeddings([query], {
+                baseUrl: settings.ollamaBaseUrl,
+                model: settings.embeddingModel,
+            });
+            queryVector = vectors[0] || null;
+        }
+    } catch (error) {
+        console.warn("[Trust5] Semantic query unavailable; using keyword search:", error);
+    }
     const db = await openDatabase();
     try {
         const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
@@ -178,7 +225,8 @@ export async function searchKnowledgeBase(query, options = {}) {
         });
         const documentRequest = tx.objectStore(DOCUMENTS).getAll();
         const totalChunksRequest = tx.objectStore(CHUNKS).count();
-        const [termResults, documents, totalChunks] = await Promise.all([
+        const semanticChunksRequest = queryVector ? tx.objectStore(CHUNKS).getAll(null, MAX_SEMANTIC_SCAN_CHUNKS) : null;
+        const [termResults, documents, totalChunks, semanticChunks] = await Promise.all([
             Promise.all(requests.map(async (request) => ({
                 matches: await request.matches,
                 frequency: await request.frequency,
@@ -193,7 +241,14 @@ export async function searchKnowledgeBase(query, options = {}) {
             }),
         ]);
         const candidates = termResults.flatMap((item) => item.matches);
-        const uniqueChunks = new Map(candidates.map((chunk) => [chunk.id, chunk]));
+        const semanticCandidates = queryVector ? semanticChunks
+            .filter((chunk) => Array.isArray(chunk.embedding))
+            .map((chunk) => ({ chunk, similarity: cosineSimilarity(queryVector, chunk.embedding) }))
+            .filter((item) => item.similarity !== null)
+            .sort((a, b) => b.similarity - a.similarity)
+            .slice(0, 100)
+            .map((item) => item.chunk) : [];
+        const uniqueChunks = new Map([...candidates, ...semanticCandidates].map((chunk) => [chunk.id, chunk]));
         const chunks = [...uniqueChunks.values()];
         if (!chunks.length) return [];
         const globalDocumentFrequency = new Map(selectedTerms.map((term, index) => [term, termResults[index].frequency]));
@@ -213,14 +268,28 @@ export async function searchKnowledgeBase(query, options = {}) {
             });
             const exactPhrase = String(chunk.content).toLocaleLowerCase().includes(String(query).toLocaleLowerCase().trim());
             if (exactPhrase && query.trim().length > 5) score += 2;
-            return { ...chunk, score, document: documentMap.get(chunk.documentId) };
-        }).filter((chunk) => chunk.score > 0.08 && chunk.document);
-        scored.sort((a, b) => b.score - a.score);
+            const similarity = queryVector && Array.isArray(chunk.embedding)
+                ? cosineSimilarity(queryVector, chunk.embedding)
+                : null;
+            return { ...chunk, score, similarity, document: documentMap.get(chunk.documentId) };
+        }).filter((chunk) => (chunk.score > 0.08 || (chunk.similarity !== null && chunk.similarity > 0.2)) && chunk.document);
+        const maxLexicalScore = Math.max(0, ...scored.map((chunk) => chunk.score));
+        scored.forEach((chunk) => {
+            if (chunk.similarity !== null) {
+                const semanticScore = Math.max(0, Math.min(1, (chunk.similarity + 1) / 2));
+                const lexicalScore = maxLexicalScore > 0 ? chunk.score / maxLexicalScore : 0;
+                chunk.rankScore = semanticScore * 0.7 + lexicalScore * 0.3;
+            } else {
+                chunk.rankScore = chunk.score;
+            }
+        });
+        scored.sort((a, b) => b.rankScore - a.rankScore);
         return scored.slice(0, limit).map((chunk) => ({
             documentId: chunk.documentId,
             documentName: chunk.documentName,
             chunkIndex: chunk.index,
-            score: Number(chunk.score.toFixed(3)),
+            score: Number(chunk.rankScore.toFixed(3)),
+            matchType: chunk.similarity !== null ? "hybrid" : "keyword",
             content: chunk.content,
         }));
     } finally {
