@@ -46,3 +46,33 @@ test("speech text handles empty and short responses", () => {
     assert.deepEqual(splitSpeechText(""), []);
     assert.deepEqual(splitSpeechText("A short answer."), ["A short answer."]);
 });
+
+const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = require("../src/services/voice/voiceUtils.cjs");
+
+test("voice selection prefers the saved voice then British English", () => {
+    const voices = [
+        { name: "US Voice", lang: "en-US" },
+        { name: "British Voice", lang: "en-GB" },
+    ];
+    assert.equal(selectPreferredVoice(voices, "US Voice").name, "US Voice");
+    assert.equal(selectPreferredVoice(voices, "missing").name, "British Voice");
+    assert.equal(selectPreferredVoice([], "missing"), null);
+});
+
+test("voice settings are safely clamped to browser-supported ranges", () => {
+    assert.deepEqual(normalizeSpeechSettings({ enabled: true, rate: 9, volume: -2 }), {
+        enabled: true, voiceName: "", rate: 2, volume: 0,
+    });
+    assert.deepEqual(normalizeSpeechSettings({ rate: 0, volume: 4 }), {
+        enabled: false, voiceName: "", rate: 1, volume: 1,
+    });
+});
+
+test("speech recognition results keep final and interim text separate", () => {
+    const results = [
+        { isFinal: true, 0: { transcript: " hello " } },
+        { isFinal: false, 0: { transcript: "world" } },
+    ];
+    assert.deepEqual(extractTranscript(results, 0), { finalText: "hello", interimText: "world" });
+    assert.deepEqual(extractTranscript(results, 1), { finalText: "", interimText: "world" });
+});
