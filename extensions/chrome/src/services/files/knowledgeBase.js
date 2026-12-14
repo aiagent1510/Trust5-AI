@@ -280,11 +280,13 @@ export async function searchKnowledgeBase(query, options = {}) {
         const maxLexicalScore = Math.max(0, ...scored.map((chunk) => chunk.score));
         scored.forEach((chunk) => {
             if (chunk.similarity !== null) {
-                const semanticScore = Math.max(0, Math.min(1, (chunk.similarity + 1) / 2));
+                const semanticScore = Math.max(0, Math.min(1, chunk.similarity));
                 const lexicalScore = maxLexicalScore > 0 ? chunk.score / maxLexicalScore : 0;
                 chunk.rankScore = semanticScore * 0.7 + lexicalScore * 0.3;
             } else {
-                chunk.rankScore = chunk.score;
+                chunk.rankScore = queryVector && maxLexicalScore > 0
+                    ? (chunk.score / maxLexicalScore) * 0.3
+                    : chunk.score;
             }
         });
         scored.sort((a, b) => b.rankScore - a.rankScore);
