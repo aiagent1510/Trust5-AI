@@ -26,6 +26,7 @@ const ChatBox = ({
     onToggleCopilot,
 }) => {
     const [inputValue, setInputValue] = useState("");
+    const [toolsOpen, setToolsOpen] = useState(false);
     const textareaRef = useRef(null);
     const liveVoiceRef = useRef(null);
     const [isListening, setIsListening] = useState(false);
@@ -339,12 +340,6 @@ const ChatBox = ({
 
     return (
         <div className={"chat-box"}>
-            <div className="trust5-work-modes" role="tablist" aria-label="Trust5 working mode">
-                <button type="button" role="tab" aria-selected={workMode === "chat"} className={workMode === "chat" ? "active" : ""} onClick={() => setWorkMode("chat")}>Chat</button>
-                <button type="button" role="tab" aria-selected={workMode === "build"} className={workMode === "build" ? "active" : ""} onClick={() => setWorkMode("build")}>Build</button>
-                <button type="button" role="tab" aria-selected={workMode === "work"} className={workMode === "work" ? "active" : ""} onClick={() => { setWorkMode("work"); setWorkQueueOpen(true); refreshWorkTasks(); }}>24/7 Work</button>
-                <button type="button" className="trust5-queue-toggle" onClick={() => { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }}>Queue · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</button>
-            </div>
             {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
             {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings to sync tasks to its persistent queue. AI execution while Chrome is closed is still being built.</div>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
@@ -392,60 +387,80 @@ const ChatBox = ({
                     />
                 </div>
                 <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
-                <div className="buttons-container">
-                    <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
-                    <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
-                    <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory {memoryEntries.length}</button>
-                    <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Index files into Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Index files" : "Attach files"}>{indexingFile ? "Indexing…" : knowledgeMode ? "Choose files" : "Files"}</button>
+                <div className="trust5-tools-panel" hidden={!toolsOpen} aria-label="Trust5 tools">
+                    <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title="When enabled, selected files are added to the searchable Knowledge Library instead of attached to one message">
+                        {knowledgeMode ? "Knowledge mode on" : "Add to Knowledge"}
+                    </button>
+                    <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library · {knowledgeDocuments.length}</button>
+                    <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory · {memoryEntries.length}</button>
+                    <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Choose files to index into the Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Choose files to index" : "Attach files"}>
+                        {indexingFile ? "Indexing…" : knowledgeMode ? "Choose files to index" : "Attach files"}
+                    </button>
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
-                        {isListening ? "Stop mic" : "Mic"}
+                        {isListening ? "Stop mic" : "Microphone"}
                     </button>
-                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} disabled={isOperating} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</button>
-                    <button
-                        type="button"
-                        className={`mode-toggle-button ${
-                            !isCopilotMode ? "mode-active" : ""
-                        }`}
-                        onClick={handleCopilotToggle}
-                        disabled={isOperating}
-                        title={
-                            isCopilotMode
-                                ? "Switch to Browser agent"
-                                : "Switch to Assistant chat"
-                        }
-                    >
-                        <AutopilotSvg />
-                        {isCopilotMode ? "Assistant" : "Browser agent"}
+                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} disabled={isOperating} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>
+                        {liveVoiceActive ? "End live voice" : "Live voice"}
                     </button>
-                    {initializedChat && (
+                    <button type="button" className="voice-input-button" onClick={() => { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }} title="Open or close the 24/7 Work queue">
+                        Queue · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}
+                    </button>
+                </div>
+                <div className="buttons-container trust5-composer-footer">
+                    <div className="trust5-composer-tools">
+                        <button type="button" className="trust5-tools-toggle" onClick={() => setToolsOpen((open) => !open)} aria-expanded={toolsOpen} title="Show file, voice, memory and knowledge tools">
+                            {toolsOpen ? "Close tools" : "Tools"}
+                        </button>
+                        <select
+                            className="trust5-work-mode-select"
+                            value={workMode}
+                            onChange={(event) => {
+                                const nextMode = event.target.value;
+                                setWorkMode(nextMode);
+                                if (nextMode === "work") {
+                                    setWorkQueueOpen(true);
+                                    refreshWorkTasks();
+                                }
+                            }}
+                            aria-label="Trust5 working mode"
+                            title="Choose Chat, Build or 24/7 Work"
+                        >
+                            <option value="chat">Chat</option>
+                            <option value="build">Build</option>
+                            <option value="work">24/7 Work</option>
+                        </select>
                         <button
                             type="button"
-                            className="reset-button"
-                            onClick={handleReset}
+                            className={`mode-toggle-button ${!isCopilotMode ? "mode-active" : ""}`}
+                            onClick={handleCopilotToggle}
                             disabled={isOperating}
+                            title={isCopilotMode ? "Switch to Browser agent" : "Switch to Assistant chat"}
                         >
-                            <ResetSvg />
+                            <AutopilotSvg />
+                            {isCopilotMode ? "Assistant" : "Browser agent"}
                         </button>
-                    )}
-                    {isOperating ? (
-                        <button
-                            type="button"
-                            className="stop-button"
-                            onClick={handleStopClick}
-                        >
-                            <StopSvg />
-                        </button>
-                    ) : (
-                        <button
-                            type="submit"
-                            className="send-button"
-                            disabled={
-                                !inputValue.trim() || (workMode !== "work" && hasApiKeys === false)
-                            }
-                        >
-                            <SendSvg />
-                        </button>
-                    )}
+                    </div>
+                    <div className="trust5-send-controls">
+                        {initializedChat && (
+                            <button type="button" className="reset-button" onClick={handleReset} disabled={isOperating} title="Start a new conversation">
+                                <ResetSvg />
+                            </button>
+                        )}
+                        {isOperating ? (
+                            <button type="button" className="stop-button" onClick={handleStopClick} title="Stop current operation">
+                                <StopSvg />
+                            </button>
+                        ) : (
+                            <button
+                                type="submit"
+                                className="send-button"
+                                disabled={!inputValue.trim() || (workMode !== "work" && hasApiKeys === false)}
+                                title={workMode === "work" ? "Add task to the work queue" : "Send message"}
+                            >
+                                <SendSvg />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </form>
         </div>
