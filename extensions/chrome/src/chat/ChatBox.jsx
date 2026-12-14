@@ -29,6 +29,7 @@ const ChatBox = ({
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
     const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
     const [indexingFile, setIndexingFile] = useState("");
+    const [indexingProgress, setIndexingProgress] = useState(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -111,13 +112,15 @@ const ChatBox = ({
         if (knowledgeMode) {
             for (const file of files) {
                 setIndexingFile(file.name);
+                setIndexingProgress({ stage: "Starting", percent: 0 });
                 try {
-                    await addDocumentToKnowledge(file);
+                    await addDocumentToKnowledge(file, setIndexingProgress);
                 } catch (error) {
                     window.alert("Could not add " + file.name + " to the Knowledge Library: " + error.message);
                 }
             }
             setIndexingFile("");
+            setIndexingProgress(null);
             await refreshKnowledgeDocuments();
             event.target.value = "";
             return;
@@ -231,7 +234,7 @@ const ChatBox = ({
 
     return (
         <div className={"chat-box"}>
-            {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
+            {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
 
             <form onSubmit={handleSubmit}>
