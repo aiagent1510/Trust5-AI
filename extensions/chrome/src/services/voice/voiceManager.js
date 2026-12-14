@@ -1,4 +1,7 @@
 import { splitSpeechText } from "../ai/providerUtils.cjs";
+import voiceUtils from "./voiceUtils.cjs";
+
+const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = voiceUtils;
 
 let recognitionInstance = null;
 let speechGeneration = 0;
@@ -38,17 +41,8 @@ export function startListening({ language, continuous = false, onTranscript, onE
     recognition.interimResults = true;
     recognition.continuous = !!continuous;
     recognition.onresult = (event) => {
-        let finalText = "";
-        let interimText = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-            const result = event.results[i];
-            if (!result || !result[0]) continue;
-            if (result.isFinal) finalText += result[0].transcript || "";
-            else interimText += result[0].transcript || "";
-        }
-        if (finalText.trim() || interimText.trim()) {
-            onTranscript?.({ finalText: finalText.trim(), interimText: interimText.trim() });
-        }
+        const transcript = extractTranscript(event.results, event.resultIndex);
+        if (transcript.finalText || transcript.interimText) onTranscript?.(transcript);
     };
     recognition.onerror = (event) => {
         if (event.error !== "no-speech" && event.error !== "aborted") onError?.(event.error || "unknown");
@@ -107,16 +101,15 @@ export async function speak(text, settings = {}) {
 
     const voices = await loadVoices(synthesis);
     if (generation !== speechGeneration) return false;
-    const selected = voices.find((voice) => voice.name === settings.voiceName);
-    const preferred = selected || voices.find((voice) => voice.lang === "en-GB") ||
-        voices.find((voice) => String(voice.lang || "").startsWith("en-"));
+    const speechSettings = normalizeSpeechSettings(settings);
+    const preferred = selectPreferredVoice(voices, speechSettings.voiceName);
     const chunks = splitSpeechText(text);
     for (const chunk of chunks) {
         if (generation !== speechGeneration) return false;
         const utterance = new window.SpeechSynthesisUtterance(chunk);
         if (preferred) utterance.voice = preferred;
-        utterance.rate = Math.min(2, Math.max(0.5, Number(settings.rate) || 1));
-        utterance.volume = Math.min(1, Math.max(0, settings.volume ?? 1));
+        utterance.rate = speechSettings.rate;
+        utterance.volume = speechSettings.volume;
         synthesis.speak(utterance);
     }
     return chunks.length > 0;
