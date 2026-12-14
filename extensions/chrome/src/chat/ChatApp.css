@@ -58,3 +58,8 @@
 .options-button:hover {
     color: rgb(151 151 151);
 }
+
+/* Keep the settings shortcut reachable without covering the first chat message. */
+.chat-initialized .messages-container {
+    padding-top: 48px;
+}
