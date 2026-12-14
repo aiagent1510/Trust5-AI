@@ -32,7 +32,7 @@ test("cosine similarity rejects incompatible or invalid vectors", () => {
 });
 
 test("speech text is cleaned and split into readable chunks without losing words", () => {
-    const input = "## Overview\n\nThis is the first sentence. This is the second sentence with [a link](https://example.com).";
+    const input = "## Overview\n\nThis is the first sentence. This is the second sentence with [a link](https://example.com) and several additional words to make the spoken answer long enough to split into separate chunks.";
     const chunks = splitSpeechText(input, 80);
     assert.ok(chunks.length > 1);
     assert.ok(chunks.every((chunk) => chunk.length <= 80));
