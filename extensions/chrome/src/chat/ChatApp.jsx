@@ -25,6 +25,7 @@ const ChatApp = () => {
     const [activeTabId, setActiveTabId] = useState(null);
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
+    const [activeModelLabel, setActiveModelLabel] = useState("Loading model…");
     const messagesEndRef = useRef(null);
 
     console.log("[ChatApp] Component initialized");
@@ -68,6 +69,34 @@ const ChatApp = () => {
         const listener = (activeInfo) => setActiveTabId(activeInfo.tabId);
         chrome.tabs.onActivated.addListener(listener);
         return () => chrome.tabs.onActivated.removeListener(listener);
+    }, []);
+
+    useEffect(() => {
+        let disposed = false;
+        const refreshActiveModel = async () => {
+            try {
+                const settings = await getProviderSettings();
+                const model = settings.activeModelName || settings.model ||
+                    settings.openaiModel || settings.anthropicModel || settings.geminiModel || "model not selected";
+                const profile = settings.activeModelProfileName;
+                if (!disposed) setActiveModelLabel(profile ? profile + " · " + model : settings.provider + " · " + model);
+            } catch (error) {
+                if (!disposed) setActiveModelLabel("Model settings unavailable");
+                console.warn("[Trust5] Could not read active model profile:", error);
+            }
+        };
+        refreshActiveModel();
+        const handleStorageChange = (changes, areaName) => {
+            if (areaName !== "local") return;
+            if (["modelProfiles", "activeModelProfileId", "provider", "model", "openaiModel", "anthropicModel", "geminiModel", "ollamaBaseUrl", "openaiBaseUrl"].some((key) => Object.prototype.hasOwnProperty.call(changes, key))) {
+                refreshActiveModel();
+            }
+        };
+        chrome.storage.onChanged.addListener(handleStorageChange);
+        return () => {
+            disposed = true;
+            chrome.storage.onChanged.removeListener(handleStorageChange);
+        };
     }, []);
 
     useEffect(() => {
@@ -338,6 +367,7 @@ const ChatApp = () => {
         >
             <header className="trust5-chat-header">
                 <div className="trust5-chat-brand"><img src="../images/icon128.png" alt="" /><span>Trust5</span><small>AI assistant</small></div>
+                <span className="trust5-active-model" title="Active model profile used by Assistant Chat">{activeModelLabel}</span>
                 <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Trust5 settings" aria-label="Trust5 settings"><SettingsSvg /></button>
             </header>
             <div className="options-button-container" hidden>
