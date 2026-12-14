@@ -230,6 +230,11 @@ const ChatApp = () => {
                     }
                     return next;
                 });
+            } else if (message.type === "TRUST5_PROVIDER_SWITCH") {
+                setMessages((prev) => [...prev, {
+                    type: "action",
+                    content: "Automatic failover: switching from " + message.from + " to " + message.to + " (" + message.reason + ").",
+                }]);
             } else if (message.type === "TRUST5_CHAT_ERROR") {
                 setMessages((prev) => [...prev, { type: "sidekick", content: "Trust5 error: " + message.error }]);
                 setIsOperating(false);
