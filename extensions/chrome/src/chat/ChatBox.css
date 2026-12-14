@@ -8,7 +8,7 @@
 .chat-box textarea:focus{outline:none;box-shadow:none}
 .chat-box textarea:disabled{opacity:.65;cursor:not-allowed}
 .buttons-container{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;padding:8px 10px 10px;gap:5px}
-.chat-box button{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:32px;padding:0 9px;border-radius:9px;border:1px solid transparent;background:transparent;color:#aeb9c5;cursor:pointer;transition:background .15s,border-color .15s,color .15s;font:500 12px/1.2 inherit;white-space:nowrap}
+.chat-box button{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:32px;padding:0 9px;border-radius:9px;border:1px solid transparent;background:transparent;color:#aeb9c5;cursor:pointer;transition:background .15s,border-color .15s,color .15s;font-family:inherit;font-size:12px;font-weight:500;line-height:1.2;white-space:nowrap}
 .chat-box button:hover:not(:disabled){background:#263646;color:#f5f7f9;border-color:#35485b}
 .chat-box button:disabled{opacity:.42;cursor:not-allowed}
 .chat-box button svg{width:18px;height:18px}
