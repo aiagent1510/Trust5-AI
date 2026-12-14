@@ -2,10 +2,15 @@
  * Browser WebRTC client for Trust5's optional GPT-Live session server.
  * The server keeps the permanent OpenAI API key; the extension sends only SDP.
  */
+import voiceUtils from "./voiceUtils.cjs";
+
+const { parseLiveTranscriptEvent } = voiceUtils;
+
 export class LiveVoiceClient {
-    constructor({ onStatus = () => {}, onEvent = () => {} } = {}) {
+    constructor({ onStatus = () => {}, onEvent = () => {}, onTranscript = () => {} } = {}) {
         this.onStatus = onStatus;
         this.onEvent = onEvent;
+        this.onTranscript = onTranscript;
         this.peer = null;
         this.events = null;
         this.microphone = null;
@@ -64,6 +69,8 @@ export class LiveVoiceClient {
                 let event;
                 try { event = JSON.parse(data); } catch (_) { return; }
                 this.onEvent(event);
+                const transcript = parseLiveTranscriptEvent(event);
+                if (transcript) this.onTranscript(transcript);
                 if (event.type === "session.started") {
                     this.setStatus("Live voice connected. You can speak naturally.");
                 } else if (event.type === "session.closed") {
