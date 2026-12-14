@@ -22,7 +22,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
 - Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use.
 - Assistant queries automatically retrieve up to five relevant knowledge excerpts and ask the model to cite filenames and section numbers.
-- Original browser-agent capability retained as a separate mode.
+- Original browser-agent capability retained as a separate mode, with single-run protection, tab-target locking during active tasks, surfaced action/screenshot errors and cleanup of timed-out copilot listeners.
 
 ## Local installation (developer build)
 
