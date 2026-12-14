@@ -123,8 +123,8 @@ function extractXlsx(bytes) {
             });
             return cells.join(" | ");
         }).filter(Boolean);
-        return "[Worksheet: " + sheet.name + "]\\n" + rows.join("\n");
-    }).join("\\n\\n");
+        return "[Worksheet: " + sheet.name + "]\n" + rows.join("\n");
+    }).join("\n\n");
 }
 
 async function extractBytes(name, bytes) {
