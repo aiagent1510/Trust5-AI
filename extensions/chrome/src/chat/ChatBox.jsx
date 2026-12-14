@@ -10,6 +10,7 @@ import { StorageCategoryEnum } from "../services/storage/enums";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { startListening, stopListening } from "../services/voice/voiceManager";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
+import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 
@@ -28,6 +29,10 @@ const ChatBox = ({
     const [isListening, setIsListening] = useState(false);
     const [liveVoiceActive, setLiveVoiceActive] = useState(false);
     const [liveVoiceStatus, setLiveVoiceStatus] = useState("");
+    const [memoryOpen, setMemoryOpen] = useState(false);
+    const [memoryDraft, setMemoryDraft] = useState("");
+    const [memoryEntries, setMemoryEntries] = useState([]);
+    const [memoryEnabled, setMemoryEnabled] = useState(false);
     const [hasApiKeys, setHasApiKeys] = useState(null);
     const [knowledgeMode, setKnowledgeMode] = useState(false);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
@@ -63,8 +68,48 @@ const ChatBox = ({
         }
     };
 
+    const refreshMemories = async () => {
+        try {
+            setMemoryEntries(await listMemories());
+        } catch (error) {
+            console.warn("[Trust5] Could not load local memory:", error);
+        }
+    };
+
+    const saveMemoryNote = async () => {
+        if (!memoryDraft.trim()) return;
+        try {
+            await addMemory(memoryDraft);
+            setMemoryDraft("");
+            await refreshMemories();
+        } catch (error) {
+            window.alert("Could not save memory: " + error.message);
+        }
+    };
+
+    const removeMemoryNote = async (memoryId) => {
+        try {
+            await deleteMemory(memoryId);
+            await refreshMemories();
+        } catch (error) {
+            window.alert("Could not remove memory: " + error.message);
+        }
+    };
+
+    const toggleMemoryUse = async (enabled) => {
+        setMemoryEnabled(enabled);
+        try {
+            await storageManager.setValue(StorageCategoryEnum.Preferences, "memoryEnabled", enabled);
+        } catch (error) {
+            setMemoryEnabled(!enabled);
+            window.alert("Could not update memory setting: " + error.message);
+        }
+    };
+
     useEffect(() => {
         refreshKnowledgeDocuments();
+        refreshMemories();
+        getProviderSettings().then((settings) => setMemoryEnabled(!!settings.memoryEnabled)).catch(() => {});
     }, []);
 
     // Initial API key check
@@ -254,6 +299,13 @@ const ChatBox = ({
 
     return (
         <div className={"chat-box"}>
+            {memoryOpen && <div className="trust5-memory-panel">
+                <div className="trust5-knowledge-heading"><strong>Trust5 Memory</strong><span>Saved on this device</span></div>
+                <label className="trust5-memory-toggle"><input type="checkbox" checked={memoryEnabled} onChange={(e) => toggleMemoryUse(e.target.checked)} /> Use relevant notes in assistant answers</label>
+                <textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="Add a preference, project detail or instruction you want Trust5 to remember…" />
+                <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>Save memory note</button>
+                {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
+            </div>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
             {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
@@ -275,6 +327,7 @@ const ChatBox = ({
                 <div className="buttons-container">
                     <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
                     <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
+                    <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory {memoryEntries.length}</button>
                     <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Index files into Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Index files" : "Attach files"}>{indexingFile ? "Indexing…" : knowledgeMode ? "Choose files" : "Files"}</button>
                     <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
                         {isListening ? "Stop mic" : "Mic"}
