@@ -1,5 +1,8 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
+import providerUtils from "./providerUtils.cjs";
+
+const { classifyFailoverError } = providerUtils;
 
 const PREF = StorageCategoryEnum.Preferences;
 const KEYS = StorageCategoryEnum.ApiKeys;
@@ -311,16 +314,7 @@ async function isProviderConfigured(provider, settings) {
     return false;
 }
 
-function classifyFailoverError(error) {
-    const message = String(error?.message || error || "").toLowerCase();
-    const status = Number((message.match(/\b(\d{3})\b/) || [])[1] || 0);
-    if (status === 429 || status === 402) return { retry: true, reason: "rate limit or quota reached" };
-    if (status >= 500 && status <= 599) return { retry: true, reason: "provider service error" };
-    if (/resource_exhausted|quota|billing|rate.?limit|too many requests|capacity|overloaded|temporarily unavailable|failed to fetch|networkerror|could not connect|cannot reach ollama|timed? ?out|timeout/.test(message)) {
-        return { retry: true, reason: "provider unavailable or quota reached" };
-    }
-    return { retry: false, reason: "request rejected; check provider credentials, model and settings" };
-}
+
 
 async function buildStreamRequest(provider, settings, history, temperature, maxTokens) {
     let url;
