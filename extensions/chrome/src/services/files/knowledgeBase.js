@@ -104,16 +104,9 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
         const id = (typeof crypto !== "undefined" && crypto.randomUUID)
             ? crypto.randomUUID()
             : "doc-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-        const document = {
-            id,
-            name: file.name,
-            type: file.type || file.name.split(".").pop().toLowerCase(),
-            size: file.size,
-            characterCount: text.length,
-            chunkCount: pieces.length,
-            embeddingModel,
-            addedAt: new Date().toISOString(),
-        };
+        // Initialise semantic-indexing metadata before constructing the document.
+        // Keeping this declaration first avoids a temporal-dead-zone error that
+        // previously prevented every document from being added to the library.
         let embeddings = null;
         let embeddingModel = null;
         try {
@@ -126,6 +119,16 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
             console.warn("[Trust5] Local semantic indexing unavailable; using keyword search:", error);
             onProgress({ stage: "Keyword indexing", percent: 85 });
         }
+        const document = {
+            id,
+            name: file.name,
+            type: file.type || file.name.split(".").pop().toLowerCase(),
+            size: file.size,
+            characterCount: text.length,
+            chunkCount: pieces.length,
+            embeddingModel,
+            addedAt: new Date().toISOString(),
+        };
         onProgress({ stage: "Saving to library", percent: 90 });
         const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
         tx.objectStore(DOCUMENTS).add(document);
