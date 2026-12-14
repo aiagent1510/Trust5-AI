@@ -8,6 +8,7 @@ import { Parser } from "./parser.js";
 import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
+import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
 import storageManager from "../../services/storage/storageManager";
 import { StorageCategoryEnum } from "../../services/storage/enums";
 import agentLimits from "../../utils/agentLimits.cjs";
@@ -36,6 +37,9 @@ export class CUAgent {
     constructor() {
         this.cancelRequest = false;
         this.isRunning = false;
+        // Hard safety fallback used until a stored preference is read;
+        // every run re-reads the configurable agentMaxSteps preference.
+        this.maxIterations = MAX_AGENT_ITERATIONS;
         this.trajectory = new TrajectoryManager();
         this.communications = new Communications();
         this.actions = new ActionHandler();
@@ -116,16 +120,17 @@ export class CUAgent {
             this.trajectory.append({ role: "user", content: text });
 
             const maxSteps = await this.getMaxSteps();
+            this.maxIterations = maxSteps;
             let steps = 0;
 
             while (!this.cancelRequest) {
                 // Runaway-task protection: stop cleanly with a clear report
                 // when the configurable step limit is reached.
-                if (steps >= maxSteps) {
+                if (hasReachedAgentIterationLimit(steps, this.maxIterations)) {
                     console.warn(
-                        `[CUAgent] Reached the ${maxSteps}-step safety limit for this task`
+                        `[CUAgent] Reached the ${this.maxIterations}-step safety limit for this task`
                     );
-                    this.reportToPanel(describeIterationLimit(maxSteps), reportTabId);
+                    this.reportToPanel(describeIterationLimit(this.maxIterations), reportTabId);
                     break;
                 }
                 steps += 1;
@@ -240,7 +245,11 @@ export class CUAgent {
         console.log("[CUAgent] Stopping agent operation");
 
         this.cancelRequest = true;
-        await this.performStopCleanup();
+        try {
+            await this.performStopCleanup();
+        } catch (error) {
+            console.error("[CUAgent] Stop cleanup failed:", error);
+        }
     }
 
     /**
