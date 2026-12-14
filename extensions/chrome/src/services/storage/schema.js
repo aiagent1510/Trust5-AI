@@ -67,6 +67,8 @@ export const STORAGE_SCHEMA = {
         voiceRate: { description: "Speech playback rate", defaultValue: 1, sensitive: false },
         voiceVolume: { description: "Speech playback volume", defaultValue: 1, sensitive: false },
         handsFree: { description: "Keep microphone listening after user activation", defaultValue: false, sensitive: false },
+        liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
+        liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {
