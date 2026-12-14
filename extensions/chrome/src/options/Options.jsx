@@ -28,7 +28,8 @@ const defaults = {
     handsFree: false,
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
-    memoryEnabled: false
+    memoryEnabled: false,
+    companionBaseUrl: DEFAULT_COMPANION_URL
 };
 
 const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible"];
@@ -38,7 +39,8 @@ const keyFields = [
     { key: "openai", label: "OpenAI API key" },
     { key: "anthropic", label: "Anthropic API key" },
     { key: "gemini", label: "Google Gemini API key" },
-    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },\n    { key: "companion", label: "Windows Companion pairing token" }
+    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },
+    { key: "companion", label: "Windows Companion pairing token" }
 ];
 
 export default function Options() {
@@ -53,7 +55,8 @@ export default function Options() {
     const [pullName, setPullName] = useState("");
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
-    const [status, setStatus] = useState("Loading your settings…");\n    const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [status, setStatus] = useState("Loading your settings…");
+    const [companionStatus, setCompanionStatus] = useState("Not connected");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -138,7 +141,29 @@ export default function Options() {
         }
     };
 
-    const connectCompanion = async () => {\n        setBusy(true);\n        setCompanionStatus("Checking local Companion…");\n        try {\n            const token = (draftKeys.companion || keys.companion || "").trim();\n            const result = await testCompanionConnection(settings.companionBaseUrl, token);\n            setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));\n        } catch (error) {\n            setCompanionStatus("Not connected · " + error.message);\n        } finally { setBusy(false); }\n    };\n\n    const stopCompanionWork = async () => {\n        setBusy(true);\n        try {\n            const token = (draftKeys.companion || keys.companion || "").trim();\n            const result = await stopAllCompanionTasks(settings.companionBaseUrl, token);\n            setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");\n        } catch (error) { setCompanionStatus("Stop-all failed · " + error.message); }\n        finally { setBusy(false); }\n    };\n\n    const downloadModel = async () => {
+    const connectCompanion = async () => {
+        setBusy(true);
+        setCompanionStatus("Checking local Companion…");
+        try {
+            const token = (draftKeys.companion || keys.companion || "").trim();
+            const result = await testCompanionConnection(settings.companionBaseUrl, token);
+            setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));
+        } catch (error) {
+            setCompanionStatus("Not connected · " + error.message);
+        } finally { setBusy(false); }
+    };
+
+    const stopCompanionWork = async () => {
+        setBusy(true);
+        try {
+            const token = (draftKeys.companion || keys.companion || "").trim();
+            const result = await stopAllCompanionTasks(settings.companionBaseUrl, token);
+            setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
+        } catch (error) { setCompanionStatus("Stop-all failed · " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const downloadModel = async () => {
         setBusy(true);
         setPullStatus("Starting model download…");
         try {
@@ -260,6 +285,14 @@ export default function Options() {
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
                     {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair this extension with the local Windows service. The service currently stores and controls queued tasks; autonomous AI execution is not enabled yet.</p></div></div>
+                    <label>Local Companion address</label>
+                    <input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(e) => update("companionBaseUrl", e.target.value)} placeholder="http://127.0.0.1:43127" />
+                    <p className="trust5-footnote">Only loopback addresses on this PC are accepted. Start the Companion service and set TRUST5_EXTENSION_ID to this extension's ID before pairing.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
+                    <p className="trust5-progress" role="status">{companionStatus}</p>
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
