@@ -221,7 +221,7 @@ const ChatBox = ({
                 continuous: !!voiceSettings.handsFree,
                 onTranscript: ({ finalText }) => {
                     if (finalText) {
-                        setInputValue((current) => (current.trim() ? current.trim() + " ") : "") + finalText);
+                        setInputValue((current) => (current.trim() ? current.trim() + " " : "") + finalText);
                     }
                 },
                 onError: (error) => console.warn("[Trust5] Speech recognition error:", error),
