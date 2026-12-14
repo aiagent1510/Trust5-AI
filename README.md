@@ -45,7 +45,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider failover error classification and vector-similarity edge cases. The same tests run automatically in GitHub Actions before every extension build.
+The Node test suite covers provider failover error classification, vector-similarity edge cases and spoken-response text cleanup/chunking. The same tests run automatically in GitHub Actions before every extension build.
 
 ## Configure a provider
 
