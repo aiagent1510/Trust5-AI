@@ -50,6 +50,7 @@ export class EnvironmentManager {
         } catch (error) {
             console.error("[EnvironmentManager] Screenshot error:", error);
             this.communications.errorMessage();
+            throw error;
         }
     }
 
