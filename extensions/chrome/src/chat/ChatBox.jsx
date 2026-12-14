@@ -46,6 +46,7 @@ const ChatBox = ({
     const [workTasks, setWorkTasks] = useState([]);
     const [workQueueOpen, setWorkQueueOpen] = useState(false);
     const [workQueueError, setWorkQueueError] = useState("");
+    const [workQueueNotice, setWorkQueueNotice] = useState("");
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -86,8 +87,8 @@ const ChatBox = ({
             }
             await refreshWorkTasks();
         } catch (error) {
-            setWorkQueueError(error.message || "Could not update this task.");
             await refreshWorkTasks();
+            setWorkQueueError(error.message || "Could not update this task.");
         }
     };
 
@@ -306,7 +307,7 @@ const ChatBox = ({
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
         if (workMode === "work") {
-            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) setWorkQueueError(""); } catch (syncError) { setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice("Accepted by Windows Companion · queued, not yet executing."); } else { setWorkQueueNotice("Saved locally · pair the Windows Companion in Settings to sync this task."); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -348,7 +349,7 @@ const ChatBox = ({
             {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings to sync tasks to its persistent queue. AI execution while Chrome is closed is still being built.</div>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
                 <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
-                {workQueueError && <p role="alert">{workQueueError}</p>}
+                {workQueueError && <p role="alert">{workQueueError}</p>}{workQueueNotice && <p role="status">{workQueueNotice}</p>}
                 {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
                     <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · attempts {task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
                     <div className="trust5-task-actions">
