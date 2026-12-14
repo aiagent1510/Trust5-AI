@@ -104,6 +104,8 @@ export default function Options() {
                 if (!loaded.activeModelProfileId || !initialProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
                     loaded.activeModelProfileId = initialProfiles[0]?.id || "";
                 }
+                const initiallySelected = initialProfiles.find((profile) => profile.id === loaded.activeModelProfileId);
+                if (initiallySelected) loaded.provider = initiallySelected.provider;
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
@@ -204,6 +206,7 @@ export default function Options() {
 
     const updateModelProfile = (profileId, patch) => {
         setModelProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, ...patch } : profile));
+        if (profileId === settings.activeModelProfileId && patch.provider) update("provider", patch.provider);
         setProfileTestStates((current) => ({ ...current, [profileId]: "Configuration changed · test again before relying on this model." }));
     };
 
@@ -218,6 +221,7 @@ export default function Options() {
         const profile = createModelProfile("ollama", id, "New local model");
         setModelProfiles((current) => [...current, profile]);
         update("activeModelProfileId", id);
+        update("provider", profile.provider);
         setStatus("New model profile added. Configure it, test it, then save settings.");
     };
 
@@ -228,6 +232,7 @@ export default function Options() {
         const copy = { ...source, id, name: source.name + " copy" };
         setModelProfiles((current) => [...current, copy]);
         update("activeModelProfileId", id);
+        update("provider", copy.provider);
         setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
         setStatus("Profile duplicated. Change its settings and save when ready.");
     };
@@ -241,6 +246,7 @@ export default function Options() {
         const remaining = modelProfiles.filter((profile) => profile.id !== removedId);
         setModelProfiles(remaining);
         update("activeModelProfileId", remaining[0]?.id || "");
+        if (remaining[0]) update("provider", remaining[0].provider);
         setProfileTestStates((current) => {
             const next = { ...current };
             delete next[removedId];
@@ -254,6 +260,7 @@ export default function Options() {
         const selected = modelProfiles.find((profile) => profile.id === profileId);
         if (!selected) return;
         update("activeModelProfileId", profileId);
+        update("provider", selected.provider);
         setModels([]);
         setPullStatus("");
         try {
