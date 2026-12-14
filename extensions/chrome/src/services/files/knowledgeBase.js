@@ -239,6 +239,10 @@ export async function searchKnowledgeBase(query, options = {}) {
                 totalChunksRequest.onsuccess = () => resolve(totalChunksRequest.result || 0);
                 totalChunksRequest.onerror = () => reject(totalChunksRequest.error);
             }),
+            semanticChunksRequest ? new Promise((resolve, reject) => {
+                semanticChunksRequest.onsuccess = () => resolve(semanticChunksRequest.result || []);
+                semanticChunksRequest.onerror = () => reject(semanticChunksRequest.error);
+            }) : Promise.resolve([]),
         ]);
         const candidates = termResults.flatMap((item) => item.matches);
         const semanticCandidates = queryVector ? semanticChunks
