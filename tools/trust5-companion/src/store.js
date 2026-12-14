@@ -2,18 +2,18 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 
-const DATA_DIR = process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion");
-const QUEUE_FILE = path.join(DATA_DIR, "queue.json");
+function getDataDir() { return process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion"); }
+function getQueueFile() { return path.join(getDataDir(), "queue.json"); }
 const VALID = new Set(["queued", "paused", "running", "completed", "failed", "cancelled"]);
 const MAX_TASKS = 500;
 
 async function ensureData() {
-    await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+    await fs.mkdir(getDataDir(), { recursive: true, mode: 0o700 });
 }
 async function readTasks() {
     await ensureData();
     try {
-        const parsed = JSON.parse(await fs.readFile(QUEUE_FILE, "utf8"));
+        const parsed = JSON.parse(await fs.readFile(getQueueFile(), "utf8"));
         return Array.isArray(parsed) ? parsed.filter((t) => t && typeof t.id === "string" && VALID.has(t.status)).slice(-MAX_TASKS) : [];
     } catch (error) {
         if (error.code === "ENOENT") return [];
@@ -23,9 +23,10 @@ async function readTasks() {
 async function writeTasks(tasks) {
     await ensureData();
     const bounded = tasks.slice(-MAX_TASKS);
-    const temp = QUEUE_FILE + ".tmp";
+    const queueFile = getQueueFile();
+    const temp = queueFile + ".tmp";
     await fs.writeFile(temp, JSON.stringify(bounded, null, 2), { mode: 0o600 });
-    await fs.rename(temp, QUEUE_FILE);
+    await fs.rename(temp, queueFile);
     return bounded;
 }
 async function listTasks() {
@@ -86,4 +87,4 @@ async function stopAll() {
     await writeTasks(next);
     return stopped;
 }
-module.exports = { DATA_DIR, listTasks, addTask, changeTask, stopAll };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll };
