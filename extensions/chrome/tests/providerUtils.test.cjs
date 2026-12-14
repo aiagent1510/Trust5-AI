@@ -95,3 +95,16 @@ test("GPT-Live transcript events identify caller and assistant captions", () => 
     });
     assert.equal(parseLiveTranscriptEvent({ type: "session.closed" }), null);
 });
+
+
+const { validateLiveSessionUrl } = require("../src/services/voice/voiceUtils.cjs");
+
+test("live voice session URLs require HTTPS or loopback HTTP", () => {
+    assert.equal(validateLiveSessionUrl("https://voice.example.com/api/session"), "https://voice.example.com/api/session");
+    assert.equal(validateLiveSessionUrl("http://127.0.0.1:3215/api/session"), "http://127.0.0.1:3215/api/session");
+    assert.equal(validateLiveSessionUrl("http://localhost:3215/api/session"), "http://localhost:3215/api/session");
+    assert.throws(() => validateLiveSessionUrl("http://192.168.1.10:3215/api/session"), /HTTPS/);
+    assert.throws(() => validateLiveSessionUrl("javascript:alert(1)"), /valid HTTPS/);
+    assert.throws(() => validateLiveSessionUrl("https://user:pass@voice.example.com/session"), /HTTPS/);
+    assert.throws(() => validateLiveSessionUrl("https://voice.example.com/session#token"), /HTTPS/);
+});
