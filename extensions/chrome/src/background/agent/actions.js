@@ -147,6 +147,8 @@ export class ActionHandler {
                 `[ActionHandler] Error executing action ${action.name}:`,
                 error
             );
+            // Never report a failed browser action as a successful empty result.
+            throw error;
         }
     }
 
