@@ -123,10 +123,7 @@ export class ActionHandler {
                     return [result, resultType];
 
                 default:
-                    console.log(
-                        `[ActionHandler] Unknown action: ${processedAction.name}`
-                    );
-                    validStatus = true;
+                    throw new Error("Unsupported browser action: " + processedAction.name);
             }
 
             // Send reference for action taken
