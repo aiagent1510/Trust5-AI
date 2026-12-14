@@ -336,7 +336,11 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            <div className="options-button-container">
+            <header className="trust5-chat-header">
+                <div className="trust5-chat-brand"><img src="images/icon128.png" alt="" /><span>Trust5</span><small>AI assistant</small></div>
+                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Trust5 settings" aria-label="Trust5 settings"><SettingsSvg /></button>
+            </header>
+            <div className="options-button-container" hidden>
                 <div className="options-button" onClick={openOptionsPage} title="Trust5 settings">
                     <SettingsSvg />
                 </div>
