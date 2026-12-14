@@ -4,7 +4,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 
 ## Current build
 
-Current product version: **0.1.0**. The latest dependency cleanup removed unused vulnerable build tools; CI reports zero npm audit vulnerabilities and a successful webpack build.
+Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
 - Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
@@ -37,6 +37,15 @@ npm run build
 The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. Download the newest successful `trust5-chrome-extension` artifact from [GitHub Actions](https://github.com/aiagent1510/Trust5-AI/actions). Open a successful Chrome extension build, expand **Artifacts**, and download the ZIP.
 
 To update after pulling changes, run the build again and press Reload on the extension card.
+
+### Run regression tests
+
+```powershell
+cd extensions/chrome
+npm test
+```
+
+The Node test suite covers provider failover error classification and vector-similarity edge cases. The same tests run automatically in GitHub Actions before every extension build.
 
 ## Configure a provider
 
@@ -80,7 +89,7 @@ Failover is disabled by default. It retries quota/rate-limit and temporary avail
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library currently performs local text extraction and lexical relevance ranking over indexed chunks; it is not yet a semantic/vector database. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, semantic embeddings, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. Voice input and spoken output currently use browser speech APIs; natural real-time speech-to-speech, interruption handling and provider-independent live voice are not yet implemented. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 
