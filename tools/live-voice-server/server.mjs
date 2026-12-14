@@ -1,0 +1,106 @@
+import http from "node:http";
+
+const HOST = "127.0.0.1";
+const PORT = Number(process.env.TRUST5_LIVE_PORT || 3215);
+const API_KEY = process.env.OPENAI_API_KEY;
+const ALLOWED_ORIGIN = process.env.TRUST5_EXTENSION_ORIGIN;
+const MODEL = "gpt-live-1.1";
+const INSTRUCTIONS = process.env.TRUST5_LIVE_INSTRUCTIONS ||
+    "You are Trust5, a natural, friendly and capable voice assistant. Speak clearly and conversationally. Keep answers concise unless detail is requested. Ask one question at a time. Be honest about uncertainty.";
+
+function send(response, status, payload, origin) {
+    response.writeHead(status, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": origin,
+        "Vary": "Origin",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "X-Content-Type-Options": "nosniff",
+    });
+    response.end(JSON.stringify(payload));
+}
+
+const server = http.createServer(async (request, response) => {
+    const origin = request.headers.origin || "";
+    if (!ALLOWED_ORIGIN || origin !== ALLOWED_ORIGIN) {
+        send(response, 403, { error: "Set TRUST5_EXTENSION_ORIGIN to the exact installed extension origin." }, origin || "null");
+        return;
+    }
+    if (request.method === "OPTIONS") {
+        send(response, 204, {}, origin);
+        return;
+    }
+    if (request.method !== "POST" || request.url !== "/api/session") {
+        send(response, 404, { error: "Not found" }, origin);
+        return;
+    }
+    if (!API_KEY) {
+        send(response, 503, { error: "OPENAI_API_KEY is not configured on the local voice server." }, origin);
+        return;
+    }
+    if (!String(request.headers["content-type"] || "").includes("application/json")) {
+        send(response, 415, { error: "Expected application/json." }, origin);
+        return;
+    }
+
+    let body = "";
+    try {
+        for await (const chunk of request) {
+            body += chunk;
+            if (Buffer.byteLength(body, "utf8") > 1024 * 1024) {
+                send(response, 413, { error: "SDP request is too large." }, origin);
+                return;
+            }
+        }
+        const payload = JSON.parse(body);
+        const sdp = payload?.sdp;
+        if (typeof sdp !== "string" || !sdp.trim().startsWith("v=0")) {
+            send(response, 400, { error: "A valid WebRTC SDP offer is required." }, origin);
+            return;
+        }
+
+        const upstream = await fetch("https://api.openai.com/v1/live/sessions", {
+            method: "POST",
+            headers: {
+                Authorization: "Bearer " + API_KEY,
+                "Content-Type": "application/json",
+                Accept: "application/json",
+            },
+            body: JSON.stringify({
+                session: { model: MODEL, instructions: INSTRUCTIONS },
+                transport: { type: "webrtc", sdp },
+            }),
+            signal: AbortSignal.timeout(60000),
+        });
+        const text = await upstream.text();
+        if (!upstream.ok) {
+            // Do not expose upstream headers, credentials or raw request data.
+            let detail = "The live voice provider could not create a session.";
+            try {
+                const parsed = JSON.parse(text);
+                detail = parsed?.error?.message || parsed?.error || detail;
+            } catch (_) { /* use safe generic error */ }
+            send(response, upstream.status, { error: String(detail).slice(0, 300) }, origin);
+            return;
+        }
+        let result;
+        try { result = JSON.parse(text); } catch (_) {
+            send(response, 502, { error: "The live voice provider returned an invalid session response." }, origin);
+            return;
+        }
+        if (!result?.transport?.sdp) {
+            send(response, 502, { error: "The live voice provider did not return an SDP answer." }, origin);
+            return;
+        }
+        send(response, 201, result, origin);
+    } catch (error) {
+        const status = error instanceof SyntaxError ? 400 : 502;
+        send(response, status, { error: error instanceof SyntaxError ? "Invalid JSON request." : "Could not create the live voice session." }, origin);
+    }
+});
+
+server.listen(PORT, HOST, () => {
+    console.log("Trust5 live voice session server listening on http://" + HOST + ":" + PORT);
+    console.log("Allowed extension origin: " + (ALLOWED_ORIGIN || "(not configured)"));
+});
