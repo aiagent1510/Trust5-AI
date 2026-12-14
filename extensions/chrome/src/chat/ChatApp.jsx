@@ -366,16 +366,22 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            <header className="trust5-chat-header">
-                <div className="trust5-chat-brand"><span>Trust5</span><small>AI assistant</small></div>
-                <span className="trust5-active-model" title="Active model profile used by Assistant Chat">{activeModelLabel}</span>
-                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Trust5 settings" aria-label="Trust5 settings"><SettingsSvg /></button>
-            </header>
-            <div className="options-button-container" hidden>
-                <div className="options-button" onClick={openOptionsPage} title="Trust5 settings">
-                    <SettingsSvg />
+            {!initializedChat && (
+                <div className="options-button-container">
+                    <div
+                        className="options-button"
+                        onClick={openOptionsPage}
+                        title={`Trust5 settings · ${activeModelLabel}`}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") openOptionsPage();
+                        }}
+                    >
+                        <SettingsSvg />
+                    </div>
                 </div>
-            </div>
+            )}
 
             <div className="messages-container">
                 {messages.map((msg, index) => {
