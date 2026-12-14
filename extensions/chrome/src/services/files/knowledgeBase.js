@@ -101,7 +101,7 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
                 documentName: file.name,
                 index,
                 content: piece.content,
-                terms: [...new Set(tokenize(piece.content))],
+                terms: tokenize(piece.content),
             });
         });
         await transactionDone(tx);
@@ -160,32 +160,45 @@ export async function searchKnowledgeBase(query, options = {}) {
     try {
         const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
         const chunkIndex = tx.objectStore(CHUNKS).index("terms");
-        const requests = terms.slice(0, 10).map((term) => {
-            const request = chunkIndex.getAll(IDBKeyRange.only(term), 250);
-            return new Promise((resolve, reject) => {
-                request.onsuccess = () => resolve(request.result || []);
-                request.onerror = () => reject(request.error);
-            });
+        const selectedTerms = terms.slice(0, 10);
+        const requests = selectedTerms.map((term) => {
+            const range = IDBKeyRange.only(term);
+            const matches = chunkIndex.getAll(range, 250);
+            const frequency = chunkIndex.count(range);
+            return {
+                matches: new Promise((resolve, reject) => {
+                    matches.onsuccess = () => resolve(matches.result || []);
+                    matches.onerror = () => reject(matches.error);
+                }),
+                frequency: new Promise((resolve, reject) => {
+                    frequency.onsuccess = () => resolve(frequency.result || 0);
+                    frequency.onerror = () => reject(frequency.error);
+                }),
+            };
         });
         const documentRequest = tx.objectStore(DOCUMENTS).getAll();
-        const [candidateSets, documents] = await Promise.all([
-            Promise.all(requests),
+        const totalChunksRequest = tx.objectStore(CHUNKS).count();
+        const [termResults, documents, totalChunks] = await Promise.all([
+            Promise.all(requests.map(async (request) => ({
+                matches: await request.matches,
+                frequency: await request.frequency,
+            }))),
             new Promise((resolve, reject) => {
                 documentRequest.onsuccess = () => resolve(documentRequest.result || []);
                 documentRequest.onerror = () => reject(documentRequest.error);
             }),
+            new Promise((resolve, reject) => {
+                totalChunksRequest.onsuccess = () => resolve(totalChunksRequest.result || 0);
+                totalChunksRequest.onerror = () => reject(totalChunksRequest.error);
+            }),
         ]);
-        const candidates = candidateSets.flat();
+        const candidates = termResults.flatMap((item) => item.matches);
         const uniqueChunks = new Map(candidates.map((chunk) => [chunk.id, chunk]));
         const chunks = [...uniqueChunks.values()];
         if (!chunks.length) return [];
+        const globalDocumentFrequency = new Map(selectedTerms.map((term, index) => [term, termResults[index].frequency]));
         const documentMap = new Map(documents.map((doc) => [doc.id, doc]));
-        const documentFrequency = new Map();
-        chunks.forEach((chunk) => {
-            const unique = new Set(chunk.terms || tokenize(chunk.content));
-            unique.forEach((term) => documentFrequency.set(term, (documentFrequency.get(term) || 0) + 1));
-        });
-        const total = chunks.length;
+        const total = Math.max(1, totalChunks);
         const scored = chunks.map((chunk) => {
             const chunkTerms = chunk.terms || tokenize(chunk.content);
             const frequencies = new Map();
@@ -194,7 +207,7 @@ export async function searchKnowledgeBase(query, options = {}) {
             terms.forEach((term) => {
                 const tf = frequencies.get(term) || 0;
                 if (!tf) return;
-                const df = documentFrequency.get(term) || 0;
+                const df = globalDocumentFrequency.get(term) || 0;
                 const idf = Math.log(1 + (total - df + 0.5) / (df + 0.5));
                 score += idf * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * chunkTerms.length / 220));
             });
