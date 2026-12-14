@@ -63,7 +63,12 @@ export class CUAgent {
         const finish = () => {
             if (finished) return;
             finished = true;
-            this.communications.finishRun();
+            try {
+                this.communications.finishRun();
+            } catch (error) {
+                // UI notification failures must never leave the agent marked busy.
+                console.error("[CUAgent] Could not send run-finished notification:", error);
+            }
         };
 
         try {
@@ -173,7 +178,11 @@ export class CUAgent {
         console.log("[CUAgent] Stopping agent operation");
 
         this.cancelRequest = true;
-        await this.performStopCleanup();
+        try {
+            await this.performStopCleanup();
+        } catch (error) {
+            console.error("[CUAgent] Stop cleanup failed:", error);
+        }
     }
 
     /**
