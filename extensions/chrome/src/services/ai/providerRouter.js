@@ -16,9 +16,9 @@ const DEFAULTS = {
     embeddingModel: "nomic-embed-text",
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
-    openaiModel: "gpt-4o-mini",
-    anthropicModel: "claude-3-7-sonnet-20250219",
-    geminiModel: "gemini-2.5-flash",
+    openaiModel: "gpt-6.2-sol",
+    anthropicModel: "claude-sonnet-5-5",
+    geminiModel: "gemini-3.8-flash",
     temperature: 0.7,
     maxTokens: 4096,
     systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
@@ -164,7 +164,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
     }
 
     if (selected.provider === "anthropic") {
-        data = await requestJson("https://api.anthropic.com/v1/models?limit=100", {
+        data = await requestJson("https://api.anthropic.com/v1/models?limit=1000&lifecycle%5B%5D=active", {
             method: "GET",
             headers: {
                 "x-api-key": key,
@@ -185,7 +185,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
             headers: { "x-goog-api-key": key },
         }, "Gemini model list");
         return (Array.isArray(data.models) ? data.models : [])
-            .filter((item) => !Array.isArray(item.supportedGenerationMethods) || item.supportedGenerationMethods.includes("generateContent"))
+            .filter((item) => Array.isArray(item.supportedGenerationMethods) && item.supportedGenerationMethods.includes("generateContent"))
             .map((item) => {
                 const name = String(item.name || "").replace(/^models\//, "");
                 return name ? { name, displayName: item.displayName || name, description: item.description || "" } : null;
