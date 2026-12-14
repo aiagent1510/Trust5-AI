@@ -25,6 +25,9 @@ const defaults = {
     handsFree: false
 };
 
+const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible"];
+const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
+
 const keyFields = [
     { key: "openai", label: "OpenAI API key" },
     { key: "anthropic", label: "Anthropic API key" },
@@ -34,6 +37,7 @@ const keyFields = [
 
 export default function Options() {
     const [settings, setSettings] = useState(defaults);
+    const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [keys, setKeys] = useState({});
     const [draftKeys, setDraftKeys] = useState({});
     const [models, setModels] = useState([]);
@@ -60,6 +64,7 @@ export default function Options() {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
                 setSettings(loaded);
+                setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
                 for (const field of keyFields) {
                     saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
@@ -78,7 +83,9 @@ export default function Options() {
         setBusy(true);
         setStatus("Saving securely…");
         try {
-            for (const [key, value] of Object.entries(settings)) {
+            const settingsToSave = { ...settings, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            setSettings(settingsToSave);
+            for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
             for (const [key, value] of Object.entries(draftKeys)) {
@@ -186,8 +193,8 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.autoFailover} onChange={(e) => update("autoFailover", e.target.checked)} /> Enable automatic provider switching</label>
                     <label>Backup providers · enter names in priority order, separated by commas</label>
-                    <input value={(settings.fallbackProviders || []).join(", ")} onChange={(e) => update("fallbackProviders", e.target.value.split(",").map((item) => item.trim().toLowerCase()).filter((item, index, all) => item && all.indexOf(item) === index && ["ollama", "gemini", "openai", "anthropic", "openai-compatible"].includes(item)))} placeholder="gemini, openai, anthropic, ollama" />
-                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible. Trust5 skips backups without the required API key or local model configuration.</p>
+                    <input value={fallbackProviderText} onChange={(e) => setFallbackProviderText(e.target.value)} placeholder="gemini, openai, anthropic, ollama" />
+                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible. Separate providers with commas; order sets priority. Unknown names are ignored when saved. Trust5 skips backups without the required API key or local model configuration.</p>
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
