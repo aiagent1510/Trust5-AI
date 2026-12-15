@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
+import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
@@ -53,6 +53,7 @@ export default function Options() {
     const [newModelProvider, setNewModelProvider] = useState("ollama");
     const [profileTestStates, setProfileTestStates] = useState({});
     const [testingProfileId, setTestingProfileId] = useState("");
+    const capabilityTestAbort = useRef(null);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -290,19 +291,45 @@ export default function Options() {
     const testCurrentModel = async () => {
         const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
         if (!selected) return;
+        const controller = new AbortController();
+        capabilityTestAbort.current = controller;
         setTestingProfileId(selected.id);
-        setProfileTestStates((current) => ({ ...current, [selected.id]: "Sending a live test request…" }));
+        setProfileTestStates((current) => ({ ...current, [selected.id]: "Starting capability checks…" }));
         try {
             const normalized = normalizeModelProfile(selected);
             const keyName = apiKeyNameForProvider(normalized.provider);
-            const result = await testModelProfile(normalized, keyName ? draftKeys[keyName] || "" : "");
-            const preview = result.response.length > 90 ? result.response.slice(0, 87) + "…" : result.response;
-            setProfileTestStates((current) => ({ ...current, [selected.id]: "Connected · " + result.provider + " · " + result.model + " · “" + preview + "”" }));
+            const result = await testModelProfileCapabilities(
+                normalized,
+                keyName ? draftKeys[keyName] || "" : "",
+                {
+                    signal: controller.signal,
+                    onProgress: ({ stage, status, detail }) => {
+                        const label = stage === "text" ? "Text" : stage === "tools" ? "Tool calling" : "Vision";
+                        setProfileTestStates((current) => ({
+                            ...current,
+                            [selected.id]: label + " · " + status + (detail ? " · " + detail : ""),
+                        }));
+                    },
+                }
+            );
+            const summary = ["text", "tools", "vision"].map((key) => {
+                const label = key === "text" ? "Text" : key === "tools" ? "Tools" : "Vision";
+                return label + ": " + result.results[key];
+            }).join(" · ");
+            setProfileTestStates((current) => ({ ...current, [selected.id]: result.overall.toUpperCase() + " · " + summary }));
         } catch (error) {
-            setProfileTestStates((current) => ({ ...current, [selected.id]: "Test failed · " + error.message }));
+            setProfileTestStates((current) => ({
+                ...current,
+                [selected.id]: error.name === "AbortError" ? "Test cancelled." : "Test failed · " + error.message,
+            }));
         } finally {
+            if (capabilityTestAbort.current === controller) capabilityTestAbort.current = null;
             setTestingProfileId("");
         }
+    };
+
+    const cancelCapabilityTest = () => {
+        capabilityTestAbort.current?.abort();
     };
 
     const downloadModel = async () => {
@@ -443,8 +470,9 @@ export default function Options() {
                             {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
                         </>}
                         <div className="trust5-profile-test">
-                            <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing model…" : "Test model connection"}</button>
-                            <span role="status" aria-live="polite">{activeTestStatus || "Not tested yet. Test sends a short live prompt and confirms a text response."}</span>
+                            <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing capabilities…" : "Test model capabilities"}</button>
+                            {testingProfileId === activeProfile.id && <button type="button" onClick={cancelCapabilityTest}>Cancel test</button>}
+                            <span role="status" aria-live="polite">{activeTestStatus || "Runs live text, tool-calling and vision checks. Results show what this exact model can actually do."}</span>
                         </div>
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
                         <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
