@@ -489,6 +489,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
         ...(message.images ? { images: normalizeImageAttachments(message.images) } : {}),
         ...(message.tool_calls ? { tool_calls: message.tool_calls } : {}),
         ...(message.tool_call_id ? { tool_call_id: message.tool_call_id } : {}),
+        ...(message.name ? { name: message.name } : {}),
     }));
     const normalizedTools = tools.map((tool) => tool.type === "function" ? tool : ({
         type: "function", function: { name: tool.name, description: tool.description || "", parameters: tool.parameters || { type: "object", properties: {} } },
@@ -505,6 +506,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
                     ...(m.images?.length ? { images: imagesForOllama(m).images } : {}),
                     ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}),
                     ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
+                    ...(m.name ? { name: m.name } : {}),
                 })),
                 tools: normalizedTools, stream: false, options: { temperature, num_predict: maxTokens },
             }),
@@ -550,6 +552,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
         const data = await requestJson("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
             method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify({
+                systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
                 contents: history.filter((m) => m.role !== "system").map((m) => ({
                     role: m.role === "assistant" ? "model" : "user",
                     parts: [
