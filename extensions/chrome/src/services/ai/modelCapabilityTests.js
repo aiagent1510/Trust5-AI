@@ -4,7 +4,7 @@ import modelProfileUtils from "./modelProfiles.cjs";
 
 const { normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
 const KEYS = StorageCategoryEnum.ApiKeys;
-const BLUE_PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+const BLUE_PIXEL = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJklEQVR4nO3NsQkAAAjAsP7/tF7hIASyp5pjAoFAIBAIBAKB4Emw";
 
 async function getKey(provider) {
     const name = apiKeyNameForProvider(provider);
