@@ -79,7 +79,7 @@ export async function testModelCapabilities(profile, apiKeyOverride = "") {
             if (!reply) throw new Error("Ollama accepted the image request but returned no text.");
             if (/blue/i.test(reply)) return data;
             const error = new Error("Image request was accepted, but the model did not identify the blue test image. Vision is not confirmed.");
-            error.status = 422;
+            error.status = 0;
             throw error;
         });
         await run("tools", async () => {
