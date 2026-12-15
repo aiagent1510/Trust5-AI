@@ -3,6 +3,7 @@ import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
+import { testModelCapabilities } from "../services/ai/modelCapabilityTests";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
@@ -53,6 +54,8 @@ export default function Options() {
     const [newModelProvider, setNewModelProvider] = useState("ollama");
     const [profileTestStates, setProfileTestStates] = useState({});
     const [testingProfileId, setTestingProfileId] = useState("");
+    const [capabilityTestId, setCapabilityTestId] = useState("");
+    const [capabilityStates, setCapabilityStates] = useState({});
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -305,6 +308,24 @@ export default function Options() {
         }
     };
 
+    const testCurrentCapabilities = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected) return;
+        setCapabilityTestId(selected.id);
+        setCapabilityStates((current) => ({ ...current, [selected.id]: { loading: true } }));
+        try {
+            const normalized = normalizeModelProfile(selected);
+            const keyName = apiKeyNameForProvider(normalized.provider);
+            await testModelProfile(normalized, keyName ? draftKeys[keyName] || "" : "");
+            const result = await testModelCapabilities(normalized, keyName ? draftKeys[keyName] || "" : "");
+            setCapabilityStates((current) => ({ ...current, [selected.id]: result }));
+        } catch (error) {
+            setCapabilityStates((current) => ({ ...current, [selected.id]: { error: error.message } }));
+        } finally {
+            setCapabilityTestId("");
+        }
+    };
+
     const downloadModel = async () => {
         const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
         if (!selected || selected.provider !== "ollama") {
@@ -445,6 +466,21 @@ export default function Options() {
                         <div className="trust5-profile-test">
                             <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing model…" : "Test model connection"}</button>
                             <span role="status" aria-live="polite">{activeTestStatus || "Not tested yet. Test sends a short live prompt and confirms a text response."}</span>
+                        </div>
+                        <div className="trust5-capability-test">
+                            <button type="button" className="secondary" onClick={testCurrentCapabilities} disabled={capabilityTestId === activeProfile.id || busy || !activeProfile.model?.trim()}>{capabilityTestId === activeProfile.id ? "Checking capabilities…" : "Test vision & tool use"}</button>
+                            <span className="trust5-footnote">Runs live image-input and function-call tests against this exact model. A successful text test alone does not prove these features work.</span>
+                            {capabilityStates[activeProfile.id] && !capabilityStates[activeProfile.id].loading && <div className="trust5-capability-results" role="status" aria-live="polite">
+                                {capabilityStates[activeProfile.id].error ? <p>Capability test failed: {capabilityStates[activeProfile.id].error}</p> : <>
+                                    <strong>Live capability results · {activeProfile.model}</strong>
+                                    {["text", "vision", "tools"].map((kind) => {
+                                        const item = capabilityStates[activeProfile.id][kind] || { status: "unknown", detail: "Not tested." };
+                                        const label = kind === "tools" ? "Browser/tool calling" : kind === "vision" ? "Image understanding" : "Text chat";
+                                        return <div className="trust5-capability-row" key={kind}><span>{label}</span><strong className={"trust5-capability-" + item.status}>{item.status === "supported" ? "Confirmed" : item.status === "unsupported" ? "Not supported" : "Not confirmed"}</strong><small>{item.detail}</small></div>;
+                                    })}
+                                    <small>Tested {new Date(capabilityStates[activeProfile.id].testedAt).toLocaleString()}</small>
+                                </>}
+                            </div>}
                         </div>
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
                         <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
