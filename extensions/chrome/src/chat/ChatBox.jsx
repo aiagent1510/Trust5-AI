@@ -163,11 +163,12 @@ const ChatBox = ({
         const caps = modelCapabilities[String(profile.id)] || profile.capabilities || {};
         const capabilityBadges = [
             ["text", "Text"], ["tools", "Tools"], ["vision", "Vision"],
-        ].filter(([key]) => ["supported", "passed", "ok", "true"].includes(String(caps[key] || "").toLowerCase()));
+        ].map(([key, label]) => ({ key, label, status: String(caps[key] || "").toLowerCase() }))
+            .filter((item) => ["pass", "supported", "passed", "ok", "true", "fail", "warn"].includes(item.status));
         return <div className={"trust5-model-option" + (String(profile.id) === String(activeProfileId) ? " is-active" : "")} key={profile.id}>
             <button type="button" className="trust5-model-option-main" onClick={() => changeActiveModel(profile.id)} disabled={switchingModel}>
                 <span className="trust5-model-option-copy"><strong>{profile.name}</strong><small>{getProviderLabel(profile.provider)} · {profile.model}</small>
-                    {capabilityBadges.length > 0 && <span className="trust5-model-capabilities">{capabilityBadges.map(([key, label]) => <span key={key}>{label}</span>)}</span>}
+                    {capabilityBadges.length > 0 && <span className="trust5-model-capabilities">{capabilityBadges.map(({ key, label, status }) => <span className={"is-" + (["pass", "supported", "passed", "ok", "true"].includes(status) ? "pass" : status)} key={key}>{label}{["fail", "warn"].includes(status) ? " · " + status : ""}</span>)}</span>}
                 </span>
                 {String(profile.id) === String(activeProfileId) && <span className="trust5-model-active-mark" aria-label="Active model">✓</span>}
             </button>
