@@ -100,3 +100,119 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions{justify-content:stretch}
  .trust5-profile-actions button{flex:1}
 }
+
+
+/* Trust5 visual refresh — consistent, calmer product styling. */
+:root {
+  color-scheme: light;
+  --t5-ink: #202a33;
+  --t5-muted: #697783;
+  --t5-line: #e4e9ed;
+  --t5-surface: #ffffff;
+  --t5-canvas: #f5f7f8;
+  --t5-accent: #147d73;
+  --t5-accent-dark: #0f625b;
+  --t5-focus: rgba(20,125,115,.18);
+}
+body { background: var(--t5-canvas); color: var(--t5-ink); }
+.trust5-settings { background: var(--t5-canvas); color: var(--t5-ink); }
+.trust5-sidebar {
+  width: 252px;
+  padding: 28px 14px 22px;
+  background: #fbfcfc;
+  border-right: 1px solid var(--t5-line);
+}
+.trust5-brand { margin: 0 12px 34px; }
+.trust5-brand strong { font-size: 22px; letter-spacing: -.7px; color: #18242c; }
+.trust5-brand small { color: #87939b; font-size: 11px; letter-spacing: .02em; }
+.trust5-sidebar-nav { gap: 5px; }
+.trust5-nav-item {
+  display: flex !important;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px 13px !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  color: #596771 !important;
+  font-size: 13px !important;
+  font-weight: 550 !important;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.trust5-nav-item:hover { background: #f0f4f4 !important; color: #26343d !important; }
+.trust5-nav-item.active {
+  padding-left: 13px !important;
+  border: 1px solid #dcebe8 !important;
+  border-left: 1px solid #dcebe8 !important;
+  background: #eaf4f2 !important;
+  color: var(--t5-accent-dark) !important;
+  font-weight: 650 !important;
+}
+.trust5-nav-note { margin: 22px 12px; color: #8a969d; font-size: 11px; }
+.trust5-main { width: min(100%, 1120px); padding: 42px 48px 64px; }
+.trust5-header { align-items: center; margin-bottom: 30px; }
+.trust5-eyebrow { color: var(--t5-accent); font-size: 10px; letter-spacing: 1.65px; }
+.trust5-header h1 { color: #1d2a32; font-size: 30px; letter-spacing: -.85px; font-weight: 680; }
+.trust5-header p,.trust5-section-heading p { color: var(--t5-muted); font-size: 13px; line-height: 1.65; }
+.trust5-local-pill {
+  border: 1px solid #dce8e5; border-radius: 999px; padding: 7px 11px;
+  background: #f4faf8; color: #39776e; font-size: 9px; font-weight: 700;
+}
+.trust5-card {
+  margin-bottom: 18px; padding: 25px 26px;
+  border: 1px solid var(--t5-line); border-radius: 13px;
+  background: var(--t5-surface); box-shadow: 0 3px 14px rgba(25,43,54,.035);
+}
+.trust5-section-heading { margin-bottom: 21px; }
+.trust5-section-heading h2 { color: #25333c; font-size: 16px; letter-spacing: -.2px; }
+.trust5-settings label { color: #52616b; font-size: 11px; font-weight: 650; }
+.trust5-settings input:not([type=range]),.trust5-settings select,.trust5-settings textarea {
+  min-height: 41px; padding: 10px 12px; border: 1px solid #dce3e7;
+  border-radius: 8px; background: #fff; color: #26343d; font-size: 13px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.trust5-settings input:focus,.trust5-settings select:focus,.trust5-settings textarea:focus {
+  border-color: #78aaa2; box-shadow: 0 0 0 3px var(--t5-focus);
+}
+.trust5-settings button {
+  min-height: 38px; padding: 9px 14px; border: 1px solid var(--t5-accent);
+  border-radius: 8px; background: var(--t5-accent); color: #fff;
+  font-size: 12px; font-weight: 650; transition: transform .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.trust5-settings button:hover:not(:disabled) {
+  transform: translateY(-1px); background: var(--t5-accent-dark);
+  border-color: var(--t5-accent-dark); box-shadow: 0 3px 9px rgba(20,125,115,.16);
+}
+.trust5-settings button.secondary {
+  border-color: #dce3e7; background: #f8fafb; color: #475660;
+}
+.trust5-settings button.secondary:hover:not(:disabled) { background: #eef3f4; border-color: #cbd6dc; }
+.trust5-settings button.danger { border-color: #ead1d1; background: #fff; color: #a04444; }
+.trust5-key-row { border-top-color: #edf0f2; padding: 15px 0; }
+.trust5-key-label strong { color: #293841; font-size: 12px; }
+.trust5-key-label small,.trust5-footnote { color: #7b8991; }
+.trust5-grid { gap: 22px; }
+.trust5-savebar { margin-top: 12px; padding: 17px 0; }
+.trust5-savebar button { min-height: 42px; padding: 11px 23px; }
+.trust5-profile-choice { border-radius: 9px !important; border-color: #e1e7ea !important; }
+.trust5-profile-choice.active {
+  border-color: #9fc7bf !important; background: #f1f8f6 !important;
+  box-shadow: inset 3px 0 #268579;
+}
+.trust5-profile-choice.active em { color: #176e64; background: #e0f0ec; }
+.trust5-profile-summary,.trust5-profile-test,.trust5-new-model-row {
+  border-color: #e4e9ec; border-radius: 9px; background: #f8fafb;
+}
+.trust5-progress { border-color: #dce9e6; border-radius: 8px; background: #f2f8f6; color: #426a63; }
+.trust5-empty-profiles { border-color: #d7e1e5; border-radius: 9px; background: #fafcfc; }
+.trust5-backup-item { border-color: #e3e8eb; border-radius: 8px; background: #fafcfc; }
+@media(max-width:760px) {
+  .trust5-sidebar { width: 100%; padding: 14px 12px; }
+  .trust5-brand { margin: 0 8px 12px; }
+  .trust5-main { padding: 27px 20px 42px; }
+  .trust5-sidebar-nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:560px) {
+  .trust5-main { padding: 22px 13px 34px; }
+  .trust5-header h1 { font-size: 25px; }
+  .trust5-card { padding: 19px 16px; border-radius: 11px; }
+}
