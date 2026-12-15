@@ -105,7 +105,9 @@ export class CUAgent {
                 if (this.cancelRequest) break;
 
                 const actionPayload = this.parser.convertToActionData(realAction.input);
-                const [result, type] = state.isCopilotMode
+                // DOM reading is passive and remains available in Copilot mode.
+                // Mutating browser actions still require the existing Autopilot path.
+                const [result, type] = state.isCopilotMode && actionPayload.name !== "read_page"
                     ? await this.actions.copilotAction(actionPayload)
                     : await this.actions.sendAction(actionPayload);
 
