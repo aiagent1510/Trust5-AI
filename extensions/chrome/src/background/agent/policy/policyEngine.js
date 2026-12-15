@@ -10,14 +10,13 @@ const COMPUTER_TOOL = [{
         parameters: {
             type: "object",
             properties: {
-                action: { type: "string", enum: ["screenshot", "left_click", "double_click", "right_click", "middle_click", "mouse_move", "scroll", "left_click_drag", "type", "key", "hold_key", "wait", "cursor_position", "left_mouse_down", "left_mouse_up"] },
+                action: { type: "string", enum: ["screenshot", "left_click", "double_click", "triple_click", "right_click", "middle_click", "mouse_move", "scroll", "left_click_drag", "type", "key", "hold_key", "wait", "cursor_position", "left_mouse_down", "left_mouse_up"] },
                 coordinate: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2, description: "Screen coordinate [x,y] for mouse actions." },
                 text: { type: "string", description: "Text to type or key name to press." },
                 scroll_direction: { type: "string", enum: ["up", "down", "left", "right"] },
                 scroll_amount: { type: "number" },
                 duration: { type: "number" },
-                start_coordinate: { type: "array", items: { type: "number" } },
-                end_coordinate: { type: "array", items: { type: "number" } }
+                start_coordinate: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }
             },
             required: ["action"]
         }
