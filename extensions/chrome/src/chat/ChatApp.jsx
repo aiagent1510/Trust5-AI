@@ -401,13 +401,13 @@ const ChatApp = () => {
         if (imageAttachment && !isAssistantMode) {
             const warning = [...messagesRef.current, {
                 type: "sidekick",
-                content: "Screen vision is available in Assistant mode. Switch back from Browser Agent and send the capture again.",
+                content: "Image attachments are available in Assistant mode. Switch back from Browser Agent and send the image again.",
             }];
             messagesRef.current = warning;
             setMessages(warning);
             return;
         }
-        const visibleText = imageAttachment ? text + "\n\n[Screen capture attached]" : text;
+        const visibleText = imageAttachment ? text + "\n\n[Image attached]" : text;
         const history = [...messagesRef.current, { type: "user", content: visibleText }];
         messagesRef.current = history;
         setMessages(history);
@@ -429,8 +429,8 @@ const ChatApp = () => {
         const latestUserIndex = messages.map((item) => item.type).lastIndexOf("user");
         if (latestUserIndex < 0) return;
         const prompt = messages[latestUserIndex].content;
-        if (prompt.includes("[Screen capture attached]")) {
-            const notice = [...messages, { type: "action", content: "Screen captures are not stored with chat history. Share the screen and capture it again before regenerating this reply." }];
+        if (prompt.includes("[Image attached]")) {
+            const notice = [...messages, { type: "action", content: "Image attachments are not stored with chat history. Attach the image again before regenerating this reply." }];
             messagesRef.current = notice;
             setMessages(notice);
             return;
