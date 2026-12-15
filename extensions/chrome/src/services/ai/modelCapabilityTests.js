@@ -41,9 +41,9 @@ function openAIBase(profile) {
     return String(profile.baseUrl || (profile.provider === "openai" ? "https://api.openai.com/v1" : "")).replace(/\/+$/, "");
 }
 
-export async function testModelCapabilities(profile) {
+export async function testModelCapabilities(profile, apiKeyOverride = "") {
     const selected = normalizeModelProfile(profile);
-    const key = await getKey(selected.provider);
+    const key = String(apiKeyOverride || await getKey(selected.provider) || "").trim();
     const result = {
         provider: selected.provider,
         model: selected.model,
