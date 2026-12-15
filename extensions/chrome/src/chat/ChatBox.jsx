@@ -17,7 +17,7 @@ import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
 import { syncWorkTaskToCompanion, syncCompanionTaskAction } from "../services/work/companionClient";
 
-const { apiKeyNameForProvider } = modelProfileUtils;
+const { apiKeyNameForProvider, getProviderLabel } = modelProfileUtils;
 
 const ChatBox = ({
     isOperating,
@@ -60,8 +60,20 @@ const ChatBox = ({
     const [modelProfiles, setModelProfiles] = useState([]);
     const [activeProfileId, setActiveProfileId] = useState("");
     const [modelSwitchError, setModelSwitchError] = useState("");
+    const [modelMenuOpen, setModelMenuOpen] = useState(false);
+    const [modelSearch, setModelSearch] = useState("");
+    const [modelFavorites, setModelFavorites] = useState([]);
+    const [modelCapabilities, setModelCapabilities] = useState({});
+    const [switchingModel, setSwitchingModel] = useState(false);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
+    const selectedModelProfile = modelProfiles.find((profile) => String(profile.id) === String(activeProfileId));
+    const filteredModelProfiles = modelProfiles.filter((profile) => [profile.name, profile.model, getProviderLabel(profile.provider)].join(" ").toLowerCase().includes(modelSearch.trim().toLowerCase()));
+    const favouriteModelProfiles = filteredModelProfiles.filter((profile) => modelFavorites.includes(String(profile.id)));
+    const groupedModelProfiles = Object.entries(filteredModelProfiles.reduce((groups, profile) => {
+        (groups[profile.provider] ||= []).push(profile);
+        return groups;
+    }, {}));
 
     // Function to check API keys
     const checkApiKeys = async () => {
@@ -92,12 +104,16 @@ const ChatBox = ({
 
     const refreshModelProfiles = async () => {
         try {
-            const [profiles, activeId] = await Promise.all([
+            const [profiles, activeId, favorites, capabilities] = await Promise.all([
                 storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfiles"),
                 storageManager.getValue(StorageCategoryEnum.Preferences, "activeModelProfileId"),
+                storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfileFavorites"),
+                storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfileCapabilities"),
             ]);
             setModelProfiles(Array.isArray(profiles) ? profiles.filter((profile) => profile?.id && profile?.model) : []);
             setActiveProfileId(String(activeId || ""));
+            setModelFavorites(Array.isArray(favorites) ? favorites.map(String) : []);
+            setModelCapabilities(capabilities && typeof capabilities === "object" ? capabilities : {});
             setModelSwitchError("");
         } catch (error) {
             setModelSwitchError("Could not load model choices: " + error.message);
@@ -106,17 +122,57 @@ const ChatBox = ({
 
     const changeActiveModel = async (profileId) => {
         const profile = modelProfiles.find((item) => String(item.id) === String(profileId));
-        if (!profile) return;
-        setActiveProfileId(String(profile.id));
+        if (!profile || switchingModel) return;
+        const previousId = activeProfileId;
+        setSwitchingModel(true);
         setModelSwitchError("");
         try {
+            // Persist the complete selection before changing the visible active model.
             await storageManager.setValue(StorageCategoryEnum.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(StorageCategoryEnum.Preferences, "provider", profile.provider);
+            const verified = await getProviderSettings();
+            if (String(verified.activeModelProfileId) !== String(profile.id) || verified.provider !== profile.provider || verified.model !== profile.model) {
+                throw new Error("Trust5 could not verify that the selected model became active.");
+            }
+            setActiveProfileId(String(profile.id));
+            setModelMenuOpen(false);
+            setModelSearch("");
             await checkApiKeys();
         } catch (error) {
-            setModelSwitchError("Could not switch model: " + error.message);
+            setActiveProfileId(previousId);
+            setModelSwitchError("Model was not changed. " + (error.message || String(error)));
             await refreshModelProfiles();
+        } finally {
+            setSwitchingModel(false);
         }
+    };
+
+    const toggleModelFavorite = async (profileId) => {
+        const id = String(profileId);
+        const next = modelFavorites.includes(id) ? modelFavorites.filter((item) => item !== id) : [...modelFavorites, id];
+        setModelFavorites(next);
+        try {
+            await storageManager.setValue(StorageCategoryEnum.Preferences, "modelProfileFavorites", next);
+        } catch (error) {
+            setModelFavorites(modelFavorites);
+            setModelSwitchError("Could not save favourite: " + (error.message || String(error)));
+        }
+    };
+
+    const renderModelChoice = (profile) => {
+        const caps = modelCapabilities[String(profile.id)] || profile.capabilities || {};
+        const capabilityBadges = [
+            ["text", "Text"], ["tools", "Tools"], ["vision", "Vision"],
+        ].filter(([key]) => ["supported", "passed", "ok", "true"].includes(String(caps[key] || "").toLowerCase()));
+        return <div className={"trust5-model-option" + (String(profile.id) === String(activeProfileId) ? " is-active" : "")} key={profile.id}>
+            <button type="button" className="trust5-model-option-main" onClick={() => changeActiveModel(profile.id)} disabled={switchingModel}>
+                <span className="trust5-model-option-copy"><strong>{profile.name}</strong><small>{getProviderLabel(profile.provider)} · {profile.model}</small>
+                    {capabilityBadges.length > 0 && <span className="trust5-model-capabilities">{capabilityBadges.map(([key, label]) => <span key={key}>{label}</span>)}</span>}
+                </span>
+                {String(profile.id) === String(activeProfileId) && <span className="trust5-model-active-mark" aria-label="Active model">✓</span>}
+            </button>
+            <button type="button" className={"trust5-model-favorite" + (modelFavorites.includes(String(profile.id)) ? " is-favorite" : "")} onClick={() => toggleModelFavorite(profile.id)} aria-label={modelFavorites.includes(String(profile.id)) ? "Remove favourite" : "Add favourite"} title={modelFavorites.includes(String(profile.id)) ? "Remove favourite" : "Add to favourites"}>{modelFavorites.includes(String(profile.id)) ? "★" : "☆"}</button>
+        </div>;
     };
 
     const handleToolAction = (event) => {
@@ -646,9 +702,20 @@ const ChatBox = ({
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("queue")}><span>◷</span><span><strong>Work queue</strong><small>{workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length} active tasks</small></span></button>
                                         </div>}
                                     </div>
-                        {modelProfiles.length > 0 && <select className="trust5-model-select" value={activeProfileId} onChange={(event) => changeActiveModel(event.target.value)} aria-label="Active AI model" title="Switch the model used for new messages">
-                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}
-                        </select>}
+                        {modelProfiles.length > 0 && <div className="trust5-model-picker">
+                            <button type="button" className="trust5-model-picker-trigger" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => setModelMenuOpen((open) => !open)} disabled={switchingModel} title="Choose AI provider and model">
+                                <span className="trust5-model-picker-label"><strong>{selectedModelProfile?.name || "Choose model"}</strong><small>{selectedModelProfile ? getProviderLabel(selectedModelProfile.provider) + " · " + selectedModelProfile.model : "No active model"}</small></span>
+                                {switchingModel ? <span className="trust5-model-spinner" aria-label="Switching model" /> : <span className="trust5-model-chevron">⌄</span>}
+                            </button>
+                            {modelMenuOpen && <div className="trust5-model-picker-menu" role="dialog" aria-label="Choose an AI model">
+                                <input className="trust5-model-search" type="search" value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} placeholder="Search providers and models…" aria-label="Search models" autoFocus />
+                                {modelSwitchError && <div className="trust5-model-switch-error" role="alert">{modelSwitchError}</div>}
+                                {favouriteModelProfiles.length > 0 && <section className="trust5-model-group"><h4>Favourites</h4>{favouriteModelProfiles.map(renderModelChoice)}</section>}
+                                {groupedModelProfiles.map(([provider, profiles]) => <section className="trust5-model-group" key={provider}><h4>{getProviderLabel(provider)}</h4>{profiles.map(renderModelChoice)}</section>)}
+                                {filteredModelProfiles.length === 0 && <p className="trust5-model-empty">No matching models. Add a model in Trust5 Settings.</p>}
+                                <button type="button" className="trust5-model-manage" onClick={() => { setModelMenuOpen(false); chrome.runtime.openOptionsPage(); }}>Manage models and providers ↗</button>
+                            </div>}
+                        </div>}
                         <select className="trust5-tools-select" defaultValue="" onChange={handleToolAction} aria-label="More assistant tools">
                             <option value="" disabled>Tools…</option>
                             <option value="attach">{knowledgeMode ? "Add files to Knowledge Library…" : "Attach files…"}</option>
