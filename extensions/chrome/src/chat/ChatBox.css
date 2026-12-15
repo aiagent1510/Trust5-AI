@@ -517,7 +517,10 @@
     border-radius: 8px !important;
     background: #fff !important;
     color: #343a40 !important;
-    font: 600 12px/1 inherit !important;
+    font-family: inherit !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
     cursor: pointer;
 }
 .chat-box .trust5-plus-button > span:first-child {
