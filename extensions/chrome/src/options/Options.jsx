@@ -12,6 +12,7 @@ const defaults = {
     provider: "ollama",
     modelProfiles: [],
     activeModelProfileId: "",
+    modelProfileCapabilities: {},
     autoFailover: false,
     fallbackProviders: [],
     allowCloudFallback: false,
@@ -312,6 +313,12 @@ export default function Options() {
                 return label + ": " + result.results[key];
             }).join(" · ");
             setProfileTestStates((current) => ({ ...current, [selected.id]: result.overall.toUpperCase() + " · " + summary }));
+            const savedCapabilities = await storageManager.getValue(C.Preferences, "modelProfileCapabilities") || {};
+            const nextCapabilities = {
+                ...savedCapabilities,
+                [selected.id]: { ...result.results, testedAt: new Date().toISOString(), provider: result.provider, model: result.model },
+            };
+            await storageManager.setValue(C.Preferences, "modelProfileCapabilities", nextCapabilities);
         } catch (error) {
             setProfileTestStates((current) => ({
                 ...current,
