@@ -213,6 +213,7 @@ export default function Options() {
         setModelProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, ...patch } : profile));
         if (profileId === settings.activeModelProfileId && patch.provider) update("provider", patch.provider);
         setProfileTestStates((current) => ({ ...current, [profileId]: "Configuration changed · test again before relying on this model." }));
+        setCapabilityStates((current) => { const next = { ...current }; delete next[profileId]; return next; });
     };
 
     const changeProfileProvider = (profileId, provider) => {
