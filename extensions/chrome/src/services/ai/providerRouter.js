@@ -52,6 +52,7 @@ async function requestJson(url, options, label) {
     try {
         response = await fetch(url, options);
     } catch (error) {
+        if (error?.name === "AbortError") throw error;
         if (label === "Ollama") {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
         }
