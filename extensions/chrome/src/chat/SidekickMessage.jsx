@@ -1,51 +1,46 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./ChatStyles.css";
 
-const SidekickMessage = ({ text }) => {
-    const [displayText, setDisplayText] = useState("");
-    const [isTyping, setIsTyping] = useState(true);
-    const textRef = useRef(text || "");
-    const indexRef = useRef(0);
+const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
+    const [copied, setCopied] = useState(false);
+    const content = String(text || "");
 
-    useEffect(() => {
-        if (!text) return;
-
-        // Reset everything on new text
-        textRef.current = text;
-        indexRef.current = 0;
-        setDisplayText("");
-        setIsTyping(true);
-
-        const typingInterval = setInterval(() => {
-            if (indexRef.current < textRef.current.length) {
-                setDisplayText((current) => {
-                    const expectedLength = indexRef.current + 1;
-
-                    const newText = textRef.current.substring(
-                        0,
-                        expectedLength
-                    );
-
-                    return newText;
-                });
-
-                indexRef.current += 1;
-            } else {
-                clearInterval(typingInterval);
-                setIsTyping(false);
-            }
-        }, 15); // Speed of typing
-
-        return () => clearInterval(typingInterval);
-    }, [text]);
+    const copyResponse = async () => {
+        try {
+            await navigator.clipboard.writeText(content);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1400);
+        } catch (error) {
+            console.warn("[Trust5] Could not copy assistant response:", error);
+        }
+    };
 
     return (
-        <div className="sidekick-message">
+        <article className="sidekick-message" aria-label="Assistant response">
             <div className="message-content">
-                {displayText}
-                {isTyping && <span className="typing-cursor">|</span>}
+                <div className="sidekick-markdown">
+                    <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                            a: ({ children, ...props }) => (
+                                <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
+                            ),
+                        }}
+                    >
+                        {content}
+                    </ReactMarkdown>
+                    {streaming && <span className="typing-cursor" aria-hidden="true">▍</span>}
+                </div>
+                {!streaming && content && <div className="sidekick-message-actions">
+                    <button type="button" className="sidekick-copy-button" onClick={copyResponse} aria-label="Copy assistant response">
+                        {copied ? "Copied" : "Copy"}
+                    </button>
+                    {onRegenerate && <button type="button" className="sidekick-copy-button" onClick={onRegenerate} aria-label="Regenerate assistant response">Regenerate</button>}
+                </div>}
             </div>
-        </div>
+        </article>
     );
 };
 

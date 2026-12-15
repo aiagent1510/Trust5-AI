@@ -1,5 +1,6 @@
 /**
- * Provides encryption/decryption services using Web Crypto API
+ * Obfuscates stored values with AES-GCM using Web Crypto API. The deterministic
+ * key material is public to the extension, so this is not secret protection.
  */
 class EncryptionService {
     constructor() {

@@ -1,14 +1,14 @@
 # Trust5 provider layer
 
-The provider router supports:
+The provider router supports live model discovery for:
 
 - Ollama's local `/api/chat` endpoint (no cloud key required).
-- OpenAI Chat Completions.
-- OpenAI-compatible endpoints (for compatible local servers and hosted gateways).
-- Anthropic Messages.
-- Gemini `generateContent`.
+- OpenAI Chat Completions, Anthropic Messages and Gemini `generateContent`.
+- OpenAI-compatible Chat Completions endpoints: custom endpoints, OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras.
 
-Provider settings and keys are stored in Chrome extension storage. API-key storage uses the existing encrypted storage category. Browser-side API calls mean the key is available to the local browser profile; this is suitable for a personal extension but is not a substitute for a server-side secret vault in a multi-user hosted product.
+The model picker queries each provider's `/models` catalog when supported. Catalog contents depend on the user's account, region, plan and current provider availability; discover models and run **Test model connection** before relying on a profile. Compatibility gateways only use the Chat Completions protocol here. Some OpenCode Zen models or provider features may require Responses, Anthropic Messages, multimodal, or tool-specific protocol support and are not guaranteed to work through this generic adapter.
+
+Provider settings and keys are stored in Chrome extension storage. API-key values are AES-GCM ciphertext, but the key is derived from the public extension ID and storage-key name, so this is obfuscation rather than a meaningful security boundary. Browser-side API calls also mean keys are available to the local browser profile; this is not a substitute for a server-side secret vault in a multi-user hosted product.
 
 ## Ollama
 

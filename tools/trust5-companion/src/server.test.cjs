@@ -56,3 +56,35 @@ test("task submission rejects malformed JSON and unauthenticated writes", async 
     const malformed = await fetch(base + "/v1/tasks", { method: "POST", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: "{" });
     assert.equal(malformed.status, 400);
 });
+
+test("validation, state conflict, and oversized bodies have distinct HTTP statuses", async (t) => {
+    const base = await withServer(t, {
+        store: {
+            listTasks: async () => [],
+            addTask: async () => { const error = new Error("Invalid task instruction."); error.code = "VALIDATION_ERROR"; throw error; },
+            changeTask: async () => { const error = new Error("Invalid task state transition."); error.code = "CONFLICT"; throw error; },
+            stopAll: async () => 0,
+        },
+    });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const invalid = await fetch(base + "/v1/tasks", { method: "POST", headers, body: JSON.stringify({ id: "bad", instruction: "" }) });
+    assert.equal(invalid.status, 400);
+    const conflict = await fetch(base + "/v1/tasks/work_test_01/pause", { method: "POST", headers });
+    assert.equal(conflict.status, 409);
+    const tooLarge = await fetch(base + "/v1/tasks", { method: "POST", headers, body: JSON.stringify({ instruction: "x".repeat(17000) }) });
+    assert.equal(tooLarge.status, 413);
+});
+
+test("unexpected server failures do not leak internal error messages", async (t) => {
+    const base = await withServer(t, {
+        store: {
+            listTasks: async () => { throw new Error("private filesystem path"); },
+            addTask: async () => ({}),
+            changeTask: async () => null,
+            stopAll: async () => 0,
+        },
+    });
+    const response = await fetch(base + "/v1/tasks", { headers: { Authorization: "Bearer " + TOKEN } });
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), { error: "internal_server_error" });
+});

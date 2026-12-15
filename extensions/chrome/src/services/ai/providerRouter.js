@@ -3,7 +3,7 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 
-const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider } = modelProfileUtils;
+const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 
 const { classifyFailoverError } = providerUtils;
 
@@ -111,6 +111,7 @@ export async function getProviderSettings() {
         liveVoiceSessionUrl,
         memoryEnabled,
         activeModelProfileId: activeId,
+        modelProfiles: Array.isArray(profiles) ? profiles : [],
     };
     // The selected profile is authoritative for every assistant chat request.
     // Legacy provider/model preferences remain available only when no valid profile is selected.
@@ -143,13 +144,13 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
 
     const keyName = apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
-    const authRequired = ["openai", "anthropic", "gemini"].includes(selected.provider);
+    const authRequired = providerRequiresApiKey(selected.provider);
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
     }
 
     let data;
-    if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+    if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
         const headers = { "Content-Type": "application/json" };
         if (key) headers.Authorization = "Bearer " + key;
         data = await requestJson(trimSlash(selected.baseUrl) + "/models", {
@@ -220,8 +221,8 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
             }),
         }, "Ollama");
         reply = data.message?.content || data.response || "";
-    } else if (selected.provider === "openai" || selected.provider === "openai-compatible") {
-        if (selected.provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings before testing this profile.");
+    } else if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
+        if (providerRequiresApiKey(selected.provider) && !key) throw new Error("Add the " + selected.provider + " API key in Trust5 settings before testing this profile.");
         const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
             method: "POST",
             headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
@@ -297,9 +298,10 @@ export async function chatCompletion(messages, overrides = {}) {
         return data.message?.content || data.response || "";
     }
 
-    if (provider === "openai" || provider === "openai-compatible") {
-        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if (provider === "openai" && !key) throw new Error("Add your OpenAI API key in Trust5 settings.");
+    if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+        const keyName = apiKeyNameForProvider(provider);
+        const key = keyName ? await apiKey(keyName) : "";
+        if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
@@ -480,10 +482,13 @@ const providerCooldowns = new Map();
 
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
-    if (provider === "openai") return Boolean(await apiKey("openai"));
-    if (provider === "openai-compatible") return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
-    if (provider === "anthropic") return Boolean(await apiKey("anthropic"));
-    if (provider === "gemini") return Boolean(await apiKey("gemini"));
+    if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
+        const keyName = apiKeyNameForProvider(provider);
+        const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
+        if (providerRequiresApiKey(provider) && !hasKey) return false;
+        if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
+        return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
+    }
     return false;
 }
 
@@ -496,9 +501,10 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
         body = { model: settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
-    } else if (provider === "openai" || provider === "openai-compatible") {
-        const key = await apiKey(provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if (provider === "openai" && !key) throw new Error("No OpenAI API key is configured.");
+    } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+        const keyName = apiKeyNameForProvider(provider);
+        const key = keyName ? await apiKey(keyName) : "";
+        if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
         body = { model: settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
@@ -553,7 +559,19 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         if (index > 0 && primary === "ollama" && provider !== "ollama" && !allowCloud) continue;
         const coolingUntil = providerCooldowns.get(provider) || 0;
         if (index > 0 && coolingUntil > Date.now()) continue;
-        if (index > 0 && !(await isProviderConfigured(provider, settings))) continue;
+        const backupProfile = index > 0 && provider !== primary
+            ? (settings.modelProfiles || []).find((profile) => profile?.provider === provider)
+            : null;
+        if (index > 0 && provider !== primary && !backupProfile) continue;
+        if (index > 0 && backupProfile) {
+            try {
+                const normalized = normalizeModelProfile(backupProfile);
+                if (!(await isProviderConfigured(provider, applyModelProfile(settings, normalized)))) continue;
+            } catch (_) { continue; }
+        } else if (index > 0 && !(await isProviderConfigured(provider, settings))) continue;
+        const attemptSettings = backupProfile
+            ? applyModelProfile(settings, normalizeModelProfile(backupProfile))
+            : settings;
 
         // Announce only when a configured backup is actually about to receive the request.
         if (index > 0 && pendingSwitch && typeof overrides.onProviderSwitch === "function") {
@@ -563,11 +581,11 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
 
         let emitted = false;
         try {
-            const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens);
+            const request = await buildStreamRequest(provider, attemptSettings, history, temperature, maxTokens);
             let response;
             try {
                 response = await fetch(request.url, {
-                    method: "POST", headers: request.headers, body: JSON.stringify(request.body),
+                    method: "POST", headers: request.headers, body: JSON.stringify(request.body), signal: overrides.signal,
                 });
             } catch (error) {
                 if (provider === "ollama") {

@@ -7,6 +7,12 @@ function getQueueFile() { return path.join(getDataDir(), "queue.json"); }
 const VALID = new Set(["queued", "paused", "running", "completed", "failed", "cancelled"]);
 const MAX_TASKS = 500;
 
+function codedError(message, code) {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+}
+
 async function ensureData() {
     await fs.mkdir(getDataDir(), { recursive: true, mode: 0o700 });
 }
@@ -33,8 +39,8 @@ async function listTasks() {
     return (await readTasks()).sort((a, b) => b.priority - a.priority || a.createdAt - b.createdAt);
 }
 async function addTask(input) {
-    if (!input || typeof input.id !== "string" || !/^work_[a-zA-Z0-9_-]{4,100}$/.test(input.id)) throw new Error("Invalid task ID.");
-    if (typeof input.instruction !== "string" || !input.instruction.trim() || input.instruction.length > 12000) throw new Error("Invalid task instruction.");
+    if (!input || typeof input.id !== "string" || !/^work_[a-zA-Z0-9_-]{4,100}$/.test(input.id)) throw codedError("Invalid task ID.", "VALIDATION_ERROR");
+    if (typeof input.instruction !== "string" || !input.instruction.trim() || input.instruction.length > 12000) throw codedError("Invalid task instruction.", "VALIDATION_ERROR");
     const tasks = await readTasks();
     const existing = tasks.find((task) => task.id === input.id);
     if (existing) return existing;
@@ -67,7 +73,7 @@ async function changeTask(id, action) {
         cancel: { queued: "cancelled", paused: "cancelled", running: "cancelled" }
     };
     const next = transitions[action]?.[task.status];
-    if (!next) throw new Error("Invalid task state transition.");
+    if (!next) throw codedError("Invalid task state transition.", "CONFLICT");
     task.status = next;
     task.logs = [...(task.logs || []), { at: task.updatedAt, event: action }].slice(-100);
     if (next === "cancelled") task.completedAt = task.updatedAt;

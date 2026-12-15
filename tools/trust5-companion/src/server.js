@@ -8,6 +8,12 @@ const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 
+function codedError(message, code) {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+}
+
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
     if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
@@ -30,11 +36,11 @@ async function bodyJson(req) {
     let raw = "";
     for await (const chunk of req) {
         raw += chunk;
-        if (Buffer.byteLength(raw, "utf8") > MAX_BODY) throw new Error("Request body too large.");
+        if (Buffer.byteLength(raw, "utf8") > MAX_BODY) throw codedError("Request body too large.", "BODY_TOO_LARGE");
     }
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Request body must be a JSON object.");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw codedError("Request body must be a JSON object.", "VALIDATION_ERROR");
     return parsed;
 }
 function createServer(options = {}) {
@@ -67,7 +73,17 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError ? 400 : /too large/i.test(error.message) ? 413 : 409;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR"
+                ? 400
+                : error.code === "BODY_TOO_LARGE"
+                  ? 413
+                  : error.code === "CONFLICT"
+                    ? 409
+                    : 500;
+            if (status === 500) {
+                console.error("[Trust5 Companion] Request failed:", error);
+                return send(res, status, { error: "internal_server_error" }, origin, extensionId);
+            }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
     });

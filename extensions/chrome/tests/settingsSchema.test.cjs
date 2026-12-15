@@ -7,6 +7,7 @@ const root = path.join(__dirname, "..");
 const schemaSource = fs.readFileSync(path.join(root, "src/services/storage/schema.js"), "utf8");
 const providerRouterSource = fs.readFileSync(path.join(root, "src/services/ai/providerRouter.js"), "utf8");
 const optionsSource = fs.readFileSync(path.join(root, "src/options/Options.jsx"), "utf8");
+const { PROVIDER_DEFINITIONS } = require("../src/services/ai/modelProfiles.cjs");
 
 function keysInsideBlock(source, startMarker, endMarker) {
     const start = source.indexOf(startMarker);
@@ -26,6 +27,17 @@ test("every preference loaded by the provider router exists in the storage white
     );
     const missing = [...new Set(preferenceKeys)].filter((key) => !schemaKeys.has(key));
     assert.deepEqual(missing, [], "Missing preference schema entries break getProviderSettings()");
+});
+
+test("every model provider credential is included in the storage whitelist", () => {
+    const schemaKeys = keysInsideBlock(
+        schemaSource,
+        "[StorageCategoryEnum.ApiKeys]: {",
+        "[StorageCategoryEnum.Preferences]: {"
+    );
+    const missing = [...new Set(Object.values(PROVIDER_DEFINITIONS).map((definition) => definition.keyName).filter(Boolean))]
+        .filter((key) => !schemaKeys.has(key));
+    assert.deepEqual(missing, [], "Provider registry references API keys not accepted by storage");
 });
 
 test("every credential edited in settings exists in the API-key storage whitelist", () => {

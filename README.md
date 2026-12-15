@@ -7,18 +7,20 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
-- Provider router for local Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible chat-completions servers.
+- Provider router for local Ollama, OpenAI, Anthropic, Gemini, and OpenAI-compatible gateways including OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras.
+- Live per-provider model discovery and a compact in-chat model selector, so current flagship IDs come from the user's enabled provider catalog instead of a stale hard-coded list. All third-party gateways use their OpenAI-compatible Chat Completions interface; a model exposed by a gateway but requiring a different protocol will fail the connection test.
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Multi-profile model manager: add a profile by provider, discover models exposed to the configured account or endpoint, select a model, test a real response and switch the active profile.
 - Live model discovery for Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints; Ollama also supports streamed local model downloads.
 - Provider/model, endpoint, generation and system-prompt preferences.
-- API keys stored in the extension's existing encrypted local-storage category.
-- Separate ordinary assistant chat and browser-agent mode.
+- API keys stored in the extension's local-storage category using AES-GCM ciphertext. The current key is deterministically derived from the publicly visible extension ID and storage-key name, so this is obfuscation against casual inspection—not protection against someone who can inspect the extension or access the unlocked Chrome profile.
+- Separate ordinary assistant chat and browser-agent mode, with streamed replies, in-flight cancellation (including Escape), response regeneration, Markdown formatting, copy actions and starter prompts. Chat history is saved locally with debounced writes and bounded storage (up to 200 messages and 300,000 characters per tab; older or oversized text is trimmed).
+- Tab-scoped conversations ignore stale async loads and stop active work when you switch target tabs, preventing cross-tab reply leakage.
 - Assistant conversations persisted separately by browser tab.
 - Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
-- One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
+- One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives. Imports are limited to 25 MB per file, 200 PDF pages, 100 ZIP entries, 15 MB per expanded ZIP entry, 50 MB total expanded archive data, and 2 MB of extracted text.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
 - Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use.
@@ -46,7 +48,7 @@ cd extensions/chrome
 npm test
 ```
 
-The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, and speech-recognition transcript parsing. The same tests run automatically in GitHub Actions before every extension build.
+The Node test suite covers provider failover error classification, vector-similarity edge cases, spoken-response cleanup/chunking, voice selection and settings normalization, speech-recognition transcript parsing, Chrome storage callback failures, and document archive limits. Companion API tests cover authentication, CORS, input validation, state conflicts and sanitized internal errors. The same tests run automatically in GitHub Actions before every extension build.
 
 ## Configure a provider and add a model
 
@@ -96,7 +98,7 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 ## Security and privacy notes
 
-- Keys are stored in this browser profile using the existing extension storage encryption mechanism. This is local-at-rest obfuscation/encryption, not a server-side secrets vault or protection against malware or someone with access to the unlocked browser profile.
+- API-key values are stored as AES-GCM ciphertext in this browser profile, but the encryption key is derived from the extension ID and storage-key name, both available to the extension. Treat this as obfuscation against casual inspection, not as a security boundary: it does not protect secrets from malware, extension inspection, or someone with access to the unlocked Chrome profile. Do not store credentials here if your threat model requires protection from those risks.
 - Knowledge Library document text and search indexes are stored in this Chrome profile's IndexedDB database; they are not uploaded to a Trust5 server by the library feature. When you ask a question, matching excerpts are included in the prompt sent to your selected AI provider. Indexed document contents are not currently encrypted at rest, so protect your Windows account and Chrome profile accordingly.
 - Local models keep inference on your own machine, subject to the local server and its configuration.
 - The browser agent requires powerful Chrome debugging permissions to interact with websites. Use it only on sites and tasks you trust.
@@ -105,7 +107,7 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, robust streaming cancellation, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, resumable background tasks, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 
