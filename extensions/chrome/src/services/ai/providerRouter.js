@@ -518,7 +518,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
     } else if (provider === "openai" || provider === "openai-compatible") {
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-            body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), tools: normalizedTools, temperature, max_tokens: maxTokens }),
+            body: JSON.stringify({ model, messages: history.map((message) => ({ ...message, ...imagesForOpenAI(message) })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
         }, provider);
         raw = data;
         const message = data.choices?.[0]?.message || {};
