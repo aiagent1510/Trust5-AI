@@ -557,8 +557,8 @@ export async function toolCompletion(messages, tools, overrides = {}) {
                     role: m.role === "assistant" ? "model" : "user",
                     parts: [
                         ...(typeof m.content === "string" && m.content ? [{ text: m.content }] : []),
-                        ...(m.images || []).flatMap((img) => imagesForGemini({ images: [img] }).parts || []),
-                        ...(m.tool_calls || []).map((call) => ({ functionCall: { name: call.function?.name, args: call.function?.arguments || {} } })),
+                        ...(m.images || []).map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } })),
+                        ...(m.tool_calls || []).map((call) => call.providerPart || ({ functionCall: { name: call.function?.name, args: call.function?.arguments || {} } })),
                         ...(m.tool_call_id ? [{ functionResponse: { name: m.name || "tool", response: { result: m.content } } }] : []),
                     ],
                 })),
