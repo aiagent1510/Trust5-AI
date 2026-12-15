@@ -12,7 +12,6 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Multi-profile model manager: add a profile by provider, discover models exposed to the configured account or endpoint, select a model, test a real response and switch the active profile.
 - Live model discovery for Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints; Ollama also supports streamed local model downloads.
-- Live per-model capability checks: the settings page separately probes image understanding and structured function/tool calling instead of assuming that a successful text response means those capabilities are available. Results are marked confirmed, unsupported or not confirmed.
 - Provider/model, endpoint, generation and system-prompt preferences.
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
