@@ -413,7 +413,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
     try {
         aborted();
         // A tiny, known red PNG. It is synthetic and contains no user data.
-        const redPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8ioAAAAASUVORK5CYII=";
+        const redPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
         let reply = "";
         if (provider === "ollama") {
             const d = await request(base + "/api/chat", {
