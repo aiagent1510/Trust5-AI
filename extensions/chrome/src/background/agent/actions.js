@@ -3,6 +3,7 @@ import { Communications } from "./communication/agentCommunication";
 import { state } from "./state";
 import { initializeDebuggerHandler } from "../mainBackground";
 import { getDebuggerInstance } from "../debuggerActions";
+import { readPage, actOnPageRef } from "./pageMap";
 
 // Constants for result types
 export const RESULT_SCREENSHOT = "screenshot";

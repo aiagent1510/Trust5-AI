@@ -105,7 +105,7 @@ export class CUAgent {
                 if (this.cancelRequest) break;
 
                 const actionPayload = this.parser.convertToActionData(realAction.input);
-                const [result, type] = state.isCopilotMode
+                const [result, type] = state.isCopilotMode && actionPayload.name !== "read_page"
                     ? await this.actions.copilotAction(actionPayload)
                     : await this.actions.sendAction(actionPayload);
 
