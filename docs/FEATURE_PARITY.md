@@ -1,0 +1,63 @@
+# Trust5 Feature Parity Matrix
+
+Survey date: 16 December 2026. This document maps what ChatGPT's Add menu and a
+full assistant (Z.ai-class) offer onto Trust5's current state, so every gap has
+an owner and a route rather than being discovered by surprise.
+
+Statuses:
+
+- **Shipped** — already in `main` before this change.
+- **This PR** — added by the ChatGPT-parity Add menu work (`feat/add-menu-parity`).
+- **Roadmap** — not yet built; the planned route is noted.
+
+## 1. ChatGPT "＋ Add" menu items
+
+| ChatGPT item | What ChatGPT does | Trust5 status | Trust5 route |
+| --- | --- | --- | --- |
+| Files and folders | Attach files or a whole folder as context | Files **Shipped** (text, code, data, PDF, DOCX, XLSX, ZIP). Folders **This PR** (`Attach folder`, up to 20 readable files, junk folders filtered) | — |
+| Work in a project | Named project with instructions, files, folder sources; applied to chats | **This PR** — Projects panel: create project, instructions, attach files into project, one active project injected into every request | Project-scoped chat threads and folder sources: roadmap |
+| Goal | Persistent goal attached to the session | **This PR** — Set a goal; goal chip in composer; directive prepended to every request until cleared | — |
+| Plan mode | Model plans before acting, waits for approval | **This PR** — Plan mode in the working-mode selector plus Add menu; plan-first directive with verification steps | Agent-mode plan gating: roadmap |
+| Sketch | Draw and attach a quick sketch | **This PR** — Sketch pad with colours, clear, and attach (single still image to vision-capable models) | — |
+| Plugins / connectors (Agent Relay, Lovable, TinyFish, Canva…) | Install plugins that bundle skills and MCP servers | **This PR** — Tools & connectors panel: register MCP servers, JSON-RPC `tools/list` check, tool counts and status | Plugin marketplace / OAuth flows: roadmap |
+| Add custom MCP server | Enterprise MCP endpoints with auth | **This PR** — registry + probe over streamable HTTP (JSON and SSE replies) | Authenticated MCP tool calls run through the provider tool runtime: roadmap (runtime itself **Shipped** via PR #7) |
+
+## 2. ChatGPT general assistant surface
+
+| Capability | Trust5 status | Route |
+| --- | --- | --- |
+| Web / deep research | Roadmap | Tool definition through provider tool-calling runtime; search provider keys in Settings |
+| Image generation | Roadmap | Provider-native image endpoints (OpenAI images, OpenAI-compatible) |
+| Image understanding (vision) | Shipped (screen share, model picker Vision badges) | Sketch and folder images reuse the same image payload path (**This PR**) |
+| Voice: speech-to-text | Shipped (voice input) | — |
+| Voice: two-way live conversation | Shipped (GPT-Live sessions) | — |
+| Memory / personalisation | Shipped (local Memory) | — |
+| Library (chat + file history) | Shipped (chat history, Knowledge Library) | — |
+| Scheduled / background tasks | Shipped (24/7 Work queue + Windows Companion) | AI execution while Chrome closed: in progress |
+| Model picker with capability badges | Shipped (searchable picker, favourites, tested Text/Tools/Vision badges) | — |
+| Code review / agent mode | Shipped (Browser agent with DOM page understanding, action approvals) | — |
+
+## 3. Z.ai-class assistant toolset
+
+| Capability | Trust5 status | Route |
+| --- | --- | --- |
+| MCP tool use | **This PR** (registry + checks); execution Roadmap | Provider tool runtime executes checked tools with a tool-calling model |
+| Web search | Roadmap | Tool definition + provider keys |
+| Web page reading | Shipped for the active tab (`Add current webpage`) | Arbitrary URL fetch tool: roadmap |
+| Document creation (DOCX/PDF/PPTX/XLSX) | Roadmap | Model output + browser download; long-form generation via providers |
+| Charts / diagrams | Roadmap | SVG/mermaid rendering in chat markdown |
+| Code execution sandbox | Roadmap | Companion execution with confirmation cards |
+| Image search / editing | Roadmap | Provider image endpoints |
+| ASR / TTS | Shipped (voice input; speech synthesis in live voice) | — |
+| Scheduled jobs | Shipped (work queue scheduling) | — |
+| Skills (reusable instruction packs) | Partial: project instructions + memory | Skill library on disk: roadmap |
+| GitHub integration | Shipped for the owner's repos through Build mode workflow | — |
+
+## 4. Priority order for the remaining gaps
+
+1. Authenticated MCP tool calls through the provider tool runtime (unlocks
+   web search, reading and external systems in one step).
+2. Web search tool + citation format.
+3. Image generation endpoints.
+4. Project-scoped chat threads and folder sources.
+5. Charts and document export.
