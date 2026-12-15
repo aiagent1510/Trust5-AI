@@ -31,6 +31,7 @@ const ChatBox = ({
     hasUserMessages = false,
 }) => {
     const [inputValue, setInputValue] = useState("");
+    const [plusMenuOpen, setPlusMenuOpen] = useState(false);
     const [screenSharing, setScreenSharing] = useState(false);
     const [screenShareStatus, setScreenShareStatus] = useState("");
     const screenStreamRef = useRef(null);
@@ -141,6 +142,18 @@ const ChatBox = ({
                 });
             }
         }
+    };
+
+    const runPlusAction = (action) => {
+        setPlusMenuOpen(false);
+        if (action === "attach") fileInputRef.current?.click();
+        else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
+        else if (action === "knowledge") setKnowledgeMode((value) => !value);
+        else if (action === "library") { setKnowledgeOpen((value) => !value); refreshKnowledgeDocuments(); }
+        else if (action === "memory") { setMemoryOpen((value) => !value); refreshMemories(); }
+        else if (action === "microphone") toggleVoiceInput();
+        else if (action === "live-voice") toggleLiveVoice();
+        else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
     };
 
     const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
@@ -584,6 +597,23 @@ const ChatBox = ({
                         className={inputValue ? "has-text" : ""}
                         rows="1"
                     />
+                </div>
+                <div className="trust5-plus-wrap">
+                    <button type="button" className="trust5-plus-button" aria-label="Open attachments and tools" aria-expanded={plusMenuOpen} onClick={() => setPlusMenuOpen((open) => !open)} title="Add files, screen context and tools">
+                        <span aria-hidden="true">＋</span><span> Add</span>
+                    </button>
+                    {plusMenuOpen && <div className="trust5-plus-menu" role="menu" aria-label="Add to Trust5">
+                        <div className="trust5-plus-menu-title">Add to this conversation</div>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("attach")}><span>＋</span><span><strong>Attach files</strong><small>Documents, code and data files</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("screen")}><span>▣</span><span><strong>{screenSharing ? "Screen sharing controls" : "Share screen"}</strong><small>Choose what Trust5 can see</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("knowledge")}><span>▤</span><span><strong>{knowledgeMode ? "Stop adding to Knowledge" : "Add to Knowledge Library"}</strong><small>Index files for future project questions</small></span></button>
+                        <div className="trust5-plus-menu-divider" />
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("library")}><span>▥</span><span><strong>Knowledge Library</strong><small>{knowledgeDocuments.length} saved documents</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("memory")}><span>◉</span><span><strong>Memory</strong><small>Manage what Trust5 remembers</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("microphone")}><span>♩</span><span><strong>{isListening ? "Stop microphone" : "Voice input"}</strong><small>Speak instead of typing</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("live-voice")}><span>◖</span><span><strong>{liveVoiceActive ? "End live voice" : "Live voice conversation"}</strong><small>Two-way spoken conversation</small></span></button>
+                        <button type="button" role="menuitem" onClick={() => runPlusAction("queue")}><span>◷</span><span><strong>Work queue</strong><small>{workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length} active tasks</small></span></button>
+                    </div>}
                 </div>
                 <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
                 {modelSwitchError && <div className="trust5-model-switch-status" role="status">{modelSwitchError}</div>}
