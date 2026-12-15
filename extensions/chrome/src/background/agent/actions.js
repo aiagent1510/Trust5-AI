@@ -3,6 +3,7 @@ import { Communications } from "./communication/agentCommunication";
 import { state } from "./state";
 import { initializeDebuggerHandler } from "../mainBackground";
 import { getDebuggerInstance } from "../debuggerActions";
+import { readPage, actOnPageRef } from "./pageMap";
 
 // Constants for result types
 export const RESULT_SCREENSHOT = "screenshot";
@@ -55,6 +56,23 @@ export class ActionHandler {
 
             resultType = RESULT_SCREENSHOT;
             return [result, resultType];
+        }
+
+        if (action.name === "read_page") {
+            result = await readPage(this.debuggerHandler, this.debuggerHandler.tabId);
+            this.communications.sendActionToSidePanel(action.name);
+            return [result, RESULT_TEXT];
+        }
+        if (["click_ref", "type_ref", "select_ref"].includes(action.name)) {
+            result = await actOnPageRef(
+                this.debuggerHandler,
+                this.debuggerHandler.tabId,
+                action.name,
+                action.params.ref,
+                action.params.value ?? action.params.text ?? ""
+            );
+            this.communications.sendActionToSidePanel(action.name);
+            return [result, RESULT_TEXT];
         }
 
         try {
