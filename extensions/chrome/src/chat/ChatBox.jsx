@@ -7,6 +7,7 @@ import { AutopilotSvg } from "./icons/AutopilotIcon";
 import storageManager from "../services/storage/storageManager";
 import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { startListening, stopListening } from "../services/voice/voiceManager";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
@@ -16,6 +17,8 @@ import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
 import { syncWorkTaskToCompanion, syncCompanionTaskAction } from "../services/work/companionClient";
 
+const { apiKeyNameForProvider } = modelProfileUtils;
+
 const ChatBox = ({
     isOperating,
     onSendMessage,
@@ -24,9 +27,10 @@ const ChatBox = ({
     onReset,
     isCopilotMode,
     onToggleCopilot,
+    onEditLastMessage,
+    hasUserMessages = false,
 }) => {
     const [inputValue, setInputValue] = useState("");
-    const [toolsOpen, setToolsOpen] = useState(false);
     const [screenSharing, setScreenSharing] = useState(false);
     const [screenShareStatus, setScreenShareStatus] = useState("");
     const screenStreamRef = useRef(null);
@@ -52,6 +56,9 @@ const ChatBox = ({
     const [workQueueOpen, setWorkQueueOpen] = useState(false);
     const [workQueueError, setWorkQueueError] = useState("");
     const [workQueueNotice, setWorkQueueNotice] = useState("");
+    const [modelProfiles, setModelProfiles] = useState([]);
+    const [activeProfileId, setActiveProfileId] = useState("");
+    const [modelSwitchError, setModelSwitchError] = useState("");
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -59,14 +66,13 @@ const ChatBox = ({
     const checkApiKeys = async () => {
         try {
             const settings = await getProviderSettings();
-            const provider = settings.provider;
-            if (provider === "ollama" || provider === "openai-compatible") {
+            const keyName = apiKeyNameForProvider(settings.provider);
+            if (!keyName) {
                 setHasApiKeys(true);
                 return;
             }
-            const keyName = provider === "openai" ? "openai" : provider === "gemini" ? "gemini" : "anthropic";
             const key = await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
-            setHasApiKeys(!!key);
+            setHasApiKeys(!modelProfileUtils.providerRequiresApiKey(settings.provider) || !!key);
         } catch (error) {
             console.error("[ChatBox] Error checking API keys:", error);
             setHasApiKeys(false);
@@ -82,6 +88,60 @@ const ChatBox = ({
     };
 
     const refreshWorkTasks = async () => { try { setWorkTasks(await listWorkTasks()); setWorkQueueError(""); } catch (error) { setWorkQueueError(error.message || "Could not load work queue."); } };
+
+    const refreshModelProfiles = async () => {
+        try {
+            const [profiles, activeId] = await Promise.all([
+                storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfiles"),
+                storageManager.getValue(StorageCategoryEnum.Preferences, "activeModelProfileId"),
+            ]);
+            setModelProfiles(Array.isArray(profiles) ? profiles.filter((profile) => profile?.id && profile?.model) : []);
+            setActiveProfileId(String(activeId || ""));
+            setModelSwitchError("");
+        } catch (error) {
+            setModelSwitchError("Could not load model choices: " + error.message);
+        }
+    };
+
+    const changeActiveModel = async (profileId) => {
+        const profile = modelProfiles.find((item) => String(item.id) === String(profileId));
+        if (!profile) return;
+        setActiveProfileId(String(profile.id));
+        setModelSwitchError("");
+        try {
+            await storageManager.setValue(StorageCategoryEnum.Preferences, "activeModelProfileId", profile.id);
+            await storageManager.setValue(StorageCategoryEnum.Preferences, "provider", profile.provider);
+            await checkApiKeys();
+        } catch (error) {
+            setModelSwitchError("Could not switch model: " + error.message);
+            await refreshModelProfiles();
+        }
+    };
+
+    const handleToolAction = (event) => {
+        const action = event.target.value;
+        event.target.value = "";
+        if (action === "attach") fileInputRef.current?.click();
+        else if (action === "knowledge") setKnowledgeMode((value) => !value);
+        else if (action === "library") setKnowledgeOpen((value) => !value);
+        else if (action === "memory") setMemoryOpen((value) => !value);
+        else if (action === "microphone") toggleVoiceInput();
+        else if (action === "live-voice") toggleLiveVoice();
+        else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
+        else if (action === "edit-last") {
+            const draft = onEditLastMessage?.();
+            if (draft) {
+                setInputValue(draft);
+                requestAnimationFrame(() => {
+                    if (textareaRef.current) {
+                        textareaRef.current.focus();
+                        autoResizeTextarea({ target: textareaRef.current });
+                    }
+                });
+            }
+        }
+    };
 
     const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
         try {
@@ -139,7 +199,16 @@ const ChatBox = ({
         refreshKnowledgeDocuments();
         refreshMemories();
         refreshWorkTasks();
+        refreshModelProfiles();
         getProviderSettings().then((settings) => setMemoryEnabled(!!settings.memoryEnabled)).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        const handleStorageChange = (changes, areaName) => {
+            if (areaName === "local" && changes.preferences) refreshModelProfiles();
+        };
+        chrome.storage.onChanged.addListener(handleStorageChange);
+        return () => chrome.storage.onChanged.removeListener(handleStorageChange);
     }, []);
 
     // Initial API key check
@@ -433,6 +502,11 @@ const ChatBox = ({
     };
 
     const handleKeyDown = (e) => {
+        if (e.key === "Escape" && isOperating) {
+            e.preventDefault();
+            onStopOperation();
+            return;
+        }
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             handleSubmit(e);
@@ -512,31 +586,24 @@ const ChatBox = ({
                     />
                 </div>
                 <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
-                <div className="trust5-tools-panel" hidden={!toolsOpen} aria-label="Trust5 tools">
-                    {!screenSharing && <button type="button" className="voice-input-button" onClick={startScreenShare} title="Choose a tab, window or screen in Chrome. Trust5 will not send frames until you ask.">Share screen</button>}
-                    <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title="When enabled, selected files are added to the searchable Knowledge Library instead of attached to one message">
-                        {knowledgeMode ? "Knowledge mode on" : "Add to Knowledge"}
-                    </button>
-                    <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library · {knowledgeDocuments.length}</button>
-                    <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory · {memoryEntries.length}</button>
-                    <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Choose files to index into the Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Choose files to index" : "Attach files"}>
-                        {indexingFile ? "Indexing…" : knowledgeMode ? "Choose files to index" : "Attach files"}
-                    </button>
-                    <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
-                        {isListening ? "Stop mic" : "Microphone"}
-                    </button>
-                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} disabled={isOperating} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>
-                        {liveVoiceActive ? "End live voice" : "Live voice"}
-                    </button>
-                    <button type="button" className="voice-input-button" onClick={() => { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }} title="Open or close the 24/7 Work queue">
-                        Queue · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}
-                    </button>
-                </div>
+                {modelSwitchError && <div className="trust5-model-switch-status" role="status">{modelSwitchError}</div>}
                 <div className="buttons-container trust5-composer-footer">
                     <div className="trust5-composer-tools">
-                        <button type="button" className="trust5-tools-toggle" onClick={() => setToolsOpen((open) => !open)} aria-expanded={toolsOpen} title="Show file, voice, memory and knowledge tools">
-                            {toolsOpen ? "Close tools" : "Tools"}
-                        </button>
+                        {modelProfiles.length > 0 && <select className="trust5-model-select" value={activeProfileId} onChange={(event) => changeActiveModel(event.target.value)} aria-label="Active AI model" title="Switch the model used for new messages">
+                            {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.model}</option>)}
+                        </select>}
+                        <select className="trust5-tools-select" defaultValue="" onChange={handleToolAction} aria-label="More assistant tools">
+                            <option value="" disabled>Tools…</option>
+                            <option value="attach">{knowledgeMode ? "Add files to Knowledge Library…" : "Attach files…"}</option>
+                            {!screenSharing && <option value="screen">Share screen…</option>}
+                            <option value="knowledge">{knowledgeMode ? "Turn off Knowledge mode" : "Turn on Knowledge mode"}</option>
+                            <option value="library">{knowledgeOpen ? "Close Knowledge Library" : "Open Knowledge Library"} · {knowledgeDocuments.length}</option>
+                            <option value="memory">{memoryOpen ? "Close Memory" : "Manage Memory"} · {memoryEntries.length}</option>
+                            <option value="microphone">{isListening ? "Stop microphone" : "Start microphone"}</option>
+                            <option value="live-voice">{liveVoiceActive ? "End live voice" : "Start live voice"}</option>
+                            {hasUserMessages && <option value="edit-last">Edit last prompt</option>}
+                            <option value="queue">{workQueueOpen ? "Close work queue" : "Open work queue"} · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</option>
+                        </select>
                         <select
                             className="trust5-work-mode-select"
                             value={workMode}

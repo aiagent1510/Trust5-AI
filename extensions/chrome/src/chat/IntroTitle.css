@@ -1,20 +1,58 @@
 .intro-title {
+    width: 100%;
     text-align: center;
-    left: 0;
-    right: 0;
     margin: 0 auto;
 }
 
 .intro-title h1 {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-        Helvetica, Arial, sans-serif;
-    font-size: 20px;
-    font-weight: 600;
-    color: #333;
-    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 22px;
+    font-weight: 620;
+    color: #2d3134;
+    margin: 0 0 7px;
 }
 
-/* Make sure the intro title doesn't overlap with other content */
-.chat-app:not(.chat-initialized) .messages-container {
-    margin-bottom: 170px;
+.intro-title > p {
+    color: #777f84;
+    font-size: 12px;
+    margin: 0 0 15px;
+}
+
+.intro-prompt-suggestions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 1px;
+}
+
+.intro-prompt-card {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 10px 11px;
+    border: 1px solid #e4e6e7;
+    border-radius: 8px;
+    background: #fff;
+    color: #33383b;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+}
+
+.intro-prompt-card:hover {
+    border-color: #cbd0d3;
+    background: #fafbfb;
+}
+
+.intro-prompt-card strong { font-size: 11px; font-weight: 620; }
+.intro-prompt-card span { color: #747b80; font-size: 10px; line-height: 1.4; }
+.intro-prompt-card:focus-visible { outline: 2px solid #8294a6; outline-offset: 2px; }
+
+.chat-app:not(.chat-initialized) .messages-container { margin-bottom: 170px; }
+
+@media (max-width: 360px) {
+    .intro-prompt-suggestions { grid-template-columns: 1fr; }
 }

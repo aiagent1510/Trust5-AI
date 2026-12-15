@@ -1,5 +1,5 @@
 import { CUAgent } from "../CUAgent.js";
-import { handleTrust5Chat } from "./trust5Chat";
+import { handleTrust5Chat, stopTrust5Chat } from "./trust5Chat";
 
 /**
  * Sets up all message listeners for the extension
@@ -24,6 +24,7 @@ export function setupAgentMessageListeners() {
                 break;
 
             case "STOP_AGENT":
+                stopTrust5Chat(message.requestId, message.tabId);
                 agent.stop();
                 break;
 

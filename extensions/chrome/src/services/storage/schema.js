@@ -36,6 +36,16 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        openrouter: { description: "OpenRouter API key", defaultValue: "", sensitive: true },
+        deepseek: { description: "DeepSeek API key", defaultValue: "", sensitive: true },
+        xai: { description: "xAI API key", defaultValue: "", sensitive: true },
+        mistral: { description: "Mistral API key", defaultValue: "", sensitive: true },
+        groq: { description: "Groq API key", defaultValue: "", sensitive: true },
+        zai: { description: "Z.ai API key", defaultValue: "", sensitive: true },
+        opencode: { description: "OpenCode Zen API key", defaultValue: "", sensitive: true },
+        together: { description: "Together AI API key", defaultValue: "", sensitive: true },
+        fireworks: { description: "Fireworks AI API key", defaultValue: "", sensitive: true },
+        cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
     },
 
     [StorageCategoryEnum.Preferences]: {
