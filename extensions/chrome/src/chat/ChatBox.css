@@ -762,6 +762,16 @@
     font-size: 8px;
     font-weight: 650;
 }
+.trust5-model-capabilities span.is-warn {
+    border-color: #eadfbe;
+    background: #fffaf0;
+    color: #987126;
+}
+.trust5-model-capabilities span.is-fail {
+    border-color: #efd6d6;
+    background: #fff7f7;
+    color: #a34c4c;
+}
 .trust5-model-active-mark { margin-left: 8px; color: #477453; font-size: 13px; }
 .chat-box .trust5-model-favorite {
     flex: 0 0 32px;
