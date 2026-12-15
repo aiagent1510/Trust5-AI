@@ -129,6 +129,7 @@ const ChatBox = ({
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "current-page") addCurrentPageContext();
         else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
         else if (action === "edit-last") {
             const draft = onEditLastMessage?.();
@@ -141,6 +142,31 @@ const ChatBox = ({
                     }
                 });
             }
+        }
+    };
+
+    const addCurrentPageContext = async () => {
+        setPlusMenuOpen(false);
+        try {
+            const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+            if (!tab?.id) throw new Error("No active browser tab was found.");
+            const results = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => ({
+                    title: document.title || "Untitled page",
+                    url: location.href,
+                    text: (document.body?.innerText || "").slice(0, 40000),
+                }),
+            });
+            const page = results?.[0]?.result;
+            if (!page?.text?.trim()) throw new Error("There is no readable page text on this tab.");
+            const context = "Please use this webpage as context for my next request.\n\nPAGE TITLE: " + page.title +
+                "\nPAGE URL: " + page.url + "\n\nPAGE CONTENT:\n" + page.text;
+            setInputValue((current) => (current.trim() ? current.trim() + "\n\n" : "") + context);
+            setScreenShareStatus("");
+        } catch (error) {
+            window.alert("Could not read this page: " + (error.message || String(error)) +
+                ". Some protected browser pages cannot be read.");
         }
     };
 
@@ -609,6 +635,7 @@ const ChatBox = ({
                                         {plusMenuOpen && <div className="trust5-plus-menu" role="menu" aria-label="Add to Trust5">
                                             <div className="trust5-plus-menu-title">Add to this conversation</div>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("attach")}><span>＋</span><span><strong>Attach files</strong><small>Documents, code and data files</small></span></button>
+                                            <button type="button" role="menuitem" onClick={() => runPlusAction("current-page")}><span>▧</span><span><strong>Add current webpage</strong><small>Read the open page into this conversation</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("screen")}><span>▣</span><span><strong>{screenSharing ? "Screen sharing controls" : "Share screen"}</strong><small>Choose what Trust5 can see</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("knowledge")}><span>▤</span><span><strong>{knowledgeMode ? "Stop adding to Knowledge" : "Add to Knowledge Library"}</strong><small>Index files for future project questions</small></span></button>
                                             <div className="trust5-plus-menu-divider" />
