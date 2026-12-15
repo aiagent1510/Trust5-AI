@@ -504,7 +504,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
                 messages: history.map((m) => ({
                     role: m.role, content: m.content,
                     ...(m.images?.length ? { images: imagesForOllama(m).images } : {}),
-                    ...(m.tool_calls ? { tool_calls: m.tool_calls } : {}),
+                    ...(m.tool_calls ? { tool_calls: m.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
                     ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
                     ...(m.name ? { name: m.name } : {}),
                 })),
@@ -518,7 +518,11 @@ export async function toolCompletion(messages, tools, overrides = {}) {
     } else if (provider === "openai" || provider === "openai-compatible") {
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-            body: JSON.stringify({ model, messages: history.map((message) => ({ ...message, ...imagesForOpenAI(message) })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
+            body: JSON.stringify({ model, messages: history.map((message) => ({
+                ...message,
+                ...imagesForOpenAI(message),
+                ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
+            })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
         }, provider);
         raw = data;
         const message = data.choices?.[0]?.message || {};
