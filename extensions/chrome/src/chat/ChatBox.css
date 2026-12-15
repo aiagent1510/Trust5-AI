@@ -393,3 +393,104 @@
     .chat-box .trust5-work-mode-select { max-width: 105px; }
     .chat-box .mode-toggle-button { padding: 0 7px !important; }
 }
+/* Permission-based screen vision: preview and explicit capture/stop controls. */
+.trust5-screen-sharing {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 10px 4px;
+    padding: 9px 10px;
+    border: 1px solid #ead6d6;
+    border-radius: 9px;
+    background: #fffafa;
+}
+.trust5-screen-preview {
+    display: block;
+    flex: 0 0 104px;
+    width: 104px;
+    height: 62px;
+    object-fit: contain;
+    background: #f0f0f0;
+    border: 1px solid #e2e2e2;
+    border-radius: 5px;
+}
+.trust5-screen-share-copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.trust5-screen-share-copy strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #853838;
+    font-size: 12px;
+    font-weight: 700;
+}
+.trust5-screen-live-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #c53d3d;
+    box-shadow: 0 0 0 3px rgba(197,61,61,.12);
+}
+.trust5-screen-share-copy small {
+    color: #776464;
+    font-size: 10px;
+    line-height: 1.4;
+}
+.trust5-screen-share-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+}
+.chat-box .trust5-screen-share-actions button,
+.chat-box .trust5-tools-panel button.trust5-screen-start {
+    display: inline-flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 31px !important;
+    min-height: 31px !important;
+    padding: 0 9px !important;
+    border-radius: 6px !important;
+    border: 1px solid #ddd !important;
+    font-size: 11px !important;
+    font-weight: 650 !important;
+    white-space: nowrap !important;
+}
+.chat-box .trust5-screen-share-actions .trust5-screen-ask {
+    color: #fff !important;
+    background: #00786f !important;
+    border-color: #00786f !important;
+}
+.chat-box .trust5-screen-share-actions .trust5-screen-ask:hover:not(:disabled) {
+    background: #005f5a !important;
+}
+.chat-box .trust5-screen-share-actions .trust5-screen-stop {
+    color: #983737 !important;
+    background: #fff !important;
+    border-color: #d9b5b5 !important;
+}
+.chat-box .trust5-screen-share-actions .trust5-screen-stop:hover:not(:disabled) {
+    background: #fbefef !important;
+    border-color: #c99 !important;
+}
+.trust5-screen-share-status {
+    margin: 2px 12px 7px;
+    color: #777;
+    font-size: 10px;
+    line-height: 1.4;
+}
+.trust5-screen-share-status.active {
+    color: #853838;
+}
+@media(max-width:520px) {
+    .trust5-screen-sharing { align-items: flex-start; flex-wrap: wrap; }
+    .trust5-screen-preview { flex-basis: 82px; width: 82px; height: 50px; }
+    .trust5-screen-share-copy { flex-basis: calc(100% - 105px); }
+    .trust5-screen-share-actions { width: 100%; justify-content: flex-end; }
+}

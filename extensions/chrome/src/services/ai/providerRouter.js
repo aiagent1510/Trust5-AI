@@ -2,8 +2,17 @@ import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
+import imagePayloadUtils from "./imagePayloads.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
+const {
+    normalizeImageAttachments,
+    imagesForOllama,
+    imagesForOpenAI,
+    imagesForAnthropic,
+    imagesForGemini,
+    hasImageAttachments,
+} = imagePayloadUtils;
 
 const { classifyFailoverError } = providerUtils;
 
@@ -63,7 +72,12 @@ function normalizeMessages(messages, systemPrompt) {
     return [
         { role: "system", content: systemPrompt },
         ...safe.filter((m) => ["user", "assistant", "system"].includes(m.role))
-            .map((m) => ({ role: m.role, content: String(m.content ?? "") })),
+            .map((m) => {
+                const normalized = { role: m.role, content: String(m.content ?? "") };
+                const images = normalizeImageAttachments(m.images);
+                if (images.length) normalized.images = images;
+                return normalized;
+            }),
     ];
 }
 
@@ -290,7 +304,7 @@ export async function chatCompletion(messages, overrides = {}) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 model,
-                messages: history,
+                messages: history.map(imagesForOllama),
                 stream: false,
                 options: { temperature, num_predict: maxTokens },
             }),
@@ -309,7 +323,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 "Content-Type": "application/json",
                 ...(key ? { Authorization: "Bearer " + key } : {}),
             },
-            body: JSON.stringify({ model, messages: history, temperature, max_tokens: maxTokens }),
+            body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
         }, "OpenAI-compatible provider");
         return data.choices?.[0]?.message?.content || "";
     }
@@ -332,7 +346,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 max_tokens: maxTokens,
                 temperature,
                 system,
-                messages: history.filter((m) => m.role !== "system"),
+                messages: history.filter((m) => m.role !== "system").map(imagesForAnthropic),
             }),
         }, "Anthropic");
         return (data.content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
@@ -342,10 +356,7 @@ export async function chatCompletion(messages, overrides = {}) {
         const key = await apiKey("gemini");
         if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
         const model = overrides.model || settings.geminiModel;
-        const contents = history.filter((m) => m.role !== "system").map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-        }));
+        const contents = history.filter((m) => m.role !== "system").map(imagesForGemini);
         const system = history.find((m) => m.role === "system")?.content || systemPrompt;
         const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
         const data = await requestJson(url, {
@@ -500,14 +511,14 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
     let body;
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
-        body = { model: settings.model, messages: history, stream: true, options: { temperature, num_predict: maxTokens } };
+        body = { model: settings.model, messages: history.map(imagesForOllama), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
         if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: settings.openaiModel, messages: history, temperature, max_tokens: maxTokens, stream: true };
+        body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");
@@ -518,7 +529,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         body = {
             model: settings.anthropicModel, max_tokens: maxTokens, temperature,
             system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
-            messages: history.filter((m) => m.role !== "system"), stream: true,
+            messages: history.filter((m) => m.role !== "system").map(imagesForAnthropic), stream: true,
         };
     } else if (provider === "gemini") {
         const key = await apiKey("gemini");
@@ -527,9 +538,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
         body = {
             systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
-            contents: history.filter((m) => m.role !== "system").map((m) => ({
-                role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }],
-            })),
+            contents: history.filter((m) => m.role !== "system").map(imagesForGemini),
             generationConfig: { temperature, maxOutputTokens: maxTokens },
         };
     } else {
@@ -547,7 +556,9 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
     const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
     const configuredBackups = Array.isArray(settings.fallbackProviders) ? settings.fallbackProviders : [];
-    const enabled = settings.autoFailover === true && overrides.disableFailover !== true;
+    const hasImages = hasImageAttachments(history);
+    // Never forward a screen capture to a secondary provider without a separate explicit choice.
+    const enabled = settings.autoFailover === true && overrides.disableFailover !== true && !hasImages;
     const allowCloud = settings.allowCloudFallback === true;
     const candidates = [primary, ...(enabled ? configuredBackups : [])]
         .filter((provider, index, all) => provider && all.indexOf(provider) === index);
@@ -601,6 +612,10 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             return result;
         } catch (error) {
             lastError = error;
+            // Screen captures are sensitive. Never replay them to backup providers automatically.
+            if (hasImages) {
+                throw new Error(error.message + " Trust5 did not send this screen image to a backup provider. Check that the active model supports image input, then try again.");
+            }
             // Never replay a prompt after any text has reached the user: that would duplicate output.
             if (emitted) throw error;
             const classification = classifyFailoverError(error);

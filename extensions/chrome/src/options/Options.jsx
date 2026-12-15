@@ -428,6 +428,7 @@ export default function Options() {
                             <span role="status" aria-live="polite">{activeTestStatus || "Not tested yet. Test sends a short live prompt and confirms a text response."}</span>
                         </div>
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
+                        <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
                     </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
                 </section>
                 <section className="trust5-card">

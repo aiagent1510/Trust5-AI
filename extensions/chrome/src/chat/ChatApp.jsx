@@ -357,7 +357,7 @@ const ChatApp = () => {
         };
     }, [activeTabId]);
 
-    const sendAssistantRequest = async (text, historyMessages) => {
+    const sendAssistantRequest = async (text, historyMessages, imageAttachment = null) => {
         const requestId = Date.now().toString() + "-" + Math.random().toString(36).slice(2, 8);
         currentRequestId.current = requestId;
         currentRequestTabId.current = activeTabId;
@@ -388,16 +388,27 @@ const ChatApp = () => {
         // Stop can be pressed while local memory or document retrieval is running.
         if (currentRequestId.current !== requestId) return;
         const conversation = [
-            ...historyMessages.filter((item) => item.type === "user" || item.type === "sidekick")
+            ...historyMessages.slice(0, -1).filter((item) => item.type === "user" || item.type === "sidekick")
                 .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
             { role: "user", content: enrichedText },
         ];
+        if (imageAttachment) conversation[conversation.length - 1].images = [imageAttachment];
         chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId, tabId: activeTabId });
     };
 
-    const handleSendMessage = async (text) => {
+    const handleSendMessage = async (text, imageAttachment = null) => {
         console.log("[Trust5] Handling message:", text.slice(0, 80));
-        const history = [...messages, { type: "user", content: text }];
+        if (imageAttachment && !isAssistantMode) {
+            const warning = [...messagesRef.current, {
+                type: "sidekick",
+                content: "Screen vision is available in Assistant mode. Switch back from Browser Agent and send the capture again.",
+            }];
+            messagesRef.current = warning;
+            setMessages(warning);
+            return;
+        }
+        const visibleText = imageAttachment ? text + "\n\n[Screen capture attached]" : text;
+        const history = [...messagesRef.current, { type: "user", content: visibleText }];
         messagesRef.current = history;
         setMessages(history);
         if (!initializedChat) setInitializedChat(true);
@@ -405,7 +416,7 @@ const ChatApp = () => {
         isOperatingRef.current = true;
 
         if (isAssistantMode) {
-            await sendAssistantRequest(text, history);
+            await sendAssistantRequest(text, history, imageAttachment);
         } else {
             currentRequestId.current = "";
             currentRequestTabId.current = null;
@@ -418,6 +429,12 @@ const ChatApp = () => {
         const latestUserIndex = messages.map((item) => item.type).lastIndexOf("user");
         if (latestUserIndex < 0) return;
         const prompt = messages[latestUserIndex].content;
+        if (prompt.includes("[Screen capture attached]")) {
+            const notice = [...messages, { type: "action", content: "Screen captures are not stored with chat history. Share the screen and capture it again before regenerating this reply." }];
+            messagesRef.current = notice;
+            setMessages(notice);
+            return;
+        }
         const retained = messages.slice(0, latestUserIndex + 1);
         messagesRef.current = retained;
         setMessages(retained);
