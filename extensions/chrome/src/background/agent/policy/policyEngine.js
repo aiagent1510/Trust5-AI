@@ -97,7 +97,7 @@ class PolicyEngine {
         const response = await toolCompletion(messages, COMPUTER_TOOL);
         const blocks = [];
         if (response.text) blocks.push({ type: "text", text: response.text });
-        for (const call of response.toolCalls || []) {
+        for (const call of (response.toolCalls || []).slice(0, 1)) {
             if (call.name !== "computer") continue;
             blocks.push({ type: "tool_use", id: call.id || "trust5_" + Date.now(), name: "computer", input: call.arguments || {} });
         }
