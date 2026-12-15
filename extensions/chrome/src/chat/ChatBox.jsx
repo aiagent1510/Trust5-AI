@@ -65,6 +65,7 @@ const ChatBox = ({
     const [modelFavorites, setModelFavorites] = useState([]);
     const [modelCapabilities, setModelCapabilities] = useState({});
     const [switchingModel, setSwitchingModel] = useState(false);
+    const modelPickerRef = useRef(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
     const selectedModelProfile = modelProfiles.find((profile) => String(profile.id) === String(activeProfileId));
@@ -110,8 +111,15 @@ const ChatBox = ({
                 storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfileFavorites"),
                 storageManager.getValue(StorageCategoryEnum.Preferences, "modelProfileCapabilities"),
             ]);
-            setModelProfiles(Array.isArray(profiles) ? profiles.filter((profile) => profile?.id && profile?.model) : []);
-            setActiveProfileId(String(activeId || ""));
+            const validProfiles = Array.isArray(profiles) ? profiles.filter((profile) => profile?.id && profile?.model) : [];
+            let resolvedActiveId = String(activeId || "");
+            if (!validProfiles.some((profile) => String(profile.id) === resolvedActiveId) && validProfiles.length) {
+                resolvedActiveId = String(validProfiles[0].id);
+                await storageManager.setValue(StorageCategoryEnum.Preferences, "activeModelProfileId", validProfiles[0].id);
+                await storageManager.setValue(StorageCategoryEnum.Preferences, "provider", validProfiles[0].provider);
+            }
+            setModelProfiles(validProfiles);
+            setActiveProfileId(resolvedActiveId);
             setModelFavorites(Array.isArray(favorites) ? favorites.map(String) : []);
             setModelCapabilities(capabilities && typeof capabilities === "object" ? capabilities : {});
             setModelSwitchError("");
@@ -290,6 +298,22 @@ const ChatBox = ({
             window.alert("Could not update memory setting: " + error.message);
         }
     };
+
+    useEffect(() => {
+        if (!modelMenuOpen) return undefined;
+        const handleOutsideClick = (event) => {
+            if (!modelPickerRef.current?.contains(event.target)) setModelMenuOpen(false);
+        };
+        const handleEscape = (event) => {
+            if (event.key === "Escape") setModelMenuOpen(false);
+        };
+        document.addEventListener("mousedown", handleOutsideClick);
+        document.addEventListener("keydown", handleEscape);
+        return () => {
+            document.removeEventListener("mousedown", handleOutsideClick);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [modelMenuOpen]);
 
     useEffect(() => {
         refreshKnowledgeDocuments();
@@ -703,7 +727,7 @@ const ChatBox = ({
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("queue")}><span>◷</span><span><strong>Work queue</strong><small>{workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length} active tasks</small></span></button>
                                         </div>}
                                     </div>
-                        {modelProfiles.length > 0 && <div className="trust5-model-picker">
+                        {modelProfiles.length > 0 && <div className="trust5-model-picker" ref={modelPickerRef}>
                             <button type="button" className="trust5-model-picker-trigger" aria-haspopup="dialog" aria-expanded={modelMenuOpen} onClick={() => setModelMenuOpen((open) => !open)} disabled={switchingModel} title="Choose AI provider and model">
                                 <span className="trust5-model-picker-label"><strong>{selectedModelProfile?.name || "Choose model"}</strong><small>{selectedModelProfile ? getProviderLabel(selectedModelProfile.provider) + " · " + selectedModelProfile.model : "No active model"}</small></span>
                                 {switchingModel ? <span className="trust5-model-spinner" aria-label="Switching model" /> : <span className="trust5-model-chevron">⌄</span>}
