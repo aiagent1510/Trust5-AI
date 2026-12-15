@@ -53,9 +53,15 @@ function toProviderMessages(trajectory) {
                     role: "tool",
                     name: "computer",
                     tool_call_id: result.tool_use_id,
-                    content: text || (images.length ? "Screenshot attached." : "Action completed."),
-                    ...(images.length ? { images } : {})
+                    content: text || "Action completed."
                 });
+                if (images.length) {
+                    messages.push({
+                        role: "user",
+                        content: "The current browser screenshot follows.",
+                        images
+                    });
+                }
             } else {
                 const text = message.content.filter((block) => block?.type === "text").map((block) => block.text).join("\n");
                 if (text) messages.push({ role: "user", content: text });
