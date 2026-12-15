@@ -35,7 +35,8 @@ function toProviderMessages(trajectory) {
             const toolCalls = message.content.filter((block) => block?.type === "tool_use").map((block) => ({
                 id: block.id,
                 type: "function",
-                function: { name: block.name || "computer", arguments: JSON.stringify(block.input || {}) }
+                function: { name: block.name || "computer", arguments: JSON.stringify(block.input || {}) },
+                ...(block.providerPart ? { providerPart: block.providerPart } : {})
             }));
             if (text || toolCalls.length) messages.push({ role: "assistant", content: text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
             continue;
@@ -99,7 +100,7 @@ class PolicyEngine {
         if (response.text) blocks.push({ type: "text", text: response.text });
         for (const call of (response.toolCalls || []).slice(0, 1)) {
             if (call.name !== "computer") continue;
-            blocks.push({ type: "tool_use", id: call.id || "trust5_" + Date.now(), name: "computer", input: call.arguments || {} });
+            blocks.push({ type: "tool_use", id: call.id || "trust5_" + Date.now(), name: "computer", input: call.arguments || {}, ...(call.providerPart ? { providerPart: call.providerPart } : {}) });
         }
         if (!blocks.length) throw new Error("The selected model returned neither a response nor a browser action.");
         return blocks;
