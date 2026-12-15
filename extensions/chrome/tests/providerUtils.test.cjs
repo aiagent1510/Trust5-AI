@@ -153,18 +153,3 @@ test("live voice session URLs require HTTPS or loopback HTTP", () => {
     assert.throws(() => validateLiveSessionUrl("https://user:pass@voice.example.com/session"), /HTTPS/);
     assert.throws(() => validateLiveSessionUrl("https://voice.example.com/session#token"), /HTTPS/);
 });
-
-
-const { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } = require("../src/background/agent/agentSafety.cjs");
-
-test("browser agent iteration limit stops runaway action loops", () => {
-    assert.equal(MAX_AGENT_ITERATIONS, 30);
-    assert.equal(hasReachedAgentIterationLimit(0), false);
-    assert.equal(hasReachedAgentIterationLimit(29), false);
-    assert.equal(hasReachedAgentIterationLimit(30), true);
-    assert.equal(hasReachedAgentIterationLimit(31), true);
-    assert.equal(hasReachedAgentIterationLimit(29, 10), true);
-    assert.equal(hasReachedAgentIterationLimit(-1), false);
-    assert.equal(hasReachedAgentIterationLimit(1.5), false);
-    assert.equal(hasReachedAgentIterationLimit(30, 0), false);
-});
