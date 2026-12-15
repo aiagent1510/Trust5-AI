@@ -32,7 +32,8 @@
         "sidePanel",
         "debugger",
         "activeTab",
-        "tabs"
+        "tabs",
+        "scripting"
     ],
     "side_panel": {
         "default_path": "dist/sidebar.html"
