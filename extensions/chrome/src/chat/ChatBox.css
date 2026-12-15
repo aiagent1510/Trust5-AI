@@ -820,3 +820,76 @@
     .chat-box .trust5-model-picker { max-width: 44vw; }
     .trust5-model-picker-menu { width: min(330px, 90vw); }
 }
+
+
+/* Trust5 visual refresh — a unified, quiet composer and accessible controls. */
+.chat-box {
+  border: 1px solid #e1e7e9;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(24,42,52,.055);
+}
+.chat-box:focus-within {
+  border-color: #a9c7c2;
+  box-shadow: 0 5px 20px rgba(24,42,52,.075), 0 0 0 3px rgba(20,125,115,.055);
+}
+.chat-box textarea { color: #26343d; }
+.chat-box textarea::placeholder { color: #929da4; }
+.chat-box .trust5-composer-footer { padding: 7px 11px 11px; }
+.chat-box .trust5-plus-button,
+.chat-box .trust5-tools-toggle,
+.chat-box .trust5-tools-panel button,
+.chat-box .trust5-work-mode-select,
+.chat-box .trust5-model-picker-trigger,
+.chat-box .mode-toggle-button {
+  border-color: #e1e7e9 !important;
+  border-radius: 9px !important;
+  background: #fbfcfc !important;
+  color: #52616a !important;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+.chat-box .trust5-plus-button:hover,
+.chat-box .trust5-tools-toggle:hover,
+.chat-box .trust5-tools-panel button:hover:not(:disabled),
+.chat-box .trust5-work-mode-select:hover,
+.chat-box .trust5-model-picker-trigger:hover,
+.chat-box .mode-toggle-button:hover {
+  border-color: #cbd9d6 !important;
+  background: #f1f7f5 !important;
+  color: #246d64 !important;
+}
+.chat-box .trust5-model-picker-label strong { color: #2d3b43; }
+.chat-box .trust5-model-picker-label small { color: #829099; }
+.chat-box .trust5-send-controls .send-button {
+  border-radius: 10px;
+  background: #187d72 !important;
+  box-shadow: 0 2px 5px rgba(24,125,114,.16);
+}
+.chat-box .trust5-send-controls .send-button:not(:disabled):hover {
+  background: #11675e !important;
+}
+.chat-box .trust5-send-controls .send-button:disabled {
+  background: #dce3e4 !important;
+}
+.trust5-plus-menu,.trust5-model-picker-menu {
+  border-color: #e1e7e9;
+  border-radius: 14px;
+  box-shadow: 0 14px 38px rgba(23,39,48,.16);
+}
+.chat-box .trust5-model-option-main:focus-visible,
+.chat-box .trust5-model-favorite:focus-visible,
+.chat-box .trust5-plus-menu button:focus-visible,
+.chat-box .trust5-model-picker-trigger:focus-visible,
+.chat-box .trust5-plus-button:focus-visible,
+.chat-box .trust5-send-controls button:focus-visible {
+  outline: 2px solid #4d9b90;
+  outline-offset: 2px;
+}
+.trust5-model-option.is-active { background: #edf6f3; }
+.trust5-model-active-mark { color: #16796e; }
+.trust5-model-capabilities span { border-radius: 999px; padding: 3px 7px; }
+.trust5-screen-sharing { border-radius: 11px; border-color: #f0dada; }
+@media(max-width:540px) {
+  .chat-box { border-radius: 14px; }
+  .chat-box .trust5-composer-footer { padding: 6px 8px 9px; }
+}
