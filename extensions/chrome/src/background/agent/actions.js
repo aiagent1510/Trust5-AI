@@ -308,10 +308,8 @@ export class ActionHandler {
                         reshapedXStart,
                         reshapedYStart
                     );
-                actionCopy.params.start_coordinate = [
-                    startCoords.x,
-                    startCoords.y,
-                ];
+                actionCopy.params.start_coordinate = [startCoords.x, startCoords.y];
+                actionCopy.params.convertedStartCoordinates = { x: startCoords.x, y: startCoords.y };
             }
 
             if (actionCopy.params.coordinate) {
@@ -321,6 +319,7 @@ export class ActionHandler {
                     reshapedY
                 );
                 actionCopy.params.coordinate = [endCoords.x, endCoords.y];
+                actionCopy.params.convertedEndCoordinates = { x: endCoords.x, y: endCoords.y };
             }
         } else if (actionCopy.params.coordinate) {
             // Handle regular mouse actions with single coordinate

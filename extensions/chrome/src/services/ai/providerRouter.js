@@ -52,6 +52,7 @@ async function requestJson(url, options, label) {
     try {
         response = await fetch(url, options);
     } catch (error) {
+        if (error?.name === "AbortError") throw error;
         if (label === "Ollama") {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
         }
@@ -285,6 +286,303 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
         throw new Error("The endpoint accepted the request but " + selected.model + " returned no text. Check the model name and provider response format.");
     }
     return { ok: true, provider: selected.provider, model: selected.model, response: String(reply).trim() };
+}
+
+
+/**
+ * Run the same practical capability checks against a profile before it is
+ * selected for real work. Results are empirical: providers may reject a
+ * feature even when their model catalogue claims to support it.
+ *
+ * onProgress receives { stage, status, detail }. Pass an AbortSignal to stop
+ * between checks or cancel an in-flight fetch.
+ */
+export async function testModelProfileCapabilities(profile, apiKeyOverride = "", options = {}) {
+    const selected = normalizeModelProfile(profile);
+    const { signal, onProgress = () => {} } = options;
+    const keyName = apiKeyNameForProvider(selected.provider);
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const provider = selected.provider;
+    const model = selected.model;
+    const base = trimSlash(selected.baseUrl);
+    const aborted = () => {
+        if (signal?.aborted) throw new DOMException("Model test cancelled.", "AbortError");
+    };
+    const report = (stage, status, detail = "") => onProgress({ stage, status, detail });
+    const request = async (url, body, label, headers = {}) => requestJson(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+        signal,
+    }, label);
+
+    if (["openai", "anthropic", "gemini"].includes(provider) && !key) {
+        throw new Error("Add the " + provider + " API key before running the capability test.");
+    }
+    const auth = provider === "openai" || provider === "openai-compatible"
+        ? (key ? { Authorization: "Bearer " + key } : {})
+        : provider === "anthropic" ? {
+            "x-api-key": key,
+            "anthropic-version": "2023-06-01",
+            "anthropic-dangerous-direct-browser-access": "true",
+        } : provider === "gemini" ? { "x-goog-api-key": key } : {};
+
+    const results = { text: "not-run", tools: "not-run", vision: "not-run" };
+    const errors = {};
+    const prompt = "Reply with exactly TRUST5_OK and nothing else.";
+    report("text", "running", "Checking a normal text response");
+    try {
+        aborted();
+        let reply = "";
+        if (provider === "ollama") {
+            const d = await request(base + "/api/chat", {
+                model, messages: [{ role: "user", content: prompt }], stream: false,
+                options: { temperature: 0, num_predict: 32 },
+            }, "Ollama");
+            reply = d.message?.content || d.response || "";
+        } else if (provider === "openai" || provider === "openai-compatible") {
+            const d = await request(base + "/chat/completions", {
+                model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
+            }, provider);
+            reply = d.choices?.[0]?.message?.content || "";
+        } else if (provider === "anthropic") {
+            const d = await request("https://api.anthropic.com/v1/messages", {
+                model, max_tokens: 32, temperature: 0, messages: [{ role: "user", content: prompt }],
+            }, "Anthropic", auth);
+            reply = (d.content || []).filter(x => x.type === "text").map(x => x.text).join("");
+        } else if (provider === "gemini") {
+            const d = await request("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0, maxOutputTokens: 32 },
+            }, "Gemini", auth);
+            reply = (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+        }
+        if (!reply.trim()) throw new Error("The model returned no text.");
+        results.text = "pass";
+        report("text", "pass", reply.trim().slice(0, 100));
+    } catch (error) {
+        if (error.name === "AbortError") throw error;
+        results.text = "fail"; errors.text = error.message;
+        report("text", "fail", error.message);
+    }
+
+    report("tools", "running", "Checking whether the model can request a tool");
+    try {
+        aborted();
+        const toolPrompt = "Use the trust5_echo tool exactly once with the value TRUST5_TOOL_OK. Do not answer normally.";
+        let called = false;
+        if (provider === "ollama") {
+            const d = await request(base + "/api/chat", {
+                model, stream: false, messages: [{ role: "user", content: toolPrompt }],
+                tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
+                options: { temperature: 0, num_predict: 128 },
+            }, "Ollama");
+            called = Boolean(d.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
+        } else if (provider === "openai" || provider === "openai-compatible") {
+            const d = await request(base + "/chat/completions", {
+                model, messages: [{ role: "user", content: toolPrompt }], temperature: 0, max_tokens: 128,
+                tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
+                tool_choice: { type: "function", function: { name: "trust5_echo" } },
+            }, provider);
+            called = Boolean(d.choices?.[0]?.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
+        } else if (provider === "anthropic") {
+            const d = await request("https://api.anthropic.com/v1/messages", {
+                model, max_tokens: 128, messages: [{ role: "user", content: toolPrompt }],
+                tools: [{ name: "trust5_echo", description: "Return the supplied value.", input_schema: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } }],
+                tool_choice: { type: "tool", name: "trust5_echo" },
+            }, "Anthropic", auth);
+            called = Boolean(d.content?.some(x => x.type === "tool_use" && x.name === "trust5_echo"));
+        } else if (provider === "gemini") {
+            const d = await request("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+                contents: [{ role: "user", parts: [{ text: toolPrompt }] }],
+                tools: [{ functionDeclarations: [{ name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "OBJECT", properties: { value: { type: "STRING" } }, required: ["value"] } }] }],
+                toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["trust5_echo"] } },
+            }, "Gemini", auth);
+            called = Boolean(d.candidates?.[0]?.content?.parts?.some(x => x.functionCall?.name === "trust5_echo"));
+        }
+        if (!called) throw new Error("The model returned a response but did not request the test tool.");
+        results.tools = "pass";
+        report("tools", "pass", "Model requested trust5_echo.");
+    } catch (error) {
+        if (error.name === "AbortError") throw error;
+        results.tools = "fail"; errors.tools = error.message;
+        report("tools", "fail", error.message);
+    }
+
+    report("vision", "running", "Checking image understanding with a small test image");
+    try {
+        aborted();
+        // A tiny, known red PNG. It is synthetic and contains no user data.
+        const redPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        let reply = "";
+        if (provider === "ollama") {
+            const d = await request(base + "/api/chat", {
+                model, stream: false,
+                messages: [{ role: "user", content: "What is the dominant colour in this image? Answer with one colour.", images: [redPng] }],
+                options: { temperature: 0, num_predict: 24 },
+            }, "Ollama");
+            reply = d.message?.content || "";
+        } else if (provider === "openai" || provider === "openai-compatible") {
+            const d = await request(base + "/chat/completions", {
+                model, max_tokens: 32, temperature: 0,
+                messages: [{ role: "user", content: [
+                    { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
+                    { type: "image_url", image_url: { url: "data:image/png;base64," + redPng } },
+                ] }],
+            }, provider);
+            reply = d.choices?.[0]?.message?.content || "";
+        } else if (provider === "anthropic") {
+            const d = await request("https://api.anthropic.com/v1/messages", {
+                model, max_tokens: 32, temperature: 0,
+                messages: [{ role: "user", content: [
+                    { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
+                    { type: "image", source: { type: "base64", media_type: "image/png", data: redPng } },
+                ] }],
+            }, "Anthropic", auth);
+            reply = (d.content || []).filter(x => x.type === "text").map(x => x.text).join("");
+        } else if (provider === "gemini") {
+            const d = await request("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+                contents: [{ role: "user", parts: [
+                    { text: "What is the dominant colour in this image? Answer with one colour." },
+                    { inlineData: { mimeType: "image/png", data: redPng } },
+                ] }],
+                generationConfig: { temperature: 0, maxOutputTokens: 24 },
+            }, "Gemini", auth);
+            reply = (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+        }
+        if (!reply.trim()) throw new Error("The model returned no image description.");
+        results.vision = /red/i.test(reply) ? "pass" : "warn";
+        if (results.vision === "pass") report("vision", "pass", reply.trim().slice(0, 100));
+        else { errors.vision = "Image was accepted, but the answer did not identify red: " + reply.trim(); report("vision", "warn", errors.vision); }
+    } catch (error) {
+        if (error.name === "AbortError") throw error;
+        results.vision = "fail"; errors.vision = error.message;
+        report("vision", "fail", error.message);
+    }
+
+    return {
+        provider, model, results, errors,
+        overall: results.text === "pass" && results.tools === "pass" && results.vision === "pass" ? "pass"
+            : results.text === "pass" ? "partial" : "fail",
+    };
+}
+
+
+/**
+ * Provider-neutral function calling for agent runtimes.
+ * Tools use the OpenAI function-tool shape: {type:"function", function:{name,description,parameters}}.
+ * The raw response is retained so provider-specific continuation metadata is not lost.
+ */
+export async function toolCompletion(messages, tools, overrides = {}) {
+    if (!Array.isArray(tools) || tools.length === 0) throw new Error("At least one browser tool must be supplied.");
+    const settings = await getProviderSettings();
+    const provider = overrides.provider || settings.provider;
+    const model = overrides.model || settings.model;
+    const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.2;
+    const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 2048;
+    const keyName = provider === "openai-compatible" ? "openai_compatible" : provider;
+    const key = provider === "ollama" ? "" : String(await apiKey(keyName) || "").trim();
+    if (["openai", "anthropic", "gemini"].includes(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+
+    const history = (Array.isArray(messages) ? messages : []).map((message) => ({
+        role: message.role, content: message.content,
+        ...(message.images ? { images: normalizeImageAttachments(message.images) } : {}),
+        ...(message.tool_calls ? { tool_calls: message.tool_calls } : {}),
+        ...(message.tool_call_id ? { tool_call_id: message.tool_call_id } : {}),
+        ...(message.name ? { name: message.name } : {}),
+    }));
+    const normalizedTools = tools.map((tool) => tool.type === "function" ? tool : ({
+        type: "function", function: { name: tool.name, description: tool.description || "", parameters: tool.parameters || { type: "object", properties: {} } },
+    }));
+    let raw, text = "", calls = [];
+
+    if (provider === "ollama") {
+        const data = await requestJson(trimSlash(settings.ollamaBaseUrl) + "/api/chat", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                model,
+                messages: history.map((m) => ({
+                    role: m.role, content: m.content,
+                    ...(m.images?.length ? { images: imagesForOllama(m).images } : {}),
+                    ...(m.tool_calls ? { tool_calls: m.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
+                    ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
+                    ...(m.name ? { name: m.name } : {}),
+                })),
+                tools: normalizedTools, stream: false, options: { temperature, num_predict: maxTokens },
+            }),
+        }, "Ollama");
+        raw = data; text = data.message?.content || data.response || "";
+        calls = (data.message?.tool_calls || []).map((call, index) => ({
+            id: call.id || "ollama_call_" + index, name: call.function?.name, arguments: call.function?.arguments || {},
+        }));
+    } else if (provider === "openai" || provider === "openai-compatible") {
+        const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
+            method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+            body: JSON.stringify({ model, messages: history.map((message) => ({
+                ...message,
+                ...imagesForOpenAI(message),
+                ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
+            })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
+        }, provider);
+        raw = data;
+        const message = data.choices?.[0]?.message || {};
+        text = message.content || "";
+        calls = (message.tool_calls || []).map((call) => {
+            let args = {};
+            try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
+            return { id: call.id, name: call.function?.name, arguments: args };
+        });
+    } else if (provider === "anthropic") {
+        const system = history.find((m) => m.role === "system")?.content || settings.systemPrompt;
+        const data = await requestJson("https://api.anthropic.com/v1/messages", {
+            method: "POST", headers: {
+                "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
+                "anthropic-dangerous-direct-browser-access": "true",
+            },
+            body: JSON.stringify({
+                model, max_tokens: maxTokens, temperature, system,
+                messages: history.filter((m) => m.role !== "system").map(imagesForAnthropic),
+                tools: normalizedTools.map((tool) => ({
+                    name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters,
+                })),
+            }),
+        }, "Anthropic");
+        raw = data;
+        text = (data.content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+        calls = (data.content || []).filter((part) => part.type === "tool_use").map((part) => ({
+            id: part.id, name: part.name, arguments: part.input || {},
+        }));
+    } else if (provider === "gemini") {
+        const data = await requestJson("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+            method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+            body: JSON.stringify({
+                systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
+                contents: history.filter((m) => m.role !== "system").map((m) => ({
+                    role: m.role === "assistant" ? "model" : "user",
+                    parts: [
+                        ...(typeof m.content === "string" && m.content ? [{ text: m.content }] : []),
+                        ...(m.images || []).map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } })),
+                        ...(m.tool_calls || []).map((call) => call.providerPart || ({ functionCall: { name: call.function?.name, args: call.function?.arguments || {} } })),
+                        ...(m.tool_call_id ? [{ functionResponse: { name: m.name || "tool", response: { result: m.content } } }] : []),
+                    ],
+                })),
+                tools: [{ functionDeclarations: normalizedTools.map((tool) => ({
+                    name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters,
+                })) }],
+                generationConfig: { temperature, maxOutputTokens: maxTokens },
+            }),
+        }, "Gemini");
+        raw = data;
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        text = parts.map((part) => part.text || "").join("\n");
+        calls = parts.filter((part) => part.functionCall).map((part, index) => ({
+            id: part.functionCall.id || "gemini_call_" + index,
+            name: part.functionCall.name, arguments: part.functionCall.args || {}, providerPart: part,
+        }));
+    } else {
+        throw new Error("Tool calling is not configured for provider: " + provider);
+    }
+    return { provider, model, text, toolCalls: calls, raw };
 }
 
 export async function chatCompletion(messages, overrides = {}) {
