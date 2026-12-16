@@ -40,6 +40,7 @@ export const STORAGE_SCHEMA = {
         fireworks: { description: "Fireworks API key", defaultValue: "", sensitive: true },
         cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
         perplexity: { description: "Perplexity API key", defaultValue: "", sensitive: true },
+        arena: { description: "Arena API key", defaultValue: "", sensitive: true },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",

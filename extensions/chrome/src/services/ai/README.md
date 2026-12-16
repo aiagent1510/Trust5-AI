@@ -13,6 +13,8 @@ The Settings page can fetch model IDs from compatible `/models` endpoints, scan 
 
 Provider settings and keys are stored in Chrome extension storage. API-key storage uses the existing encrypted storage category. Browser-side API calls mean the key is available to the local browser profile; this is suitable for a personal extension but is not a substitute for a server-side secret vault in a multi-user hosted product. Each cloud provider has its own key slot so failover cannot accidentally reuse another provider's credential.
 
+Arena is available as an official OpenAI-compatible provider preset. Trust5 preconfigures `https://api.arena.ai/v1` and `arena-auto`; add an API key from the Arena dashboard. Arena API usage is billed against the workspace balance and its rate limits apply. The `arena-auto` model is tuned for coding; discover or enter a direct model ID when preferred. See [Arena API docs](https://platform.arena.ai/docs/api).
+
 For spoken responses, the extension supports the browser's built-in speech, OpenAI TTS, and ElevenLabs TTS. The latter two send reply text to those services and may incur separate charges; their keys stay in local extension storage. Browser speech input and the optional OpenAI realtime voice server are separate features. No third-party realtime ElevenLabs conversation is claimed.
 
 ## Ollama

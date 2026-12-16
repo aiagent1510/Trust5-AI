@@ -61,7 +61,7 @@ test("mainstream OpenAI-compatible cloud providers route to their configured API
         ["deepseek", "https://api.deepseek.com/v1"], ["mistral", "https://api.mistral.ai/v1"],
         ["xai", "https://api.x.ai/v1"], ["together", "https://api.together.xyz/v1"],
         ["fireworks", "https://api.fireworks.ai/inference/v1"], ["cerebras", "https://api.cerebras.ai/v1"],
-        ["perplexity", "https://api.perplexity.ai"], ["lmstudio", "http://127.0.0.1:1234/v1"],
+        ["perplexity", "https://api.perplexity.ai"], ["arena", "https://api.arena.ai/v1"], ["lmstudio", "http://127.0.0.1:1234/v1"],
     ];
     try {
         for (const [provider, base] of providers) {
@@ -115,7 +115,7 @@ test("missing credentials fail before network access; OpenAI-compatible key is o
     const original = global.fetch;
     global.fetch = async () => jsonResponse({ choices: [{ message: { content: "" } }] });
     try {
-        for (const provider of ["openai", "zai", "anthropic", "gemini", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]) {
+        for (const provider of ["openai", "zai", "anthropic", "gemini", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]) {
             await assert.rejects(loadRouter({ provider }).chatCompletion([]), /API key/);
         }
         const router = loadRouter({ provider: "openai-compatible" });

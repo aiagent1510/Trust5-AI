@@ -81,7 +81,7 @@ const ChatApp = () => {
             try {
                 const settings = await getProviderSettings();
                 if (!mounted) return;
-                const names = { ollama: "Ollama", lmstudio: "LM Studio", openai: "OpenAI", "openai-compatible": "Compatible API", anthropic: "Anthropic", gemini: "Gemini", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "Grok", together: "Together AI", fireworks: "Fireworks", cerebras: "Cerebras", perplexity: "Perplexity" };
+                const names = { ollama: "Ollama", lmstudio: "LM Studio", openai: "OpenAI", "openai-compatible": "Compatible API", anthropic: "Anthropic", gemini: "Gemini", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "Grok", together: "Together AI", fireworks: "Fireworks", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API" };
                 const model = settings.provider === "ollama" ? settings.model : settings.provider === "anthropic" ? settings.anthropicModel : settings.provider === "gemini" ? settings.geminiModel : settings.provider === "zai" ? settings.zaiModel : settings.openaiModel;
                 const isLoopback = (value) => { try { return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(value).hostname); } catch (_) { return false; } };
                 const activeCompatibleBase = settings.compatibleEndpoints?.[settings.provider]?.baseUrl || settings.openaiBaseUrl;

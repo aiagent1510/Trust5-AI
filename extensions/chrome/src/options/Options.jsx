@@ -54,13 +54,14 @@ const providerPresets = {
     fireworks: { label: "Fireworks AI · cloud", baseUrl: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
     cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
     perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar" },
+    arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
     "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "" },
 };
 const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
 defaults.compatibleEndpoints = compatibleEndpointDefaults;
 const fallbackProviderNames = Object.keys(providerPresets);
-const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]);
-const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]);
+const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
+const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 
 const keyFields = [
@@ -77,6 +78,7 @@ const keyFields = [
     { key: "fireworks", label: "Fireworks AI API key" },
     { key: "cerebras", label: "Cerebras API key" },
     { key: "perplexity", label: "Perplexity API key" },
+    { key: "arena", label: "Arena API key" },
     { key: "openai_compatible", label: "Custom OpenAI-compatible API key (optional)" },
     { key: "elevenlabs", label: "ElevenLabs API key" },
     { key: "companion_token", label: "Local companion pairing token" }
@@ -392,6 +394,7 @@ export default function Options() {
                     <select value={settings.provider} onChange={(e) => selectProvider(e.target.value)}>
                         {Object.entries(providerPresets).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
                     </select>
+                    {settings.provider === "arena" && <div className="trust5-arena-card"><div className="trust5-arena-brand"><svg viewBox="0 0 40 40" role="img" aria-label="Arena symbol"><path d="M20 3 37 34H3L20 3Z" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round"/><path d="M14 26h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/></svg><strong>Arena API</strong><span>OPENAI-COMPATIBLE</span></div><p>Trust5 has filled in Arena’s official API endpoint and the <code>arena-auto</code> model. Add only your Arena API key below, then save and test.</p><a href="https://platform.arena.ai/dashboard/keys" target="_blank" rel="noreferrer">Create or copy an Arena API key ↗</a><small>API calls use your Arena workspace balance and are subject to its rate limits. Arena Auto is tuned for coding; you can discover other models or enter an ID below.</small></div>}
                     {settings.provider === "ollama" && <>
                         <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
                         <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Refresh Ollama models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect Ollama + LM Studio</button></div>
