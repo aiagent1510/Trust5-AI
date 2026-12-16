@@ -52,8 +52,23 @@ const ChatApp = () => {
     };
 
     const openOptionsPage = () => {
-        console.log("[ChatApp] Opening options page");
-        chrome.runtime.openOptionsPage();
+        const optionsUrl = chrome.runtime.getURL("options.html");
+        // The side-panel cog acts as a toggle: reuse the existing settings tab, or open it.
+        chrome.tabs.query({ url: optionsUrl }, (tabs) => {
+            if (chrome.runtime.lastError) {
+                console.warn("[Trust5] Could not check for an open settings tab:", chrome.runtime.lastError.message);
+                chrome.runtime.openOptionsPage();
+                return;
+            }
+            const existing = tabs.find((tab) => tab.active) || tabs[0];
+            if (existing?.id !== undefined) {
+                chrome.tabs.remove(existing.id, () => {
+                    if (chrome.runtime.lastError) console.warn("[Trust5] Could not close settings tab:", chrome.runtime.lastError.message);
+                });
+                return;
+            }
+            chrome.runtime.openOptionsPage();
+        });
     };
 
     const speakResponse = async (text) => {
@@ -428,7 +443,7 @@ const ChatApp = () => {
         >
             <header className="trust5-chat-header">
                 <div className="trust5-chat-brand"><img src="../images/icon128.png" alt="" /><span>Trust5</span><small>{activeProviderLabel}</small></div>
-                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Trust5 settings" aria-label="Trust5 settings"><SettingsSvg /></button>
+                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Open or close Trust5 settings" aria-label="Toggle Trust5 settings"><SettingsSvg /></button>
             </header>
             <div className="options-button-container" hidden>
                 <div className="options-button" onClick={openOptionsPage} title="Trust5 settings">
