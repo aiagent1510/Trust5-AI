@@ -52,7 +52,7 @@ function ollama403Help() {
         "IMPORTANT: fully exit Ollama from its tray icon, then sign out of Windows and sign back in before reopening Ollama. " +
         "A normal browser refresh or restarting only the Trust5 tab is not enough: an already-running Ollama process keeps its old environment. " +
         "Then retry Trust5. If it still returns 403, check that Trust5's Ollama URL points to the same Ollama instance you restarted. " +
-        "Do not use OLLAMA_ORIGINS=*. For another PC, bind Ollama only to your private LAN and restrict Windows Firewall to trusted devices; never expose port 11434 to the public internet. Set OLLAMA_ORIGINS to this exact Trust5 extension origin on the Ollama host PC."
+        "Do not use OLLAMA_ORIGINS=* or expose Ollama port 11434 to your network."
     );
 }
 
@@ -72,6 +72,9 @@ async function requestJson(url, options, label) {
     } catch (error) {
         if (label === "Ollama") {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
+        }
+        if (String(label).toLowerCase().includes("lm studio")) {
+            throw new Error("Cannot reach LM Studio. Open LM Studio, load a model, start its Local Server (normally http://localhost:1234), and enable CORS for browser-extension requests. For another PC, use that PC's private LAN address and allow the port through its private-network firewall only.");
         }
         throw new Error("Could not connect to " + label + ": " + error.message);
     }
@@ -189,7 +192,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         data = await requestJson(trimSlash(selected.baseUrl) + "/models", {
             method: "GET",
             headers,
-        }, selected.provider === "openai" ? "OpenAI model list" : "OpenAI-compatible model list");
+        }, selected.provider === "openai" ? "OpenAI model list" : selected.provider === "lm-studio" ? "LM Studio model list" : "OpenAI-compatible model list");
         const entries = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
         return entries.map((item) => {
             const id = typeof item === "string" ? item : item.id || item.name;
@@ -266,7 +269,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
                 max_tokens: 24,
                 stream: false,
             }),
-        }, selected.provider === "openai" ? "OpenAI" : "OpenAI-compatible endpoint");
+        }, selected.provider === "openai" ? "OpenAI" : selected.provider === "lm-studio" ? "LM Studio" : "OpenAI-compatible endpoint");
         reply = data.choices?.[0]?.message?.content || "";
     } else if (selected.provider === "anthropic") {
         if (!key) throw new Error("Add your Anthropic API key in Trust5 settings before testing this profile.");
@@ -343,7 +346,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 ...(key ? { Authorization: "Bearer " + key } : {}),
             },
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
-        }, "OpenAI-compatible provider");
+        }, provider === "lm-studio" ? "LM Studio" : "OpenAI-compatible provider");
         return data.choices?.[0]?.message?.content || "";
     }
 
