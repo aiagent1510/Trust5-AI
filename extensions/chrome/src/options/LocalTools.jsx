@@ -52,7 +52,13 @@ export default function LocalTools({ onAddProfile, onImportKey }) {
         setScanStatus("Checking local Ollama and LM Studio endpoints…");
         const targets = [...LOCAL_TARGETS, { id: "custom", label: "Custom OpenAI-compatible local server", url: customUrl.trim(), kind: "openai" }];
         const settled = await Promise.all(targets.map(async (target) => {
-            try { return await probe(target); } catch (error) { return { ...target, error: error.name === "TimeoutError" ? "Timed out" : error.message, models: [] }; }
+            try { return await probe(target); } catch (error) {
+                const message = error.name === "TimeoutError" ? "Timed out" :
+                    (target.kind === "ollama" && String(error.message).includes("403")
+                        ? "HTTP 403 · Ollama is refusing the Trust5 extension origin. Set OLLAMA_ORIGINS for this extension and restart Ollama."
+                        : error.message);
+                return { ...target, error: message, models: [] };
+            }
         }));
         const found = settled.filter((item) => !item.error && item.models.length);
         setLocalResults(settled);
