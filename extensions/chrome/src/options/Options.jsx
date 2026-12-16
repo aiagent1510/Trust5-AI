@@ -33,7 +33,8 @@ const defaults = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
-    companionBaseUrl: DEFAULT_COMPANION_URL
+    companionBaseUrl: DEFAULT_COMPANION_URL,
+    agentMaxSteps: 50
 };
 
 const fallbackProviderNames = SUPPORTED_PROVIDERS;
@@ -363,11 +364,12 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
+                    <button type="button" className={activeSettingsSection === "agent" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("agent")}>Browser agent safety</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "agent" ? "Browser agent safety" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "agent" ? "Set a hard limit on browser actions so an agent cannot loop indefinitely." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Ollama profiles can connect to this PC or another Windows/Linux PC on your private network: create one profile per computer, enter that computer’s Ollama address, then discover its installed models. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -467,6 +469,12 @@ export default function Options() {
                     <p className="trust5-footnote">Only loopback addresses on this PC are accepted. Start the Companion service and set TRUST5_EXTENSION_ID to this extension's ID before pairing.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
                     <p className="trust5-progress" role="status">{companionStatus}</p>
+                </section>}
+                {activeSettingsSection === "agent" && <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Browser task step limit</h2><p>Protects against browser-agent loops and runaway automation. This does not limit normal chat or local model inference.</p></div></div>
+                    <label htmlFor="trust5-agent-max-steps">Maximum steps per browser task</label>
+                    <input id="trust5-agent-max-steps" type="number" min="1" max="500" step="1" value={settings.agentMaxSteps} onChange={(event) => update("agentMaxSteps", Math.max(1, Math.min(500, Math.floor(Number(event.target.value) || 50))))} />
+                    <p className="trust5-footnote">Default: 50 steps. Trust5 stops the browser task and tells you when it reaches this limit. You can raise or lower the limit and save it here.</p>
                 </section>}
                 {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
