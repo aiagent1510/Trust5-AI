@@ -73,6 +73,7 @@ async function requestJson(url, options, label) {
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
         if (label === "Ollama" && response.status === 403) throw ollamaForbiddenError();
+        if (response.status === 401 && /OpenRouter/i.test(label)) throw new Error("OpenRouter rejected the request (HTTP 401): no valid API key was sent. Add your OpenRouter key in the OpenRouter provider card, then click Save & test. A model ID alone is not an API credential.");
         const detail = data?.error?.message || data?.error || data?.message || data?.raw || response.statusText;
         const readableDetail = typeof detail === "string" ? detail : JSON.stringify(detail);
         throw new Error(label + " returned " + response.status + ": " + String(readableDetail || response.statusText).slice(0, 1200));

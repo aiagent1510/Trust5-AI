@@ -88,6 +88,15 @@ test("mainstream OpenAI-compatible cloud providers route to their configured API
     } finally { global.fetch = original; }
 });
 
+test("OpenRouter 401 explicitly identifies a missing API key instead of a generic empty auth error", async () => {
+    const original = global.fetch;
+    global.fetch = async () => jsonResponse({ error: { message: "Missing Authentication header" } }, 401);
+    try {
+        const router = loadRouter({ provider: "openrouter", compatibleEndpoints: { openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" } } }, { openrouter: "configured-key" });
+        await assert.rejects(router.chatCompletion([{ role: "user", content: "hello" }]), /no valid API key was sent.*OpenRouter provider card.*Save & test/i);
+    } finally { global.fetch = original; }
+});
+
 test("compatible model discovery labels free OpenRouter catalog entries", async () => {
     const original = global.fetch;
     global.fetch = async () => jsonResponse({ data: [{ id: "vendor/free-model:free" }, { id: "vendor/paid", pricing: { prompt: "0.01", completion: "0.02" } }] });
