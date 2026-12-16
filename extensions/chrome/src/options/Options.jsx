@@ -4,6 +4,7 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listCompatibleModels, pullOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
+import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 
 const defaults = {
     provider: "ollama",
@@ -100,6 +101,10 @@ export default function Options() {
     const [siteDraft, setSiteDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
+    const [memoryItems, setMemoryItems] = useState([]);
+    const [memoryLabel, setMemoryLabel] = useState("");
+    const [memoryContent, setMemoryContent] = useState("");
+    const [editingMemoryId, setEditingMemoryId] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -131,6 +136,7 @@ export default function Options() {
                 setKeys(saved);
                 const prompts = await storageManager.getValue(C.UserData, "pinnedPrompts");
                 setSavedPrompts(Array.isArray(prompts) ? prompts : []);
+                setMemoryItems(await listMemories());
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
@@ -188,6 +194,20 @@ export default function Options() {
         } finally {
             setBusy(false);
         }
+    };
+
+    const saveMemory = async () => {
+        try {
+            if (editingMemoryId) await updateMemory(editingMemoryId, memoryContent, memoryLabel);
+            else await addMemory(memoryContent, memoryLabel);
+            setMemoryItems(await listMemories()); setMemoryLabel(""); setMemoryContent(""); setEditingMemoryId("");
+            setStatus("Private local memory saved.");
+        } catch (error) { setStatus("Could not save memory: " + error.message); }
+    };
+
+    const removeMemory = async (id) => {
+        try { await deleteMemory(id); setMemoryItems(await listMemories()); if (editingMemoryId === id) { setEditingMemoryId(""); setMemoryLabel(""); setMemoryContent(""); } setStatus("Memory note deleted from this device."); }
+        catch (error) { setStatus("Could not delete memory: " + error.message); }
     };
 
     const savePrompt = async () => {
@@ -336,6 +356,7 @@ export default function Options() {
                     <a href="#keys">Privacy & keys</a>
                     <a href="#generation">Agent & voice</a>
                     <a href="#history">Chat history</a>
+                    <a href="#memory">Memory</a>
                     <a href="#extras">Workspace extras</a>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
@@ -416,7 +437,6 @@ export default function Options() {
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.voiceOutput} onChange={(e) => update("voiceOutput", e.target.checked)} /> Speak Trust5 responses aloud</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.handsFree} onChange={(e) => update("handsFree", e.target.checked)} /> Enable continuous listening after I press the microphone</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.liveVoiceEnabled} onChange={(e) => update("liveVoiceEnabled", e.target.checked)} /> Enable GPT-Live natural speech-to-speech</label>
-                        <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Use saved Trust5 Memory notes when answering</label>
                         <label>Local companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(e) => update("companionBaseUrl", e.target.value)} placeholder="http://127.0.0.1:3216" />
                         <p className="trust5-footnote">Pair using the companion token below. The companion accepts loopback URLs only and needs a local Ollama model configured to execute queued text tasks.</p>
                         <label>Live voice session server URL</label><input type="url" value={settings.liveVoiceSessionUrl} onChange={(e) => update("liveVoiceSessionUrl", e.target.value)} placeholder="http://127.0.0.1:3215/api/session" />
@@ -429,6 +449,15 @@ export default function Options() {
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
+                </section>
+                <section id="memory" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Trust5 Memory</h2><p>Inspect, edit, and delete notes stored in this browser profile. Notes are only added when you save them.</p></div><span className="trust5-badge">{memoryItems.length} saved</span></div>
+                    <label>Note title</label><input value={memoryLabel} onChange={(e) => setMemoryLabel(e.target.value)} maxLength={120} placeholder="e.g. Preferred writing style" />
+                    <label>Memory note</label><textarea rows="4" maxLength={6000} value={memoryContent} onChange={(e) => setMemoryContent(e.target.value)} placeholder="Write a fact or preference you want Trust5 to remember." />
+                    <div className="trust5-inline"><button type="button" className="primary" onClick={saveMemory} disabled={!memoryContent.trim()}>{editingMemoryId ? "Update note" : "Save note"}</button>{editingMemoryId && <button type="button" className="secondary" onClick={() => { setEditingMemoryId(""); setMemoryLabel(""); setMemoryContent(""); }}>Cancel edit</button>}</div>
+                    <div className="trust5-memory-list">{memoryItems.map((item) => <article className="trust5-memory-item" key={item.id}><div><strong>{item.label}</strong><small>{new Date(item.updatedAt || item.createdAt).toLocaleString()}</small></div><p>{item.content}</p><div className="trust5-inline"><button type="button" className="secondary" onClick={() => { setEditingMemoryId(item.id); setMemoryLabel(item.label); setMemoryContent(item.content); }}>Edit</button><button type="button" className="danger" onClick={() => removeMemory(item.id)}>Delete</button></div></article>)}{!memoryItems.length && <p className="trust5-footnote">No saved notes yet. Trust5 does not automatically add conversation content to memory.</p>}</div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Allow relevant saved notes to inform answers</label>
+                    <p className="trust5-footnote">Memory is stored locally in your browser's IndexedDB. When enabled, matching notes may be included in the prompt sent to your selected AI provider.</p>
                 </section>
                 <section id="extras" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>

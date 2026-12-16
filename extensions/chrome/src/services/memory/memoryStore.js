@@ -71,6 +71,27 @@ export async function listMemories() {
     }
 }
 
+export async function updateMemory(memoryId, content, label = "") {
+    const cleanContent = String(content || "").trim().slice(0, MAX_MEMORY_LENGTH);
+    if (!memoryId || !cleanContent) throw new Error("A saved note and non-empty content are required.");
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(STORE, "readwrite");
+        const done = transactionDone(tx);
+        const store = tx.objectStore(STORE);
+        const existing = await new Promise((resolve, reject) => {
+            const request = store.get(memoryId);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error("Could not read the saved note."));
+        });
+        if (!existing) throw new Error("This memory note no longer exists.");
+        const updated = { ...existing, label: String(label || "").trim().slice(0, 120) || "Saved note", content: cleanContent, updatedAt: new Date().toISOString() };
+        store.put(updated);
+        await done;
+        return updated;
+    } finally { db.close(); }
+}
+
 export async function deleteMemory(memoryId) {
     const db = await openDatabase();
     try {
