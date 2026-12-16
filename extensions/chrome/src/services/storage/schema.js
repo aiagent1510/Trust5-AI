@@ -99,6 +99,7 @@ export const STORAGE_SCHEMA = {
         liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
+        embeddingModel: { description: "Local embedding model used by the document knowledge library", defaultValue: "nomic-embed-text", sensitive: false },
         growthInsightsEnabled: { description: "Show opt-in local usage and user-saved skill growth insights", defaultValue: false, sensitive: false },
         companionBaseUrl: { description: "Loopback Trust5 companion API URL", defaultValue: "http://127.0.0.1:3216", sensitive: false },
         sitePermissionMode: { description: "Browser agent website access mode", defaultValue: "any", sensitive: false },

@@ -40,3 +40,15 @@ test("storage rejects failed writes and removals rather than reporting success",
     const failedRemove = loadStorage({ failRemove: true }).createStorage("api", {}, { storageEnum: "local" });
     await assert.rejects(failedRemove.remove(), /remove denied/);
 });
+
+test("all settings read by provider availability and model routing exist in the storage schema", () => {
+    const source = fs.readFileSync(path.join(__dirname, "../src/services/storage/schema.js"), "utf8");
+    const code = babel.transformSync(source, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
+    const mod = new Module(path.join(__dirname, "storageSchema.generated.cjs"), module);
+    mod.filename = path.join(__dirname, "storageSchema.generated.cjs"); mod.paths = module.paths;
+    mod.require = (id) => id === "./enums" ? { StorageCategoryEnum: { ApiKeys: "api-keys", Preferences: "preferences", UserData: "user-data" } } : require(id);
+    mod._compile(code, mod.filename);
+    for (const key of ["provider", "model", "ollamaBaseUrl", "openaiBaseUrl", "openaiModel", "compatibleEndpoints", "zaiBaseUrl", "zaiModel", "anthropicModel", "geminiModel", "temperature", "maxTokens", "systemPrompt", "memoryEnabled", "embeddingModel"]) {
+        assert.equal(mod.exports.isValidStorageKey("preferences", key), true, `provider setting ${key} must be registered`);
+    }
+});
