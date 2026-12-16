@@ -61,6 +61,21 @@ test("profile validation rejects missing names, models, unknown providers and un
     assert.throws(() => normalizeModelProfile({ id: "p1", name: "Bad", provider: "zai", model: "glm-5.4", baseUrl: "https://user:pass@example.com/v1" }), /credentials/);
 });
 
+test("remote Ollama profile keeps the other PC endpoint for chat routing", () => {
+    const profile = normalizeModelProfile({
+        id: "desktop-ollama",
+        name: "Desktop Ollama",
+        provider: "ollama",
+        model: "gemma4:e4b-it-qat",
+        baseUrl: "http://192.168.1.50:11434/",
+    });
+    assert.equal(profile.baseUrl, "http://192.168.1.50:11434");
+    const settings = applyModelProfile({ provider: "ollama", model: "old-model", ollamaBaseUrl: "http://localhost:11434" }, profile);
+    assert.equal(settings.ollamaBaseUrl, "http://192.168.1.50:11434");
+    assert.equal(settings.model, "gemma4:e4b-it-qat");
+    assert.equal(settings.activeModelProfileName, "Desktop Ollama");
+});
+
 test("active profile resolution selects the requested ID and ignores missing or invalid records", () => {
     const profiles = [createModelProfile("ollama", "local", "Local"), { id: "broken", name: "Broken", provider: "unknown", model: "x" }];
     assert.equal(resolveActiveModelProfile(profiles, "local").name, "Local");
