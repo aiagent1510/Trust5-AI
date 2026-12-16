@@ -7,5 +7,3 @@
   "scripts": { "start": "node src/server.js", "test": "node --test" },
   "engines": { "node": ">=18" }
 }
-
-[executed on device: DESKTOP-E6D7TMP (08e7ead1-93fb-4284-9a22-a4c63919de08)]
