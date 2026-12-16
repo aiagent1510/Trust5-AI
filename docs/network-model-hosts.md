@@ -29,4 +29,4 @@ Use a different named profile for each Ollama computer. Switching profiles chang
 - **No models listed:** check the URL and install at least one model on the host computer.
 
 
-The Arena development branch runs the Chrome extension regression tests, Companion tests, dependency audit and production build in GitHub Actions. The unpacked extension is published as a workflow artifact when that run succeeds.
+The Arena development branch runs the Chrome extension regression tests, Companion tests, dependency audit and production build in GitHub Actions from the extension's own directory. The unpacked extension is published as a workflow artifact when that run succeeds.
