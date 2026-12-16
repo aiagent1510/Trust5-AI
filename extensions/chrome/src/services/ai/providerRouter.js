@@ -38,6 +38,20 @@ const DEFAULTS = {
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
 
+function ollama403Help() {
+    const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id
+        ? `chrome-extension://${chrome.runtime.id}`
+        : "chrome-extension://<your-extension-id>";
+    const windowsCommand = `$origin = "${extensionOrigin}"; $current = [Environment]::GetEnvironmentVariable("OLLAMA_ORIGINS", "User"); $items = @($current -split "," | Where-Object { $_ }); if ($items -notcontains $origin) { $items += $origin }; [Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", ($items -join ","), "User")`;
+    return new Error(
+        "Ollama refused Trust5 with HTTP 403. This is Ollama's browser-extension origin protection, not a missing model. " +
+        "Allow only this Trust5 extension by adding " + extensionOrigin +
+        " to Ollama's OLLAMA_ORIGINS environment variable, then fully quit and restart Ollama. " +
+        "Windows PowerShell command (preserves existing allowed origins): " + windowsCommand +
+        ". Keep Ollama bound to localhost; do not use OLLAMA_ORIGINS=* or expose port 11434 to your network."
+    );
+}
+
 async function preference(key) {
     const value = await storageManager.getValue(PREF, key);
     return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
@@ -61,6 +75,7 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
+        if (label === "Ollama" && response.status === 403) throw ollama403Help();
         const detail = data?.error?.message || data?.error || data?.message || response.statusText;
         throw new Error(label + " returned " + response.status + ": " + detail);
     }
@@ -395,6 +410,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
     }
     if (!response.ok) {
         const detail = await response.text();
+        if (response.status === 403) throw ollama403Help();
         throw new Error("Ollama model download failed (" + response.status + "): " + detail);
     }
     if (!response.body) throw new Error("This browser does not support streamed Ollama downloads.");
@@ -430,6 +446,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 async function consumeProviderStream(response, provider, onChunk, label) {
     if (!response.ok) {
         const raw = await response.text();
+        if (provider === "ollama" && response.status === 403) throw ollama403Help();
         let detail = raw;
         try {
             const data = JSON.parse(raw);
