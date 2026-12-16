@@ -57,8 +57,9 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
-        const detail = data?.error?.message || data?.error || data?.message || response.statusText;
-        throw new Error(label + " returned " + response.status + ": " + detail);
+        const detail = data?.error?.message || data?.error || data?.message || data?.raw || response.statusText;
+        const readableDetail = typeof detail === "string" ? detail : JSON.stringify(detail);
+        throw new Error(label + " returned " + response.status + ": " + String(readableDetail || response.statusText).slice(0, 1200));
     }
     return data;
 }

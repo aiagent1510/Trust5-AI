@@ -241,3 +241,12 @@ test("MCP tool requests are denied by default when no approval handler is availa
         assert.match(calls[1].messages.at(-1).content, /user denied/);
     } finally { global.fetch = original; }
 });
+
+test("provider errors surface nested API diagnostics instead of [object Object]", async () => {
+    const original = global.fetch;
+    global.fetch = async () => new Response(JSON.stringify({ error: { code: "invalid_api_key", message: "Check the key in your Arena dashboard" } }), { status: 401, statusText: "Unauthorized" });
+    try {
+        const router = loadRouter({ provider: "arena", compatibleEndpoints: { arena: { baseUrl: "https://api.arena.ai/v1", model: "arena-auto" } } }, { arena: "test-key" });
+        await assert.rejects(router.chatCompletion([{ role: "user", content: "test" }]), /Arena API returned 401: Check the key in your Arena dashboard/);
+    } finally { global.fetch = original; }
+});
