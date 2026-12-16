@@ -50,7 +50,7 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
     const defaults = getModelProfileDefaults(provider);
     return {
         id: String(id),
-        name: String(name || (provider === "ollama" ? "Local Ollama" : provider === "lm-studio" ? "Local LM Studio" : "profile model")),
+        name: String(name || (provider === "ollama" ? "Local model" : provider === "lm-studio" ? "Local LM Studio" : "profile model")),
         ...defaults,
     };
 }
