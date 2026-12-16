@@ -27,5 +27,3 @@ function isRuntimeEvaluationHealthy(cdpResponse, expected = 2) {
 }
 
 module.exports = { isRuntimeEvaluationHealthy };
-
-[executed on device: DESKTOP-E6D7TMP (08e7ead1-93fb-4284-9a22-a4c63919de08)]
