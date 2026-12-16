@@ -7,6 +7,7 @@ import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManage
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
 import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../services/work/mcpClient";
+import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 
 const defaults = {
     provider: "ollama",
@@ -35,6 +36,7 @@ const defaults = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
+    growthInsightsEnabled: false,
     companionBaseUrl: "http://127.0.0.1:3216",
     sitePermissionMode: "any",
     allowedSites: []
@@ -117,6 +119,9 @@ export default function Options() {
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
+    const [growthSummary, setGrowthSummary] = useState(null);
+    const [growthSkills, setGrowthSkills] = useState([]);
+    const [growthWorkflows, setGrowthWorkflows] = useState([]);
     const [memoryLabel, setMemoryLabel] = useState("");
     const [memoryContent, setMemoryContent] = useState("");
     const [editingMemoryId, setEditingMemoryId] = useState("");
@@ -241,6 +246,20 @@ export default function Options() {
         } finally {
             setBusy(false);
         }
+    };
+
+    const refreshGrowthInsights = async () => {
+        try {
+            const localData = await chrome.storage.local.get(null);
+            const summary = buildGrowthSummary(localData);
+            const [skills, savedFlows] = await Promise.all([
+                storageManager.getValue(C.UserData, "userSkills"),
+                storageManager.getValue(C.UserData, "pinnedWorkflows"),
+            ]);
+            setGrowthSummary(summary);
+            setGrowthSkills(Array.isArray(skills) ? skills : []);
+            setGrowthWorkflows(Array.isArray(savedFlows) ? savedFlows : []);
+        } catch (error) { setStatus("Could not refresh local growth insights: " + error.message); }
     };
 
     const saveMemory = async () => {
@@ -536,6 +555,7 @@ export default function Options() {
                     <span className="trust5-nav-group">DATA</span>
                     <a className={activeSection === "history" ? "trust5-nav-active" : ""} href="#history">Chat history</a>
                     <a className={activeSection === "memory" ? "trust5-nav-active" : ""} href="#memory">Memory</a>
+                    <a className={activeSection === "growth" ? "trust5-nav-active" : ""} href="#growth">Growth journal</a>
                     <span className="trust5-nav-group">EXTRAS</span>
                     <a className={activeSection === "smart-checks" ? "trust5-nav-active" : ""} href="#smart-checks">Smart checks</a>
                     <a className={activeSection === "workflows" ? "trust5-nav-active" : ""} href="#workflows">Workflows</a>
@@ -643,6 +663,12 @@ export default function Options() {
                     <div className="trust5-memory-list">{memoryItems.map((item) => <article className="trust5-memory-item" key={item.id}><div><strong>{item.label}</strong><small>{new Date(item.updatedAt || item.createdAt).toLocaleString()}</small></div><p>{item.content}</p><div className="trust5-inline"><button type="button" className="secondary" onClick={() => { setEditingMemoryId(item.id); setMemoryLabel(item.label); setMemoryContent(item.content); }}>Edit</button><button type="button" className="danger" onClick={() => removeMemory(item.id)}>Delete</button></div></article>)}{!memoryItems.length && <p className="trust5-footnote">No saved notes yet. Trust5 does not automatically add conversation content to memory.</p>}</div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Allow relevant saved notes to inform answers</label>
                     <p className="trust5-footnote">Memory is stored locally in your browser's IndexedDB. When enabled, matching notes may be included in the prompt sent to your selected AI provider.</p>
+                </section>
+                <section id="growth" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Trust5 Growth journal</h2><p>A private, local view of your activity and the skills and workflows you chose to save.</p></div></div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.growthInsightsEnabled} onChange={(event) => update("growthInsightsEnabled", event.target.checked)} /> Enable local growth insights</label>
+                    <p className="trust5-footnote">Opt-in only. Trust5 counts dates and messages already stored in this browser profile; it does not send chat history anywhere, infer emotions or create skills automatically. Save settings to apply the choice.</p>
+                    {settings.growthInsightsEnabled && <><div className="trust5-inline"><button type="button" className="secondary" onClick={refreshGrowthInsights}>Refresh local activity</button><span>Activity dates are available for new messages saved after this update.</span></div>{growthSummary && <><div className="trust5-growth-stats"><div><strong>{growthSummary.sessionCount}</strong><span>saved chat threads</span></div><div><strong>{growthSummary.userMessageCount}</strong><span>user messages</span></div><div><strong>{growthSummary.activeDayCount}</strong><span>active days · last year</span></div><div><strong>{growthSummary.streakDays}</strong><span>day activity streak</span></div><div><strong>{growthSkills.length}</strong><span>saved skills</span></div><div><strong>{growthWorkflows.length}</strong><span>saved workflows</span></div></div><div className="trust5-growth-calendar" role="img" aria-label="Daily chat activity over the last year">{growthSummary.cells.map((cell) => <span key={cell.date} className={cell.active ? "active" : ""} title={cell.date + (cell.active ? " · active" : " · no dated message")} />)}</div><div className="trust5-growth-journal"><strong>Your saved growth</strong>{[...growthSkills.map((item) => ({ ...item, kind: "Skill" })), ...growthWorkflows.map((item) => ({ ...item, kind: "Workflow" }))].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 12).map((item) => <div key={item.kind + item.id}><span>{item.kind}</span><strong>{item.name}</strong><small>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : "Saved locally"}</small></div>)}{growthSkills.length + growthWorkflows.length === 0 && <p className="trust5-footnote">Save a skill or workflow to start your journal. Trust5 will never add one without your action.</p>}</div></>}</>}
                 </section>
                 <section id="workflows" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Reusable workflows</h2><p>Save repeatable, step-by-step prompt playbooks. Trust5 never executes a workflow until you choose it in chat and send the prepared prompt.</p></div><span className="trust5-badge">{workflows.length} saved</span></div>

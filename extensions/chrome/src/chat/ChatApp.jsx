@@ -350,7 +350,7 @@ const ChatApp = () => {
         console.log("[Trust5] Handling user message (content omitted for privacy).");
         const requestId = isAssistantMode ? crypto.randomUUID() : null;
         if (requestId) activeChatRef.current = { requestId, tabId: activeTabId, sent: false };
-        setMessages((prev) => [...prev, { type: "user", content: text, images: attachments }]);
+        setMessages((prev) => [...prev, { type: "user", content: text, images: attachments, createdAt: new Date().toISOString() }]);
         if (!initializedChat) setInitializedChat(true);
         setIsOperating(true);
 
