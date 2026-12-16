@@ -35,7 +35,7 @@ async function request(path, { method = "GET", body } = {}) {
 
 export const getCompanionHealth = () => request("/health");
 export const listCompanionTasks = () => request("/tasks");
-export const enqueueCompanionTask = (instruction, priority = 2) => request("/tasks", { method: "POST", body: { instruction, priority } });
+export const enqueueCompanionTask = (instruction, priority = 2, mode = "focused") => request("/tasks", { method: "POST", body: { instruction, priority, mode } });
 export const controlCompanionTask = (taskId, action) => {
     if (!["pause", "resume", "stop"].includes(action)) throw new Error("Unsupported companion task control.");
     return request("/tasks/" + encodeURIComponent(taskId) + "/" + action, { method: "POST" });

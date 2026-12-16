@@ -28,6 +28,7 @@ test("companion enforces task validation, pause/resume, retries, completion, and
         const queue = createQueue({ filePath: f.filePath });
         await queue.load();
         await assert.rejects(queue.enqueue(" "), /1 to 12,000/);
+        await assert.rejects(queue.enqueue("Bad mode", 2, "unbounded"), /focused or team/);
         const task = await queue.enqueue("Approved non-destructive task");
         assert.notEqual(task.id, (await queue.enqueue("another task")).id);
         await queue.transition(task.id, "paused");
@@ -76,6 +77,54 @@ test("local companion worker executes only against loopback Ollama and persists 
         assert.equal(requests[0].url, "http://127.0.0.1:11434/api/chat");
         assert.match(requests[1].body.messages[0].content, /You have no tools/);
         assert.throws(() => createLocalWorker({ queue, baseUrl: "https://example.com", model: "model" }), /loopback/);
+    } finally { await f.cleanup(); }
+});
+
+test("team mode persists planner-worker-reviewer conversation with one bounded review", async () => {
+    const f = await fixture();
+    try {
+        const queue = createQueue({ filePath: f.filePath }); await queue.load();
+        const task = await queue.enqueue("Prepare a two-part local plan", 2, "team");
+        let calls = 0;
+        const usedModels = [];
+        const worker = createLocalWorker({ queue, baseUrl: "http://127.0.0.1:11434", model: "local-model", plannerModel: "planner-model", workerModel: "worker-model", reviewerModel: "reviewer-model", fetchImpl: async (_url, options) => {
+            calls++;
+            const body = JSON.parse(options.body); usedModels.push(body.model);
+            let content;
+            if (body.format === "json") content = JSON.stringify({ steps: ["Part one", "Part two"] });
+            else if (body.messages[0].content.includes("independent reviewer")) content = "APPROVE: Meets the request.";
+            else content = "Local team contribution " + calls;
+            return new Response(JSON.stringify({ message: { content } }), { status: 200 });
+        } });
+        await worker.runNextTask();
+        const saved = (await queue.list()).find((entry) => entry.id === task.id);
+        assert.equal(saved.status, "completed");
+        assert.equal(saved.mode, "team");
+        assert.deepEqual(saved.teamMessages.map((message) => message.role), ["planner", "worker", "worker", "reviewer", "orchestrator"]);
+        assert.match(saved.teamMessages[3].content, /^APPROVE:/);
+        assert.equal(calls, 4);
+        assert.deepEqual(usedModels, ["planner-model", "worker-model", "worker-model", "reviewer-model"]);
+    } finally { await f.cleanup(); }
+});
+
+test("team reviewer can request only one worker revision", async () => {
+    const f = await fixture();
+    try {
+        const queue = createQueue({ filePath: f.filePath }); await queue.load();
+        const task = await queue.enqueue("Write a concise answer", 2, "team");
+        let calls = 0;
+        const worker = createLocalWorker({ queue, baseUrl: "http://127.0.0.1:11434", model: "local-model", fetchImpl: async (_url, options) => {
+            calls++;
+            const body = JSON.parse(options.body);
+            const content = body.format === "json" ? JSON.stringify({ steps: ["Write answer"] }) : body.messages[0].content.includes("independent reviewer") ? "REVISE: Add one practical example." : calls === 4 ? "Revised final with example." : "Initial draft.";
+            return new Response(JSON.stringify({ message: { content } }), { status: 200 });
+        } });
+        await worker.runNextTask();
+        const saved = (await queue.list()).find((entry) => entry.id === task.id);
+        assert.equal(saved.status, "completed");
+        assert.equal(saved.result, "Revised final with example.");
+        assert.equal(calls, 4);
+        assert.deepEqual(saved.teamMessages.map((message) => message.role), ["planner", "worker", "reviewer", "worker", "orchestrator"]);
     } finally { await f.cleanup(); }
 });
 

@@ -11,16 +11,20 @@ $env:TRUST5_DATA_DIR = "$env:LOCALAPPDATA\Trust5\Companion"
 $env:TRUST5_EXTENSION_ORIGIN = "chrome-extension://YOUR_EXTENSION_ID"
 $env:TRUST5_OLLAMA_URL = "http://127.0.0.1:11434"
 $env:TRUST5_OLLAMA_MODEL = "qwen2.5:7b"
+# Optional role-specific local models for Team mode (same Ollama instance)
+$env:TRUST5_OLLAMA_PLANNER_MODEL = "qwen2.5:7b"
+$env:TRUST5_OLLAMA_WORKER_MODEL = "qwen2.5:14b"
+$env:TRUST5_OLLAMA_REVIEWER_MODEL = "qwen2.5:7b"
 node .\tools\companion\companion.cjs
 ```
 
 It binds only to `127.0.0.1:3216` by default. On first run it generates `pairing-token.txt` in the data directory; protect this file and pass its content as `Authorization: Bearer <token>`. Never paste the token into logs or public issues. Keep `TRUST5_DATA_DIR` private. The API accepts requests only from the configured extension Origin (requests with no Origin are intended for local diagnostics and still require the token). No permissive CORS response is returned for other sites.
 
-Endpoints: `GET /health`, `GET /tasks`, `POST /tasks` with JSON `{ "instruction": "...", "priority": 2 }`; and `POST /tasks/:id/pause|resume|stop`. Tasks run sequentially against the configured loopback Ollama API; `health.executorConfigured` indicates whether a model is set. Generation times out after two minutes, has at most three attempts, and interrupted `running` tasks recover as queued until the attempt cap is reached. `stop` cancels an active generation. Task text is sent only to the local Ollama endpoint configured by the operator; the service rejects non-loopback or non-HTTP executor URLs.
+Endpoints: `GET /health`, `GET /tasks`, `POST /tasks` with JSON `{ "instruction": "...", "priority": 2, "mode": "focused|team" }`; and `POST /tasks/:id/pause|resume|stop`. Tasks run sequentially against the configured loopback Ollama API; `health.executorConfigured` indicates whether a model is set. Generation has a ten-minute task timeout, at most three attempts, and interrupted `running` tasks recover as queued until the attempt cap is reached. `stop` cancels an active generation. Focused mode plans and completes local text subtasks. Team mode uses planner, worker, reviewer, and orchestrator roles; by default these roles share the configured local model, or you can set separate `TRUST5_OLLAMA_PLANNER_MODEL`, `TRUST5_OLLAMA_WORKER_MODEL`, and `TRUST5_OLLAMA_REVIEWER_MODEL` values to use different local models on that same Ollama instance. It persists a bounded team transcript and allows at most one reviewer-requested revision. Agents work sequentially through the orchestrator, not concurrently, and they do not create an infinite stream of tasks. Task text is sent only to the local Ollama endpoint configured by the operator; the service rejects non-loopback or non-HTTP executor URLs.
 
 ## Windows startup
 
-Use Windows Task Scheduler to create a task triggered **At log on**, with the action `node.exe` and argument pointing at `tools\companion\companion.cjs`. Set the Start in directory to the repository. Add `TRUST5_DATA_DIR` and `TRUST5_EXTENSION_ORIGIN` as user environment variables before registering the task. Start with “Run only when user is logged on”; review the account and file ACLs. Stop it from Task Manager or Task Scheduler. To stop the current instance from PowerShell, find its process and stop that process; do not delete `tasks.json` if queued work should survive.
+Use Windows Task Scheduler to create a task triggered **At log on**, with the action `node.exe` and argument pointing at `tools\companion\companion.cjs`. Set the Start in directory to the repository. Add `TRUST5_DATA_DIR` and `TRUST5_EXTENSION_ORIGIN` as user environment variables before registering the task. Start with “Run only when user is logged on”; review the account and file ACLs. The worker continuously drains queued work while the companion process is running and the PC is awake; it is not a cloud service, does not run while the PC is shut down or asleep, and does not invent new tasks on its own. Stop it from Task Manager or Task Scheduler. To stop the current instance from PowerShell, find its process and stop that process; do not delete `tasks.json` if queued work should survive.
 
 ## Pair the Chrome extension
 
