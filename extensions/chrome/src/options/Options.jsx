@@ -5,6 +5,7 @@ import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listCompatibleModels, pullOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
+import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
 
 const defaults = {
     provider: "ollama",
@@ -63,6 +64,7 @@ const fallbackProviderNames = Object.keys(providerPresets);
 const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
+const localDateTimeValue = (date) => { const d = new Date(date); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 const keyFields = [
     { key: "openai", label: "OpenAI API key" },
@@ -108,6 +110,15 @@ export default function Options() {
     const [memoryContent, setMemoryContent] = useState("");
     const [editingMemoryId, setEditingMemoryId] = useState("");
     const [smartCheckResults, setSmartCheckResults] = useState([]);
+    const [workflows, setWorkflows] = useState([]);
+    const [workflowName, setWorkflowName] = useState("");
+    const [workflowInstructions, setWorkflowInstructions] = useState("");
+    const [editingWorkflowId, setEditingWorkflowId] = useState("");
+    const [reminders, setReminders] = useState([]);
+    const [reminderTitle, setReminderTitle] = useState("");
+    const [reminderWorkflowId, setReminderWorkflowId] = useState("");
+    const [reminderWhen, setReminderWhen] = useState(localDateTimeValue(Date.now() + 60 * 60 * 1000));
+    const [reminderRepeat, setReminderRepeat] = useState("once");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -139,7 +150,10 @@ export default function Options() {
                 setKeys(saved);
                 const prompts = await storageManager.getValue(C.UserData, "pinnedPrompts");
                 setSavedPrompts(Array.isArray(prompts) ? prompts : []);
+                const savedWorkflows = await storageManager.getValue(C.UserData, "pinnedWorkflows");
+                setWorkflows(Array.isArray(savedWorkflows) ? savedWorkflows : []);
                 setMemoryItems(await listMemories());
+                setReminders(await listScheduledReminders());
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
@@ -211,6 +225,32 @@ export default function Options() {
     const removeMemory = async (id) => {
         try { await deleteMemory(id); setMemoryItems(await listMemories()); if (editingMemoryId === id) { setEditingMemoryId(""); setMemoryLabel(""); setMemoryContent(""); } setStatus("Memory note deleted from this device."); }
         catch (error) { setStatus("Could not delete memory: " + error.message); }
+    };
+
+    const saveWorkflow = async () => {
+        const name = workflowName.trim(); const instructions = workflowInstructions.trim();
+        if (!name || !instructions) return;
+        const record = { id: editingWorkflowId || crypto.randomUUID(), name: name.slice(0, 80), instructions: instructions.slice(0, 6000), updatedAt: new Date().toISOString() };
+        const next = [...workflows.filter((item) => item.id !== record.id && item.name.toLowerCase() !== record.name.toLowerCase()), record].slice(-50);
+        try { await storageManager.setValue(C.UserData, "pinnedWorkflows", next); setWorkflows(next); setWorkflowName(""); setWorkflowInstructions(""); setEditingWorkflowId(""); setStatus("Workflow saved locally. It will only run when you choose and send its prompt."); }
+        catch (error) { setStatus("Could not save workflow: " + error.message); }
+    };
+
+    const removeWorkflow = async (id) => {
+        try { const next = workflows.filter((item) => item.id !== id); await storageManager.setValue(C.UserData, "pinnedWorkflows", next); setWorkflows(next); const stored = await chrome.storage.local.get("trust5.scheduledReminders"); const nextReminders = (stored["trust5.scheduledReminders"] || []).map((item) => item.workflowId === id ? { ...item, workflowId: "" } : item); await chrome.storage.local.set({ "trust5.scheduledReminders": nextReminders }); setReminders(nextReminders); setStatus("Workflow deleted."); }
+        catch (error) { setStatus("Could not delete workflow: " + error.message); }
+    };
+
+    const createReminder = async () => {
+        try {
+            const reminder = await saveScheduledReminder({ title: reminderTitle, workflowId: reminderWorkflowId, when: new Date(reminderWhen).toISOString(), repeat: reminderRepeat });
+            setReminders((items) => [...items.filter((item) => item.id !== reminder.id), reminder]); setReminderTitle(""); setStatus("Reminder scheduled. Trust5 will notify you to review it; it will not run automatically.");
+        } catch (error) { setStatus("Could not schedule reminder: " + error.message); }
+    };
+
+    const removeReminder = async (id) => {
+        try { setReminders(await deleteScheduledReminder(id)); setStatus("Reminder removed."); }
+        catch (error) { setStatus("Could not remove reminder: " + error.message); }
     };
 
     const savePrompt = async () => {
@@ -382,6 +422,8 @@ export default function Options() {
                     <a href="#history">Chat history</a>
                     <a href="#memory">Memory</a>
                     <a href="#smart-checks">Smart checks</a>
+                    <a href="#workflows">Workflows</a>
+                    <a href="#reminders">Scheduled reminders</a>
                     <a href="#extras">Workspace extras</a>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
@@ -485,6 +527,22 @@ export default function Options() {
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Allow relevant saved notes to inform answers</label>
                     <p className="trust5-footnote">Memory is stored locally in your browser's IndexedDB. When enabled, matching notes may be included in the prompt sent to your selected AI provider.</p>
                 </section>
+                <section id="workflows" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Reusable workflows</h2><p>Save repeatable, step-by-step prompt playbooks. Trust5 never executes a workflow until you choose it in chat and send the prepared prompt.</p></div><span className="trust5-badge">{workflows.length} saved</span></div>
+                    <label>Workflow name</label><input value={workflowName} maxLength={80} onChange={(e) => setWorkflowName(e.target.value)} placeholder="e.g. Research a topic" />
+                    <label>Instructions and steps</label><textarea rows="5" maxLength={6000} value={workflowInstructions} onChange={(e) => setWorkflowInstructions(e.target.value)} placeholder={"1. Summarise the request.\n2. Compare key options.\n3. Give a concise recommendation with caveats."} />
+                    <p className="trust5-footnote">Use numbered steps for a playbook. The workflow is a prompt template, not an autonomous browser action or background agent.</p>
+                    <div className="trust5-inline"><button type="button" onClick={saveWorkflow} disabled={!workflowName.trim() || !workflowInstructions.trim()}>{editingWorkflowId ? "Update workflow" : "Save workflow"}</button>{editingWorkflowId && <button type="button" className="secondary" onClick={() => { setEditingWorkflowId(""); setWorkflowName(""); setWorkflowInstructions(""); }}>Cancel</button>}</div>
+                    <div className="trust5-feature-list">{workflows.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.name}</strong><p>{item.instructions}</p></div><button type="button" className="secondary" onClick={() => { setEditingWorkflowId(item.id); setWorkflowName(item.name); setWorkflowInstructions(item.instructions); }}>Edit</button><button type="button" className="danger" onClick={() => removeWorkflow(item.id)}>Delete</button></div>)}{!workflows.length && <p className="trust5-footnote">No workflows saved yet.</p>}</div>
+                </section>
+                <section id="reminders" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Scheduled reminders</h2><p>Schedule a notification to remind you to run a saved workflow. No prompts are sent and no work happens in the background.</p></div><span className="trust5-badge">{reminders.length} active</span></div>
+                    <label>Reminder title</label><input value={reminderTitle} maxLength={100} onChange={(e) => setReminderTitle(e.target.value)} placeholder="e.g. Weekly project review" />
+                    <label>Workflow to review · optional</label><select value={reminderWorkflowId} onChange={(e) => setReminderWorkflowId(e.target.value)}><option value="">Reminder only</option>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                    <div className="trust5-grid"><div><label>First reminder · your local time</label><input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></div><div><label>Repeat</label><select value={reminderRepeat} onChange={(e) => setReminderRepeat(e.target.value)}><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div></div>
+                    <div className="trust5-inline"><button type="button" onClick={createReminder} disabled={!reminderTitle.trim()}>＋ Schedule reminder</button></div>
+                    <div className="trust5-feature-list">{reminders.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.title}</strong><p>{new Date(item.when).toLocaleString()} · {item.repeat === "once" ? "once" : item.repeat} · {workflows.find((wf) => wf.id === item.workflowId)?.name || "reminder only"}</p></div><button type="button" className="danger" onClick={() => removeReminder(item.id)}>Remove</button></div>)}{!reminders.length && <p className="trust5-footnote">No scheduled reminders.</p>}</div>
+                </section>
                 <section id="extras" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>
                     <div className="trust5-grid"><div><label htmlFor="saved-prompt-name">Prompt name</label><input id="saved-prompt-name" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} placeholder="e.g. Summarise this page" /></div><div><label htmlFor="saved-prompt-text">Prompt text</label><textarea id="saved-prompt-text" value={promptText} maxLength={4000} onChange={(event) => setPromptText(event.target.value)} placeholder="What should Trust5 do?" rows="2" /></div></div>
@@ -501,8 +559,8 @@ export default function Options() {
                     {smartCheckResults.length > 0 && <div className="trust5-check-results" role="status">{smartCheckResults.map((result) => <div className="trust5-check-result" key={result.label}><span className={result.ok ? "trust5-check-ok" : "trust5-check-warn"}>{result.ok ? "✓" : "!"}</span><div><strong>{result.label}</strong><p>{result.detail}</p></div></div>)}</div>}
                 </section>
                 <section className="trust5-card" aria-labelledby="coming-next-title">
-                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">More workspace tools</h2><p>These require their own safe execution and permission models; they are not enabled by this settings page.</p></div></div>
-                    <div className="trust5-capability-grid"><div><span>In development</span><strong>Scheduled tasks</strong><p>Recurring runs with clear user controls and no unattended purchases or destructive actions.</p></div><div><span>In development</span><strong>Workflows</strong><p>Reusable multi-step routines with approval checkpoints and visible run history.</p></div><div><span>In development</span><strong>MCP connections</strong><p>Explicitly trusted remote tools, scoped permissions, and per-action review.</p></div><div><span>In development</span><strong>Smart checks</strong><p>Opt-in page checks with transparent triggers and privacy-aware reporting.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">More workspace tools</h2><p>External tool servers need additional safeguards before they can be connected to your browser.</p></div></div>
+                    <div className="trust5-capability-grid"><div><span>Planned</span><strong>MCP connections</strong><p>Not enabled yet. A safe version needs explicit server trust, scoped tool permissions, visible arguments, and per-action approval.</p></div><div><span>Available now</span><strong>Review before running</strong><p>Saved workflows are prompt templates; reminders ask you to open Trust5 and act. Nothing runs unattended.</p></div></div>
                 </section>
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
                 <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>

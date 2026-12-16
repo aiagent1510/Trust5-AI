@@ -1,13 +1,27 @@
 import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
+import { handleReminderAlarm, restoreScheduledReminders } from "../services/work/reminderScheduler.js";
 
 // Init agent listeners
 setupAgentMessageListeners();
 
 chrome.runtime.onInstalled.addListener(() => {
-    console.log("Sidekick installed.");
+    console.log("Trust5 installed.");
     chrome.storage.local.set({ isPanelOpen: false });
+    restoreScheduledReminders().catch((error) => console.warn("Could not restore Trust5 reminders:", error));
+});
+
+chrome.runtime.onStartup.addListener(() => {
+    restoreScheduledReminders().catch((error) => console.warn("Could not restore Trust5 reminders:", error));
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+    handleReminderAlarm(alarm).catch((error) => console.warn("Could not handle Trust5 reminder:", error));
+});
+
+chrome.notifications.onClicked.addListener(() => {
+    chrome.runtime.openOptionsPage();
 });
 
 chrome.action.onClicked.addListener((tab) => {

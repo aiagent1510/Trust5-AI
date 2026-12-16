@@ -43,6 +43,9 @@ const ChatBox = ({
     const [indexingFile, setIndexingFile] = useState("");
     const [indexingProgress, setIndexingProgress] = useState(null);
     const [tasksOpen, setTasksOpen] = useState(false);
+    const [workflowsOpen, setWorkflowsOpen] = useState(false);
+    const [savedWorkflows, setSavedWorkflows] = useState([]);
+    const [workflowError, setWorkflowError] = useState("");
     const [taskDraft, setTaskDraft] = useState("");
     const [taskMode, setTaskMode] = useState("focused");
     const [companionTasks, setCompanionTasks] = useState([]);
@@ -71,6 +74,20 @@ const ChatBox = ({
             console.error("[ChatBox] Error checking API keys:", error);
             setHasApiKeys(false);
         }
+    };
+
+    const refreshWorkflows = async () => {
+        try {
+            const entries = await storageManager.getValue(StorageCategoryEnum.UserData, "pinnedWorkflows");
+            setSavedWorkflows(Array.isArray(entries) ? entries : []); setWorkflowError("");
+        } catch (error) { setWorkflowError(error.message); }
+    };
+
+    const prepareWorkflow = (workflow) => {
+        setInputValue("Workflow: " + workflow.name + "\n\nFollow these steps carefully. Ask me for clarification if required:\n" + workflow.instructions);
+        setWorkflowsOpen(false);
+        setToolsOpen(false);
+        textareaRef.current?.focus();
     };
 
     const refreshKnowledgeDocuments = async () => {
@@ -416,6 +433,7 @@ const ChatBox = ({
                 <div className="trust5-task-compose"><textarea rows="2" maxLength="12000" value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)} placeholder="Queue a local text task. For example: draft a project plan…" /><button type="button" onClick={submitCompanionTask} disabled={taskBusy || !taskDraft.trim()}>Queue task</button></div>
                 {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · {task.mode === "team" ? "team mode" : "focused mode"} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <><small className="trust5-task-result">{task.result}</small><button type="button" onClick={() => onTaskResult?.(task)}>Add result to chat</button></>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}{task.teamMessages?.length > 0 && <details className="trust5-team-transcript"><summary>Team conversation · {task.teamMessages.length} notes</summary>{task.teamMessages.map((note, index) => <div className="trust5-team-message" key={task.id + "-team-" + index}><strong>{note.role}</strong><p>{note.content}</p></div>)}</details>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
             </section>}
+            {workflowsOpen && <section className="trust5-knowledge-panel" aria-label="Saved workflows"><div className="trust5-knowledge-heading"><strong>Saved workflows</strong><span>Review before sending</span></div><p>Choose a playbook to place its instructions in the composer. Trust5 will not send it until you review and press Send.</p>{workflowError && <p role="status">{workflowError}</p>}{savedWorkflows.length ? <ul>{savedWorkflows.map((workflow) => <li key={workflow.id}><span><strong>{workflow.name}</strong><small>{workflow.instructions.slice(0, 220)}</small></span><button type="button" onClick={() => prepareWorkflow(workflow)}>Use</button></li>)}</ul> : <p>No workflows yet. Create one in Trust5 settings.</p>}</section>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
             {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
@@ -453,6 +471,7 @@ const ChatBox = ({
                             {isCopilotMode && <button type="button" onClick={() => { setToolsOpen(false); captureScreenFrame(); }} disabled={isOperating}><span className="trust5-tool-icon">▣</span><span><strong>Share a screen frame</strong><small>Capture one frame with your permission</small></span></button>}
                             <div className="trust5-tools-group-label">YOUR TRUST5</div>
                             <button type="button" className={knowledgeOpen ? "selected" : ""} onClick={() => setKnowledgeOpen((value) => !value)}><span className="trust5-tool-icon">▤</span><span><strong>Knowledge Library</strong><small>{knowledgeDocuments.length} saved documents</small></span></button>
+                            <button type="button" className={workflowsOpen ? "selected" : ""} onClick={() => { const next = !workflowsOpen; setWorkflowsOpen(next); if (next) refreshWorkflows(); }}><span className="trust5-tool-icon">▣</span><span><strong>Workflows</strong><small>{savedWorkflows.length} saved playbooks · send manually</small></span></button>
                             <button type="button" className={tasksOpen ? "selected" : ""} onClick={() => setTasksOpen((value) => !value)}><span className="trust5-tool-icon">◷</span><span><strong>Background tasks</strong><small>Local companion queue</small></span></button>
                             <button type="button" className={memoryOpen ? "selected" : ""} onClick={() => setMemoryOpen((value) => !value)}><span className="trust5-tool-icon">✧</span><span><strong>Memory</strong><small>{memoryEntries.length} saved notes</small></span></button>
                             <div className="trust5-tools-group-label">VOICE & MODE</div>

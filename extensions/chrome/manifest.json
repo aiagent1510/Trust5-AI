@@ -39,7 +39,9 @@
         "sidePanel",
         "debugger",
         "activeTab",
-        "tabs"
+        "tabs",
+        "alarms",
+        "notifications"
     ],
     "side_panel": {
         "default_path": "dist/sidebar.html"

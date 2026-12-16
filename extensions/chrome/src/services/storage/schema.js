@@ -114,6 +114,7 @@ export const STORAGE_SCHEMA = {
             defaultValue: [],
             sensitive: false,
         },
+        pinnedWorkflows: { description: "User-authored workflow prompt templates", defaultValue: [], sensitive: false },
     },
 };
 
