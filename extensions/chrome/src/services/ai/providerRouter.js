@@ -29,6 +29,20 @@ const DEFAULTS = {
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
 
+function ollama403Help() {
+    const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id
+        ? `chrome-extension://${chrome.runtime.id}`
+        : "chrome-extension://<your-extension-id>";
+    return new Error(
+        "Ollama refused Trust5 with HTTP 403. This is Ollama's browser-extension origin protection, not a missing model. " +
+        "Allow only this Trust5 extension by adding " + extensionOrigin +
+        " to Ollama's OLLAMA_ORIGINS environment variable, then fully quit and restart Ollama. " +
+        "Windows: add a user environment variable named OLLAMA_ORIGINS with value " + extensionOrigin +
+        " (preserve any existing allowed origins, separated by commas), then quit Ollama from the system tray and reopen it. " +
+        "Keep Ollama bound to localhost; do not use OLLAMA_ORIGINS=* or expose port 11434 to your network."
+    );
+}
+
 const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "lmstudio"]);
 const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
@@ -57,10 +71,7 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
-        if (label === "Ollama" && response.status === 403) {
-            const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id ? `chrome-extension://${chrome.runtime.id}` : "this extension's chrome-extension:// origin";
-            throw new Error(`Ollama blocked Trust5 with HTTP 403 (origin ${extensionOrigin}). Allow this extension in Ollama's OLLAMA_ORIGINS setting, then fully restart Ollama. Windows: setx OLLAMA_ORIGINS "${extensionOrigin}" and restart Ollama; macOS/Linux: launch Ollama with OLLAMA_ORIGINS="${extensionOrigin}". Keep Ollama bound to localhost; do not expose port 11434 to the internet.`);
-        }
+        if (label === "Ollama" && response.status === 403) throw ollama403Help();
         const detail = data?.error?.message || data?.error || data?.message || data?.raw || response.statusText;
         const readableDetail = typeof detail === "string" ? detail : JSON.stringify(detail);
         throw new Error(label + " returned " + response.status + ": " + String(readableDetail || response.statusText).slice(0, 1200));
@@ -286,6 +297,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
     }
     if (!response.ok) {
         const detail = await response.text();
+        if (response.status === 403) throw ollama403Help();
         throw new Error("Ollama model download failed (" + response.status + "): " + detail);
     }
     if (!response.body) throw new Error("This browser does not support streamed Ollama downloads.");
@@ -321,6 +333,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 async function consumeProviderStream(response, provider, onChunk, label) {
     if (!response.ok) {
         const raw = await response.text();
+        if (provider === "ollama" && response.status === 403) throw ollama403Help();
         let detail = raw;
         try {
             const data = JSON.parse(raw);
