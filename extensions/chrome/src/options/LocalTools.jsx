@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 const LOCAL_TARGETS = [
     { id: "ollama", label: "Ollama", url: "http://127.0.0.1:11434", kind: "ollama" },
@@ -64,7 +64,7 @@ export default function LocalTools({ onAddProfile, onImportKey }) {
 
     const addDiscoveredModel = (server, model) => {
         const provider = server.kind === "ollama" ? "ollama" : "openai-compatible";
-        onAddProfile(provider, model.name, server.url);
+        onAddProfile(provider, model.name, server.kind === "ollama" ? server.url : (server.url.endsWith("/v1") ? server.url : server.url + "/v1"));
     };
 
     const identifyProvider = (value, context) => {
