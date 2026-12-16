@@ -1,99 +1,131 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { listTasks, addTask, changeTask, stopAll } = require("./store");
+const defaultStore = require("./store");
 
-const HOST = "127.0.0.1";
-const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
-const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
-const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 
-function codedError(message, code) {
-    const error = new Error(message);
-    error.code = code;
-    return error;
-}
-
-function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
-    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
-    if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
-        headers["access-control-allow-origin"] = origin;
-        headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
-        headers["access-control-allow-headers"] = "Authorization, Content-Type";
-    }
-    res.writeHead(status, headers);
-    res.end(status === 204 ? undefined : JSON.stringify(body));
-}
-function authorized(req, token = TOKEN) {
-    if (!token || token.length < 32) return false;
-    const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
+function authorized(req, token) {
+    if (typeof token !== "string" || token.length < 32) return false;
+    const header = String(req?.headers?.authorization || "");
+    const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) return false;
-    const supplied = Buffer.from(match[1]);
+    const supplied = Buffer.from(match[1].trim());
     const expected = Buffer.from(token);
     return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 }
-async function bodyJson(req) {
-    let raw = "";
-    for await (const chunk of req) {
-        raw += chunk;
-        if (Buffer.byteLength(raw, "utf8") > MAX_BODY) throw codedError("Request body too large.", "BODY_TOO_LARGE");
-    }
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw codedError("Request body must be a JSON object.", "VALIDATION_ERROR");
-    return parsed;
-}
+
 function createServer(options = {}) {
-    const token = options.token ?? TOKEN;
-    const extensionId = options.extensionId ?? EXTENSION_ID;
-    const store = options.store || { listTasks, addTask, changeTask, stopAll };
+    const token = options.token ?? process.env.TRUST5_COMPANION_TOKEN ?? "";
+    const extensionId = options.extensionId ?? process.env.TRUST5_EXTENSION_ID ?? "";
+    const store = options.store || defaultStore;
+    const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
+
+    function send(res, status, body, origin = "") {
+        const headers = {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+            "vary": "Origin",
+        };
+        if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
+            headers["access-control-allow-origin"] = origin;
+            headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+            headers["access-control-allow-headers"] = "Authorization, Content-Type";
+        }
+        res.writeHead(status, headers);
+        res.end(status === 204 ? undefined : JSON.stringify(body));
+    }
+
+    async function readBody(req) {
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+            size += chunk.length;
+            if (size > maxBody) {
+                const error = new Error("Request body too large.");
+                error.statusCode = 413;
+                throw error;
+            }
+            chunks.push(chunk);
+        }
+        if (!chunks.length) return {};
+        try {
+            return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        } catch (_) {
+            const error = new Error("Malformed JSON request body.");
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
     return http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
-        const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
         try {
-            if (origin && !allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
-            if (req.method === "OPTIONS") {
-                if (!allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
-                return send(res, 204, {}, origin, extensionId);
+            if (origin && (!extensionId || origin !== "chrome-extension://" + extensionId)) {
+                return send(res, 403, { error: "origin_not_allowed" }, origin);
             }
-            if (req.url === "/v1/health" && req.method === "GET") {
+            if (req.method === "OPTIONS") return send(res, 204, {}, origin);
+
+            if (req.method === "GET" && req.url === "/v1/health") {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
-                tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"] }, origin, extensionId);
+                tasks.forEach((task) => {
+                    if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status] += 1;
+                });
+                return send(res, 200, {
+                    ok: true,
+                    service: "trust5-companion",
+                    version: "0.1.0",
+                    runtime: process.platform,
+                    authenticated: token.length >= 32,
+                    queue,
+                    capabilities: ["persistent-queue", "task-control", "stop-all"],
+                }, origin);
             }
+
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
-            if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
-            if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
-            if (req.url === "/v1/stop-all" && req.method === "POST") return send(res, 200, { paused: await store.stopAll() }, origin, extensionId);
-            const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
-            if (match && req.method === "POST") {
+
+            if (req.method === "GET" && req.url === "/v1/tasks") {
+                return send(res, 200, { tasks: await store.listTasks() }, origin);
+            }
+            if (req.method === "POST" && req.url === "/v1/tasks") {
+                return send(res, 202, { task: await store.addTask(await readBody(req)) }, origin);
+            }
+            if (req.method === "POST" && req.url === "/v1/stop-all") {
+                return send(res, 200, { paused: await store.stopAll() }, origin);
+            }
+
+            const match = String(req.url || "").match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
+            if (req.method === "POST" && match) {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
-                return task ? send(res, 200, { task }, origin, extensionId) : send(res, 404, { error: "task_not_found" }, origin, extensionId);
+                return task
+                    ? send(res, 200, { task }, origin)
+                    : send(res, 404, { error: "task_not_found" }, origin);
             }
-            return send(res, 404, { error: "not_found" }, origin, extensionId);
+            return send(res, 404, { error: "not_found" }, origin);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR"
-                ? 400
-                : error.code === "BODY_TOO_LARGE"
-                  ? 413
-                  : error.code === "CONFLICT"
-                    ? 409
-                    : 500;
-            if (status === 500) {
-                console.error("[Trust5 Companion] Request failed:", error);
-                return send(res, status, { error: "internal_server_error" }, origin, extensionId);
+            const status = error.statusCode ||
+                (error instanceof SyntaxError ? 400 :
+                    error.code === "VALIDATION_ERROR" ? 400 :
+                    error.code === "CONFLICT" ? 409 : 500);
+            if (status >= 500) {
+                return send(res, 500, { error: "internal_server_error" }, origin);
             }
-            return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
+            return send(res, status, { error: error.message || "request_failed" }, origin);
         }
     });
 }
+
 if (require.main === module) {
-    if (!TOKEN || TOKEN.length < 32) {
-        console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters.");
-        process.exitCode = 1;
-    } else {
-        createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
-    }
+    const port = Number(process.env.TRUST5_COMPANION_PORT || 43127);
+    const host = "127.0.0.1";
+    const server = createServer();
+    server.listen(port, host, () => {
+        if (!process.env.TRUST5_COMPANION_TOKEN || process.env.TRUST5_COMPANION_TOKEN.length < 32) {
+            console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters.");
+        }
+        console.log("Trust5 Companion listening on http://" + host + ":" + port);
+    });
 }
-module.exports = { createServer, authorized, bodyJson };
+
+module.exports = { createServer, authorized };
