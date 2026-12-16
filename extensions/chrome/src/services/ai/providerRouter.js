@@ -38,6 +38,24 @@ const DEFAULTS = {
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
 
+function ollama403Help() {
+    const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id
+        ? `chrome-extension://${chrome.runtime.id}`
+        : "chrome-extension://<your-extension-id>";
+    // The Ollama tray process inherits its environment when it starts. Updating
+    // the registry alone does not update an already-running Ollama process.
+    const windowsCommand = `$origin = "${extensionOrigin}"; $old = [Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS', 'User'); $entries = @($old -split ',' | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_.Trim() }); if ($entries -notcontains $origin) { $entries += $origin }; [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', ($entries -join ','), 'User'); $env:OLLAMA_ORIGINS = ($entries -join ','); Write-Host "Saved OLLAMA_ORIGINS for this Windows user:" $env:OLLAMA_ORIGINS`;
+    return new Error(
+        "Ollama returned HTTP 403 for Trust5 origin " + extensionOrigin + ". " +
+        "Trust5 reached an HTTP server, but that server refused the extension request. " +
+        "On Windows, open PowerShell (not Command Prompt) and run this command: " + windowsCommand + ". " +
+        "IMPORTANT: fully exit Ollama from its tray icon, then sign out of Windows and sign back in before reopening Ollama. " +
+        "A normal browser refresh or restarting only the Trust5 tab is not enough: an already-running Ollama process keeps its old environment. " +
+        "Then retry Trust5. If it still returns 403, check that Trust5's Ollama URL points to the same Ollama instance you restarted. " +
+        "Do not use OLLAMA_ORIGINS=* or expose Ollama port 11434 to your network."
+    );
+}
+
 async function preference(key) {
     const value = await storageManager.getValue(PREF, key);
     return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
@@ -61,6 +79,7 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
+        if (label === "Ollama" && response.status === 403) throw ollama403Help();
         const detail = data?.error?.message || data?.error || data?.message || response.statusText;
         throw new Error(label + " returned " + response.status + ": " + detail);
     }
@@ -395,6 +414,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
     }
     if (!response.ok) {
         const detail = await response.text();
+        if (response.status === 403) throw ollama403Help();
         throw new Error("Ollama model download failed (" + response.status + "): " + detail);
     }
     if (!response.body) throw new Error("This browser does not support streamed Ollama downloads.");
@@ -430,6 +450,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 async function consumeProviderStream(response, provider, onChunk, label) {
     if (!response.ok) {
         const raw = await response.text();
+        if (provider === "ollama" && response.status === 403) throw ollama403Help();
         let detail = raw;
         try {
             const data = JSON.parse(raw);
