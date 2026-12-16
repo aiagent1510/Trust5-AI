@@ -18,8 +18,10 @@ jobs:
           cache: npm
           cache-dependency-path: extensions/chrome/package-lock.json
       - name: Install dependencies
-        working-directory: extensions/chrome
-        run: npm ci
+        run: |
+          test -f extensions/chrome/package.json
+          test -f extensions/chrome/package-lock.json
+          npm ci --prefix extensions/chrome
       - name: Dependency security audit
         working-directory: extensions/chrome
         run: npm audit --audit-level=high
