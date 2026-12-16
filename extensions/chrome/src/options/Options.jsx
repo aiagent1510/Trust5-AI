@@ -117,6 +117,7 @@ export default function Options() {
     const [historyCount, setHistoryCount] = useState(0);
     const [siteDraft, setSiteDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
+    const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
     const [growthSummary, setGrowthSummary] = useState(null);
@@ -472,23 +473,36 @@ export default function Options() {
     };
 
     const scanLocalModels = async () => {
-        setBusy(true); setStatus("Checking local Ollama and LM Studio endpoints…");
-        const [ollama, lmstudio] = await Promise.allSettled([
-            listOllamaModels("http://127.0.0.1:11434"),
-            listCompatibleModels("http://127.0.0.1:1234/v1", "", "LM Studio"),
-        ]);
-        const ollamaModels = ollama.status === "fulfilled" ? ollama.value : [];
-        const studioModels = lmstudio.status === "fulfilled" ? lmstudio.value : [];
-        if (ollamaModels.length) {
-            setSettings((current) => ({ ...current, provider: "ollama", ollamaBaseUrl: "http://127.0.0.1:11434", model: ollamaModels[0].name }));
-            setModels(ollamaModels); setStatus("Connected to local Ollama. Found " + ollamaModels.length + " model(s). Save settings to keep this connection.");
-        } else if (studioModels.length) {
-            setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: "http://127.0.0.1:1234/v1", openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: "http://127.0.0.1:1234/v1", model: studioModels[0].name } } }));
-            setModels(studioModels); setStatus("Connected to local LM Studio. Found " + studioModels.length + " model(s). Save settings to keep this connection.");
-        } else {
-            setStatus("No local models found. Start Ollama or LM Studio's local server and enable extension/browser CORS access, then scan again.");
-        }
-        setBusy(false);
+        setBusy(true);
+        setLocalScanStatus("Checking Ollama and LM Studio on this computer…");
+        try {
+            const ollamaBases = [...new Set([settings.ollamaBaseUrl, "http://localhost:11434", "http://127.0.0.1:11434"].filter((value) => {
+                try { const url = new URL(value); return url.protocol === "http:" && ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname); } catch (_) { return false; }
+            }))];
+            const probes = await Promise.all(ollamaBases.map(async (baseUrl) => ({ baseUrl, result: await Promise.allSettled([listOllamaModels(baseUrl)]) })));
+            const detectedOllama = probes.find((probe) => probe.result[0].status === "fulfilled" && probe.result[0].value.length > 0);
+            const lmstudio = await Promise.allSettled([listCompatibleModels("http://127.0.0.1:1234/v1", "", "LM Studio")]);
+            const studioModels = lmstudio[0].status === "fulfilled" ? lmstudio[0].value : [];
+            if (detectedOllama) {
+                const ollamaModels = detectedOllama.result[0].value;
+                const currentModelExists = settings.provider === "ollama" && ollamaModels.some((item) => item.name === settings.model);
+                const selectedModel = currentModelExists ? settings.model : ollamaModels[0].name;
+                setSettings((current) => ({ ...current, provider: "ollama", ollamaBaseUrl: detectedOllama.baseUrl, model: selectedModel }));
+                setModels(ollamaModels);
+                setLocalScanStatus("Ollama found at " + detectedOllama.baseUrl + " · " + ollamaModels.length + " model(s). Selected " + selectedModel + ". Click Save settings to keep this configuration.");
+            } else if (studioModels.length) {
+                const endpoint = "http://127.0.0.1:1234/v1";
+                setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: endpoint, model: studioModels[0].name } } }));
+                setModels(studioModels);
+                setLocalScanStatus("LM Studio found at " + endpoint + " · " + studioModels.length + " model(s). Selected " + studioModels[0].name + ". Click Save settings to keep this configuration.");
+            } else {
+                const ollamaFailures = probes.map((probe) => probe.result[0].status === "rejected" ? probe.baseUrl + ": " + probe.result[0].reason.message : probe.baseUrl + ": endpoint answered but listed no models");
+                const studioFailure = lmstudio[0].status === "rejected" ? lmstudio[0].reason.message : "endpoint answered but listed no models";
+                setLocalScanStatus("No local models detected. Ollama — " + [...new Set(ollamaFailures)].join("; ") + ". LM Studio — " + studioFailure + ". If Ollama is running, allow this extension's origin in OLLAMA_ORIGINS, then restart Ollama and scan again.");
+            }
+        } catch (error) {
+            setLocalScanStatus("Local scan failed: " + error.message);
+        } finally { setBusy(false); }
     };
 
     const testVoiceOutput = async () => {
@@ -577,7 +591,8 @@ export default function Options() {
                     {settings.provider === "arena" && <div className="trust5-arena-card"><div className="trust5-arena-brand"><svg viewBox="0 0 40 40" role="img" aria-label="Arena symbol"><path d="M20 3 37 34H3L20 3Z" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round"/><path d="M14 26h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/></svg><strong>Arena API</strong><span>OPENAI-COMPATIBLE</span></div><p>Trust5 has filled in Arena’s official API endpoint and the <code>arena-auto</code> model. Add only your Arena API key below, then save and test.</p><a href="https://platform.arena.ai/dashboard/keys" target="_blank" rel="noreferrer">Create or copy an Arena API key ↗</a><small>API calls use your Arena workspace balance and are subject to its rate limits. Arena Auto is tuned for coding; you can discover other models or enter an ID below.</small></div>}
                     {settings.provider === "ollama" && <>
                         <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Refresh Ollama models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect Ollama + LM Studio</button></div>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Refresh Ollama models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>{busy && localScanStatus.startsWith("Checking") ? "Scanning local models…" : "Auto-detect Ollama + LM Studio"}</button></div>
+                        {localScanStatus && <p className="trust5-provider-test-result" role="status">{localScanStatus}</p>}
                         <label>Download a model from the Ollama library</label>
                         <div className="trust5-inline"><input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
                         {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
