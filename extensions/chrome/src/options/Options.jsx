@@ -11,7 +11,6 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 
 const defaults = {
     provider: "ollama",
-    configuredProviders: ["ollama"],
     autoFailover: false,
     fallbackProviders: [],
     allowCloudFallback: false,
@@ -60,13 +59,14 @@ const providerPresets = {
     cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
     perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar" },
     arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
+    opencode: { label: "OpenCode Zen", baseUrl: "https://opencode.ai/zen/v1", model: "" },
     "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "" },
 };
 const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
 defaults.compatibleEndpoints = compatibleEndpointDefaults;
 const fallbackProviderNames = Object.keys(providerPresets);
-const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
-const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
+const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode"]);
+const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode"]);
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 const localDateTimeValue = (date) => { const d = new Date(date); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
@@ -85,6 +85,7 @@ const keyFields = [
     { key: "cerebras", label: "Cerebras API key" },
     { key: "perplexity", label: "Perplexity API key" },
     { key: "arena", label: "Arena API key" },
+    { key: "opencode", label: "OpenCode Zen API key" },
     { key: "openai_compatible", label: "Custom OpenAI-compatible API key (optional)" },
     { key: "elevenlabs", label: "ElevenLabs API key" },
     { key: "companion_token", label: "Local companion pairing token" }
@@ -104,7 +105,6 @@ export default function Options() {
     const [settings, setSettings] = useState(defaults);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
-    const [providerToAdd, setProviderToAdd] = useState("openai-compatible");
     const [keys, setKeys] = useState({});
     const [draftKeys, setDraftKeys] = useState({});
     const [models, setModels] = useState([]);
@@ -174,7 +174,6 @@ export default function Options() {
                     loaded.openaiBaseUrl = loaded.compatibleEndpoints[loaded.provider].baseUrl || loaded.openaiBaseUrl;
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
                 }
-                loaded.configuredProviders = [...new Set([...(Array.isArray(prefs.configuredProviders) ? prefs.configuredProviders : []), loaded.provider].filter((provider) => providerPresets[provider]))];
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
@@ -210,29 +209,12 @@ export default function Options() {
         return { ...current, [key === "baseUrl" ? "openaiBaseUrl" : "openaiModel"]: value, compatibleEndpoints: { ...current.compatibleEndpoints, [provider]: { ...profile, [key]: value } } };
     });
 
-    const addConfiguredProvider = () => {
-        const provider = providerToAdd;
-        if (!providerPresets[provider]) return;
-        setSettings((current) => ({ ...current, configuredProviders: [...new Set([...(current.configuredProviders || []), provider])] }));
-        selectProvider(provider);
-    };
-
-    const removeConfiguredProvider = (provider) => {
-        setSettings((current) => {
-            const remaining = (current.configuredProviders || []).filter((item) => item !== provider);
-            if (!remaining.length) return current;
-            const nextProvider = current.provider === provider ? remaining[0] : current.provider;
-            return { ...current, provider: nextProvider, configuredProviders: remaining };
-        });
-        if (settings.provider === provider) selectProvider((settings.configuredProviders || []).find((item) => item !== provider) || "ollama");
-    };
-
     const selectProvider = (provider) => {
         const preset = providerPresets[provider];
         setSettings((current) => ({
             ...current,
             provider,
-            ...(provider === "ollama" ? { ollamaBaseUrl: preset.baseUrl, model: current.model || preset.model } : {}),
+            ...(provider === "ollama" ? { ollamaBaseUrl: current.ollamaBaseUrl || preset.baseUrl, model: current.model || preset.model } : {}),
             ...(provider === "zai" ? { zaiBaseUrl: preset.baseUrl, zaiModel: current.zaiModel || preset.model } : {}),
             ...(provider !== "ollama" && provider !== "zai" && preset?.baseUrl ? { openaiBaseUrl: current.compatibleEndpoints?.[provider]?.baseUrl || preset.baseUrl, openaiModel: current.compatibleEndpoints?.[provider]?.model ?? preset.model, compatibleEndpoints: { ...current.compatibleEndpoints, [provider]: current.compatibleEndpoints?.[provider] || { baseUrl: preset.baseUrl, model: preset.model || "" } } } : {}),
             ...(provider === "anthropic" ? { anthropicModel: current.anthropicModel || preset.model } : {}),
@@ -604,14 +586,10 @@ export default function Options() {
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
-                    <div className="trust5-configured-providers" role="radiogroup" aria-label="Saved AI providers">
-                        {(settings.configuredProviders || [settings.provider]).map((provider) => <div className={`trust5-configured-provider ${settings.provider === provider ? "is-active" : ""}`} key={provider}>
-                            <label className="trust5-configured-provider-select"><input type="radio" name="trust5-active-provider" checked={settings.provider === provider} onChange={() => selectProvider(provider)} /><span><strong>{providerPresets[provider]?.label || provider}</strong><small>{provider === "ollama" ? settings.model : provider === "lmstudio" || provider === "openai-compatible" || compatibleProviderNames.has(provider) ? (settings.compatibleEndpoints?.[provider]?.model || providerPresets[provider]?.model || "Set model") : provider === "anthropic" ? settings.anthropicModel : provider === "gemini" ? settings.geminiModel : settings.zaiModel}</small></span></label>
-                            {(settings.configuredProviders || []).length > 1 && <button type="button" className="trust5-provider-remove" onClick={() => removeConfiguredProvider(provider)} aria-label={`Remove ${providerPresets[provider]?.label || provider}`}>×</button>}
-                        </div>)}
-                    </div>
-                    <div className="trust5-add-provider-row"><select aria-label="Provider to add" value={providerToAdd} onChange={(e) => setProviderToAdd(e.target.value)}>{Object.entries(providerPresets).filter(([provider]) => !(settings.configuredProviders || []).includes(provider)).map(([provider, preset]) => <option key={provider} value={provider}>{preset.label}</option>)}</select><button type="button" className="secondary" onClick={addConfiguredProvider} disabled={(settings.configuredProviders || []).includes(providerToAdd)}>＋ Add provider</button></div>
-                    <p className="trust5-footnote">Choose a saved provider above to edit its endpoint, model and credentials. Use Add provider to configure another connection.</p>
+                    <label>Provider</label>
+                    <select value={settings.provider} onChange={(e) => selectProvider(e.target.value)}>
+                        {Object.entries(providerPresets).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
+                    </select>
                     {settings.provider === "arena" && <div className="trust5-arena-card"><div className="trust5-arena-brand"><svg viewBox="0 0 40 40" role="img" aria-label="Arena symbol"><path d="M20 3 37 34H3L20 3Z" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round"/><path d="M14 26h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/></svg><strong>Arena API</strong><span>OPENAI-COMPATIBLE</span></div><p>Trust5 has filled in Arena’s official API endpoint and the <code>arena-auto</code> model. Add only your Arena API key below, then save and test.</p><a href="https://platform.arena.ai/dashboard/keys" target="_blank" rel="noreferrer">Create or copy an Arena API key ↗</a><small>API calls use your Arena workspace balance and are subject to its rate limits. Arena Auto is tuned for coding; you can discover other models or enter an ID below.</small></div>}
                     {settings.provider === "ollama" && <>
                         <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />

@@ -41,6 +41,7 @@ export const STORAGE_SCHEMA = {
         cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
         perplexity: { description: "Perplexity API key", defaultValue: "", sensitive: true },
         arena: { description: "Arena API key", defaultValue: "", sensitive: true },
+        opencode: { description: "OpenCode Zen API key", defaultValue: "", sensitive: true },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",
@@ -73,7 +74,6 @@ export const STORAGE_SCHEMA = {
             sensitive: false,
         },
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
-        configuredProviders: { description: "Saved provider connections shown in the provider switcher", defaultValue: ["ollama"], sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
         allowCloudFallback: { description: "Allow local Ollama prompts to be sent to configured cloud backup providers", defaultValue: false, sensitive: false },
