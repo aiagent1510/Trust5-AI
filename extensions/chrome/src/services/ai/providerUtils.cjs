@@ -3,15 +3,57 @@
  * Kept free of browser APIs so failure handling and vector scoring can be
  * regression-tested without launching Chrome.
  */
+
+// Transient connectivity failures that should allow provider failover.
+// Covers fetch/undici/network errors, DNS and socket failures in both
+// browsers and Node so a temporarily unreachable provider is never
+// misclassified as a permanent configuration problem.
+const TRANSIENT_CONNECTION_PATTERN = new RegExp([
+    /resource_exhausted|quota|billing|rate.?limit|too many requests|capacity|overloaded|temporarily unavailable/.source,
+    /failed to fetch|fetch failed|networkerror|network error|network request failed/.source,
+    /could not connect|cannot reach ollama|connection refused|connection reset|connection closed/.source,
+    /socket hang up|socket error|econnrefused|econnreset|enotfound|eai_again|econnaborted/.source,
+    /timed? ?out|timeout|deadline exceeded/.source,
+    /net::err_|err_connection|err_name_not_resolved|err_address_unreachable/.source,
+    /offline|service unavailable|bad gateway|gateway timeout/.source,
+].join("|"));
+
+/**
+ * Classify a provider failure for failover decisions and diagnostics.
+ * Distinguishes rate limits, provider server errors, connection errors,
+ * timeouts, authentication errors and invalid requests/responses.
+ *
+ * @param {Error|*} error - Failure raised by a provider request
+ * @returns {{retry: boolean, kind: string, reason: string}}
+ *   retry  - whether another provider (or retry) may succeed
+ *   kind   - machine-readable failure category:
+ *            rate-limit, server-error, timeout, connection,
+ *            auth, invalid-request, unknown
+ *   reason - human-readable explanation
+ */
 function classifyFailoverError(error) {
     const message = String(error?.message || error || "").toLowerCase();
     const status = Number((message.match(/\b(\d{3})\b/) || [])[1] || 0);
-    if (status === 429 || status === 402) return { retry: true, reason: "rate limit or quota reached" };
-    if (status >= 500 && status <= 599) return { retry: true, reason: "provider service error" };
-    if (/resource_exhausted|quota|billing|rate.?limit|too many requests|capacity|overloaded|temporarily unavailable|failed to fetch|networkerror|could not connect|cannot reach ollama|timed? ?out|timeout/.test(message)) {
-        return { retry: true, reason: "provider unavailable or quota reached" };
+
+    if (status === 429 || status === 402 || /resource_exhausted|quota|billing|rate.?limit|too many requests/.test(message)) {
+        return { retry: true, kind: "rate-limit", reason: "rate limit or quota reached" };
     }
-    return { retry: false, reason: "request rejected; check provider credentials, model and settings" };
+    if (status >= 500 && status <= 599) {
+        return { retry: true, kind: "server-error", reason: "provider service error" };
+    }
+    if (status === 401 || status === 403 || /invalid api key|unauthorized|forbidden|authentication|permission denied|api key.*(invalid|incorrect|missing)|not authenticated/.test(message)) {
+        return { retry: false, kind: "auth", reason: "authentication failed; check the provider API key" };
+    }
+    if (/timed? ?out|timeout|deadline exceeded/.test(message)) {
+        return { retry: true, kind: "timeout", reason: "provider connection timed out" };
+    }
+    if (TRANSIENT_CONNECTION_PATTERN.test(message)) {
+        return { retry: true, kind: "connection", reason: "provider unavailable or quota reached" };
+    }
+    if (status === 400 || status === 404 || status === 422 || /invalid request|invalid model|model not found|not found|unsupported|malformed|invalid response|could not parse/.test(message)) {
+        return { retry: false, kind: "invalid-request", reason: "request or response rejected; check provider credentials, model and settings" };
+    }
+    return { retry: false, kind: "unknown", reason: "request rejected; check provider credentials, model and settings" };
 }
 
 function cosineSimilarity(left, right) {

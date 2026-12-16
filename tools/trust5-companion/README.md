@@ -1,46 +1,31 @@
 # Trust5 Windows Companion (foundation)
 
-The Companion is a separate Windows process for persistent Trust5 task storage. It binds only to `127.0.0.1`; never expose port 43127 to your LAN or the public internet.
+This is the independent Windows-side process for Trust5. It binds only to loopback and stores its queue under the current user's profile using atomic file replacement.
 
-## Requirements
+## Run locally
 
-- Windows 10/11
-- Node.js 18 or later
-- PowerShell
+Requires Node.js 18 or later.
 
-## Run manually
-
-From this directory in PowerShell:
-
+PowerShell:
 ```powershell
 $env:TRUST5_COMPANION_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-node .\src\server.js
+npm start
 ```
 
-Keep that PowerShell window open. Health check: `http://127.0.0.1:43127/v1/health`.
+Health: `http://127.0.0.1:43127/v1/health`
 
-In another PowerShell window:
-
+Authenticated request example:
 ```powershell
 $headers = @{ Authorization = "Bearer $env:TRUST5_COMPANION_TOKEN" }
 Invoke-RestMethod http://127.0.0.1:43127/v1/tasks -Headers $headers
 ```
 
-## Install at Windows logon
+## Current scope
 
-Run `install-startup.ps1` from PowerShell. It creates a random 256-bit bearer token in the current Windows user's environment and registers a Task Scheduler logon task. Sign out and back in, or start **Trust5 Windows Companion** in Task Scheduler.
-
-The extension includes a Windows Companion pairing panel. During installation, enter the 32-character extension ID shown by `chrome://extensions` so the service can allow only that exact extension origin. Copy the generated token from the Windows user environment into Trust5 Settings > Windows Companion pairing. The scheduled task reads the user environment after the next sign-in. This pairs task storage and controls only; it does not make AI tasks execute in the background.
-
-## Current capabilities
-
-- Persistent, atomic JSON task queue in the current user's profile.
+- Persistent queue independent of Chrome.
 - Idempotent task submission by task ID.
-- Pause, resume, cancel and stop-all queue controls.
-- Bearer-token authentication for task operations.
-- Exact Chrome extension-origin allowlist via `TRUST5_EXTENSION_ID` when configured; browser-origin requests are rejected if no ID is configured.
-- Request size limits and regression tests for auth, CORS and route handling.
+- Pause, resume, cancel and stop-all.
+- Localhost-only binding and bearer-token authentication.
+- Atomic queue writes and bounded task history.
 
-## Not implemented yet
-
-This foundation does **not** yet execute AI tasks, connect to an AI provider while Chrome is closed, control the Windows desktop, capture the screen, or report completed results into chat. Screen access must remain explicit, visible and user-controlled when added. Do not treat the queue as an autonomous 24/7 worker until those capabilities have been implemented and tested end to end.
+This first foundation does not yet execute AI tasks, control the desktop, capture the screen or install itself as a Windows service. Those capabilities require the executor, explicit screen-capture permission and an installer/startup integration. Do not expose this port to the LAN.

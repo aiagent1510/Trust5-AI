@@ -1,14 +1,11 @@
 {
   "name": "trust5-windows-companion",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Local persistent runtime for the Trust5 Chrome extension",
   "main": "src/server.js",
-  "scripts": {
-    "start": "node src/server.js",
-    "test": "node --test"
-  },
-  "engines": {
-    "node": ">=18"
-  }
+  "scripts": { "start": "node src/server.js", "test": "node --test" },
+  "engines": { "node": ">=18" }
 }
+
+[executed on device: DESKTOP-E6D7TMP (08e7ead1-93fb-4284-9a22-a4c63919de08)]
