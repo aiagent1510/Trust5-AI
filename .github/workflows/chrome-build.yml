@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "arena/074e736e-trust5-ai"]
   pull_request:
-    branches: [main]
+    branches: [main, "arena/074e736e-trust5-ai"]
   workflow_dispatch:
 
 jobs:
