@@ -13,28 +13,32 @@ const {
     providerRequiresApiKey,
 } = require("../src/services/ai/modelProfiles.cjs");
 
-const COMPATIBLE_PROVIDERS = ["openai-compatible", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
+const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
 
 test("provider registry includes core models and ten discoverable OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 15);
+    assert.equal(SUPPORTED_PROVIDERS.length, 16);
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
     assert.equal(createModelProfile("openai", "p1", "Cloud GPT").model, "gpt-6.2-sol");
     assert.equal(getModelProfileDefaults("anthropic").model, "claude-sonnet-5-5");
     assert.equal(getModelProfileDefaults("openai-compatible").model, "custom-model");
+    assert.equal(getModelProfileDefaults("lm-studio").baseUrl, "http://localhost:1234/v1");
+    assert.equal(createModelProfile("lm-studio", "lm1").name, "Local LM Studio");
     assert.equal(getModelProfileDefaults("zai").baseUrl, "https://api.z.ai/api/paas/v4");
     assert.equal(getModelProfileDefaults("opencode").baseUrl, "https://opencode.ai/zen/v1");
 });
 
 test("all hosted provider keys have a separate storage key and explicit key requirement", () => {
-    for (const provider of COMPATIBLE_PROVIDERS.slice(1)) {
+    for (const provider of COMPATIBLE_PROVIDERS.slice(1).filter((name) => name !== "lm-studio")) {
         const definition = PROVIDER_DEFINITIONS[provider];
         assert.ok(definition.keyName, provider + " should map to a credential key");
         assert.equal(providerRequiresApiKey(provider), true);
         assert.equal(apiKeyNameForProvider(provider), definition.keyName);
     }
     assert.equal(apiKeyNameForProvider("openai-compatible"), "openai_compatible");
+    assert.equal(apiKeyNameForProvider("lm-studio"), "");
+    assert.equal(providerRequiresApiKey("lm-studio"), false);
     assert.equal(apiKeyNameForProvider("anthropic"), "anthropic");
     assert.equal(apiKeyNameForProvider("ollama"), "");
 });
@@ -81,7 +85,7 @@ test("active profile resolution selects the requested ID and ignores missing or 
 });
 
 test("selected provider profiles route their model and endpoint into generic chat settings", () => {
-    for (const provider of ["ollama", "openai", "openai-compatible", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
+    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
         const defaults = getModelProfileDefaults(provider);
         const profile = normalizeModelProfile({ id: provider, name: provider, provider, model: defaults.model, baseUrl: defaults.baseUrl });
         const result = applyModelProfile({ provider: "ollama", model: "old-model" }, profile);
@@ -96,4 +100,14 @@ test("selected provider profiles route their model and endpoint into generic cha
         } else if (provider === "anthropic") assert.equal(result.anthropicModel, defaults.model);
         else if (provider === "gemini") assert.equal(result.geminiModel, defaults.model);
     }
+});
+
+
+test("LM Studio profiles retain a remote server URL and route through OpenAI-compatible chat settings", () => {
+    const profile = normalizeModelProfile({ id: "lm-remote", name: "Desktop LM Studio", provider: "lm-studio", model: "loaded-model-id", baseUrl: "http://192.168.1.70:1234/v1/" });
+    assert.equal(profile.baseUrl, "http://192.168.1.70:1234/v1");
+    const settings = applyModelProfile({}, profile);
+    assert.equal(settings.provider, "lm-studio");
+    assert.equal(settings.openaiBaseUrl, "http://192.168.1.70:1234/v1");
+    assert.equal(settings.openaiModel, "loaded-model-id");
 });

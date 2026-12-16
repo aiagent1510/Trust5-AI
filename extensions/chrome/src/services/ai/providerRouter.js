@@ -73,6 +73,9 @@ async function requestJson(url, options, label) {
         if (label === "Ollama") {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
         }
+        if (String(label).toLowerCase().includes("lm studio")) {
+            throw new Error("Cannot reach LM Studio. Open LM Studio, load a model, start its Local Server (normally http://localhost:1234), and enable CORS for browser-extension requests. For another PC, use its private LAN address and allow the port through its private-network firewall only.");
+        }
         throw new Error("Could not connect to " + label + ": " + error.message);
     }
     const raw = await response.text();
@@ -189,7 +192,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         data = await requestJson(trimSlash(selected.baseUrl) + "/models", {
             method: "GET",
             headers,
-        }, selected.provider === "openai" ? "OpenAI model list" : "OpenAI-compatible model list");
+        }, selected.provider === "openai" ? "OpenAI model list" : selected.provider === "lm-studio" ? "LM Studio model list" : "OpenAI-compatible model list");
         const entries = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
         return entries.map((item) => {
             const id = typeof item === "string" ? item : item.id || item.name;
@@ -266,7 +269,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
                 max_tokens: 24,
                 stream: false,
             }),
-        }, selected.provider === "openai" ? "OpenAI" : "OpenAI-compatible endpoint");
+        }, selected.provider === "openai" ? "OpenAI" : selected.provider === "lm-studio" ? "LM Studio" : "OpenAI-compatible endpoint");
         reply = data.choices?.[0]?.message?.content || "";
     } else if (selected.provider === "anthropic") {
         if (!key) throw new Error("Add your Anthropic API key in Trust5 settings before testing this profile.");
@@ -343,7 +346,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 ...(key ? { Authorization: "Bearer " + key } : {}),
             },
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
-        }, "OpenAI-compatible provider");
+        }, provider === "lm-studio" ? "LM Studio" : "OpenAI-compatible provider");
         return data.choices?.[0]?.message?.content || "";
     }
 
@@ -622,6 +625,9 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             } catch (error) {
                 if (provider === "ollama") {
                     throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+                }
+                if (provider === "lm-studio") {
+                    throw new Error("Cannot reach LM Studio. Start its Local Server, load a model, and enable CORS for browser-extension requests. For another PC, use its private LAN address and restrict the server to trusted devices.");
                 }
                 throw new Error("Could not connect to " + provider + ": " + error.message);
             }

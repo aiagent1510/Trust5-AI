@@ -341,8 +341,11 @@ export default function Options() {
             const keyOverride = keyName ? (draftKeys[keyName] || "") : "";
             const found = await listProviderModels(selected, keyOverride);
             setModels(found);
+            if (selected.provider === "lm-studio" && found.length && selected.model === "local-model") {
+                updateModelProfile(selected.id, { model: found[0].name });
+            }
             setStatus(found.length
-                ? "Found " + found.length + " available model(s) for " + selected.name + ". Choose one below, test it, then save."
+                ? "Found " + found.length + " available model(s) for " + selected.name + (selected.provider === "lm-studio" ? ". LM Studio is detected and its first loaded model has been selected. Choose another if needed, test it, then save." : ". Choose one below, test it, then save.")
                 : "The provider responded, but did not return any selectable chat models.");
         } catch (error) {
             setStatus("Model discovery failed · " + error.message);
@@ -402,7 +405,7 @@ export default function Options() {
                         <label>Model identifier</label>
                         <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
-                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL · this PC or another PC" : "API base URL"}</label>
+                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL - this PC or another PC" : activeProfile.provider === "lm-studio" ? "LM Studio server URL - this PC or another PC" : "API base URL"}</label>
                             <input type="url" value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={activeProfile.provider === "ollama" ? "http://192.168.1.50:11434" : getModelProfileDefaults(activeProfile.provider).baseUrl} />
                             {activeProfile.provider === "ollama" && ollamaEndpointInfo && <div className="trust5-network-endpoint">
                                 <strong>{ollamaEndpointInfo.label}</strong>
@@ -416,8 +419,10 @@ export default function Options() {
                             </button>
                             <span>{activeProfile.provider === "ollama"
                                 ? "Reads models installed on the PC at the Ollama URL above. Use a separate profile for each computer."
-                                : activeProfile.provider === "openai-compatible"
-                                    ? "Reads models exposed by this compatible endpoint; authentication is optional."
+                                : activeProfile.provider === "lm-studio"
+                                    ? "Detects the model IDs currently loaded in LM Studio. Start its Local Server on port 1234 first; use a separate profile for each PC."
+                                    : activeProfile.provider === "openai-compatible"
+                                        ? "Reads models exposed by this compatible endpoint; authentication is optional."
                                     : "Reads the models exposed to the API key configured for this provider."}</span>
                         </div>
                         {models.length > 0 && <>
@@ -436,6 +441,7 @@ export default function Options() {
                             <span role="status" aria-live="polite">{activeTestStatus || "Not tested yet. Test sends a short live prompt and confirms a text response."}</span>
                         </div>
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
+                        <p className="trust5-footnote">LM Studio setup: open LM Studio, load a model, start Developer > Local Server (normally port 1234), and enable CORS for browser-extension requests. Trust5 uses the OpenAI-compatible /v1/models and /v1/chat/completions routes; no API key is required unless you configure one on the server. For another PC, use its private LAN address and restrict access to trusted devices. Vision is available when the loaded model supports image input.</p>
                         <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
                     </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
                 </section>
