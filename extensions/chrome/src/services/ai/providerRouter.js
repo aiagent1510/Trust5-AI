@@ -28,6 +28,11 @@ const DEFAULTS = {
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
 
+const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "lmstudio"]);
+const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]);
+function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
+function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
+
 async function preference(key) {
     const value = await storageManager.getValue(PREF, key);
     return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
@@ -113,6 +118,7 @@ export async function getProviderSettings() {
         ollamaBaseUrl: await preference("ollamaBaseUrl"),
         openaiBaseUrl: await preference("openaiBaseUrl"),
         openaiModel: await preference("openaiModel"),
+        compatibleEndpoints: await preference("compatibleEndpoints"),
         zaiBaseUrl: await preference("zaiBaseUrl"),
         zaiModel: await preference("zaiModel"),
         anthropicModel: await preference("anthropicModel"),
@@ -121,6 +127,9 @@ export async function getProviderSettings() {
         maxTokens: Number(await preference("maxTokens")),
         systemPrompt: await preference("systemPrompt"),
         voiceOutput: await preference("voiceOutput"),
+        voiceProvider: await preference("voiceProvider"),
+        elevenLabsVoiceId: await preference("elevenLabsVoiceId"),
+        openAiVoice: await preference("openAiVoice"),
         voiceName: await preference("voiceName"),
         voiceRate: Number(await preference("voiceRate")),
         voiceVolume: Number(await preference("voiceVolume")),
@@ -142,6 +151,20 @@ export async function listOllamaModels(baseUrl) {
         parameterSize: item.details?.parameter_size,
         quantization: item.details?.quantization_level,
     }));
+}
+
+export async function listCompatibleModels(baseUrl, key = "", label = "OpenAI-compatible provider") {
+    const data = await requestJson(trimSlash(baseUrl) + "/models", {
+        method: "GET",
+        headers: key ? { Authorization: "Bearer " + key } : {},
+    }, label);
+    const records = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+    return records.map((item) => {
+        const promptPrice = Number(item.pricing?.prompt);
+        const completionPrice = Number(item.pricing?.completion);
+        const freeByPricing = item.pricing && Number.isFinite(promptPrice) && Number.isFinite(completionPrice) && promptPrice === 0 && completionPrice === 0;
+        return { name: String(item.id || item.name || ""), isFree: Boolean(freeByPricing || /:free$/i.test(item.id || item.name || "")) };
+    }).filter((item) => item.name);
 }
 
 export async function chatCompletion(messages, overrides = {}) {
@@ -168,12 +191,13 @@ export async function chatCompletion(messages, overrides = {}) {
         return data.message?.content || data.response || "";
     }
 
-    if (["openai", "openai-compatible", "zai"].includes(provider)) {
+    if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
         const isZai = provider === "zai";
-        const key = await apiKey(isZai ? "zai" : provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if ((provider === "openai" || isZai) && !key) throw new Error("Add your " + (isZai ? "Z.ai" : "OpenAI") + " API key in Trust5 settings.");
-        const baseUrl = isZai ? settings.zaiBaseUrl : settings.openaiBaseUrl;
-        const model = overrides.model || (isZai ? settings.zaiModel : settings.openaiModel);
+        const key = await apiKey(compatibleKeyName(provider));
+        if (KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) && !key) throw new Error("Add your " + compatibleLabel(provider) + " API key in Trust5 settings.");
+        const endpointProfile = settings.compatibleEndpoints?.[provider];
+        const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
+        const model = overrides.model || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
         const data = await requestJson(trimSlash(baseUrl) + "/chat/completions", {
             method: "POST",
             headers: {
@@ -181,7 +205,7 @@ export async function chatCompletion(messages, overrides = {}) {
                 ...(key ? { Authorization: "Bearer " + key } : {}),
             },
             body: JSON.stringify({ model, messages: openAiMessages(history), temperature, max_tokens: maxTokens }),
-        }, isZai ? "Z.ai" : "OpenAI-compatible provider");
+        }, compatibleLabel(provider));
         return data.choices?.[0]?.message?.content || "";
     }
 
@@ -350,9 +374,13 @@ const providerCooldowns = new Map();
 
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
-    if (provider === "openai") return Boolean(await apiKey("openai"));
-    if (provider === "zai") return Boolean(await apiKey("zai"));
-    if (provider === "openai-compatible") return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
+    if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
+        const key = await apiKey(compatibleKeyName(provider));
+        const profile = settings.compatibleEndpoints?.[provider];
+        const baseUrl = provider === "zai" ? settings.zaiBaseUrl : profile?.baseUrl || settings.openaiBaseUrl;
+        const model = provider === "zai" ? settings.zaiModel : profile?.model ?? settings.openaiModel;
+        return Boolean(String(baseUrl || "").trim() && String(model || "").trim() && (!KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) || key));
+    }
     if (provider === "anthropic") return Boolean(await apiKey("anthropic"));
     if (provider === "gemini") return Boolean(await apiKey("gemini"));
     return false;
@@ -367,14 +395,15 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
         body = { model: modelOverride || settings.model, messages: ollamaMessages(history), stream: true, options: { temperature, num_predict: maxTokens } };
-    } else if (["openai", "openai-compatible", "zai"].includes(provider)) {
+    } else if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
         const isZai = provider === "zai";
-        const key = await apiKey(isZai ? "zai" : provider === "openai-compatible" ? "openai_compatible" : "openai");
-        if ((provider === "openai" || isZai) && !key) throw new Error("No " + (isZai ? "Z.ai" : "OpenAI") + " API key is configured.");
-        const baseUrl = isZai ? settings.zaiBaseUrl : settings.openaiBaseUrl;
+        const key = await apiKey(compatibleKeyName(provider));
+        if (KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) && !key) throw new Error("No " + compatibleLabel(provider) + " API key is configured.");
+        const endpointProfile = settings.compatibleEndpoints?.[provider];
+        const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
         url = trimSlash(baseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: modelOverride || (isZai ? settings.zaiModel : settings.openaiModel), messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true };
+        body = { model: modelOverride || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel), messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");

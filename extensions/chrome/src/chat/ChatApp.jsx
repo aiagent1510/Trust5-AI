@@ -46,6 +46,9 @@ const ChatApp = () => {
             const settings = await getProviderSettings();
             await speakVoice(text, {
                 enabled: settings.voiceOutput,
+                voiceProvider: settings.voiceProvider,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
+                openAiVoice: settings.openAiVoice,
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
@@ -78,10 +81,11 @@ const ChatApp = () => {
             try {
                 const settings = await getProviderSettings();
                 if (!mounted) return;
-                const names = { ollama: "Ollama", openai: "OpenAI", "openai-compatible": "Compatible API", anthropic: "Anthropic", gemini: "Gemini", zai: "Z.ai" };
+                const names = { ollama: "Ollama", lmstudio: "LM Studio", openai: "OpenAI", "openai-compatible": "Compatible API", anthropic: "Anthropic", gemini: "Gemini", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "Grok", together: "Together AI", fireworks: "Fireworks", cerebras: "Cerebras", perplexity: "Perplexity" };
                 const model = settings.provider === "ollama" ? settings.model : settings.provider === "anthropic" ? settings.anthropicModel : settings.provider === "gemini" ? settings.geminiModel : settings.provider === "zai" ? settings.zaiModel : settings.openaiModel;
                 const isLoopback = (value) => { try { return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(value).hostname); } catch (_) { return false; } };
-                const local = settings.provider === "ollama" || (settings.provider === "openai-compatible" && isLoopback(settings.openaiBaseUrl));
+                const activeCompatibleBase = settings.compatibleEndpoints?.[settings.provider]?.baseUrl || settings.openaiBaseUrl;
+                const local = settings.provider === "ollama" || ((settings.provider === "lmstudio" || settings.provider === "openai-compatible") && isLoopback(activeCompatibleBase));
                 setActiveProviderLabel((names[settings.provider] || settings.provider) + " · " + (model || "model not set") + (local ? " · local" : " · cloud"));
             } catch (_) { if (mounted) setActiveProviderLabel("Provider unavailable"); }
         };

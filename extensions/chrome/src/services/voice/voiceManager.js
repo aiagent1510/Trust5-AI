@@ -1,10 +1,15 @@
 import { splitSpeechText } from "../ai/providerUtils.cjs";
 import voiceUtils from "./voiceUtils.cjs";
+import storageManager from "../storage/storageManager";
+import { StorageCategoryEnum } from "../storage/enums";
 
 const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = voiceUtils;
 
 let recognitionInstance = null;
 let speechGeneration = 0;
+let speechAbortController = null;
+let currentAudio = null;
+let currentAudioUrl = null;
 
 export function getVoiceCapabilities() {
     if (typeof window === "undefined") return { speechInput: false, speechOutput: false };
@@ -91,9 +96,74 @@ function loadVoices(synthesis, timeoutMs = 700) {
     });
 }
 
+async function playRemoteSpeech(text, settings, generation) {
+    const provider = settings.voiceProvider;
+    const keyName = provider === "elevenlabs" ? "elevenlabs" : "openai";
+    const key = settings[keyName] || await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
+    if (!key) throw new Error("Add the " + (provider === "elevenlabs" ? "ElevenLabs" : "OpenAI") + " API key in Trust5 settings to use this voice.");
+    if (provider === "elevenlabs" && !String(settings.elevenLabsVoiceId || "").trim()) throw new Error("Add an ElevenLabs Voice ID in Trust5 voice settings.");
+    const controller = new AbortController();
+    speechAbortController = controller;
+    const isElevenLabs = provider === "elevenlabs";
+    const url = isElevenLabs
+        ? "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(settings.elevenLabsVoiceId.trim())
+        : "https://api.openai.com/v1/audio/speech";
+    const response = await fetch(url, {
+        method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json", ...(isElevenLabs ? { "xi-api-key": key } : { Authorization: "Bearer " + key }) },
+        body: JSON.stringify(isElevenLabs
+            ? { text, model_id: "eleven_multilingual_v2", voice_settings: { stability: 0.5, similarity_boost: 0.75 } }
+            : { model: "tts-1", voice: settings.openAiVoice || "alloy", input: text, response_format: "mp3" }),
+    });
+    if (!response.ok) {
+        const detail = (await response.text()).slice(0, 300);
+        throw new Error((isElevenLabs ? "ElevenLabs" : "OpenAI TTS") + " returned HTTP " + response.status + (detail ? ": " + detail : ""));
+    }
+    if (generation !== speechGeneration) return false;
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    currentAudioUrl = objectUrl;
+    const audio = new Audio(objectUrl);
+    currentAudio = audio;
+    const normalized = normalizeSpeechSettings(settings);
+    audio.playbackRate = normalized.rate;
+    audio.volume = normalized.volume;
+    try {
+        await new Promise((resolve, reject) => {
+            const cleanup = () => controller.signal.removeEventListener("abort", onAbort);
+            const onAbort = () => { cleanup(); reject(new DOMException("Speech cancelled.", "AbortError")); };
+            audio.onended = () => { cleanup(); resolve(); };
+            audio.onerror = () => { cleanup(); reject(new Error("The generated voice audio could not be played.")); };
+            controller.signal.addEventListener("abort", onAbort, { once: true });
+            audio.play().catch((error) => { cleanup(); reject(error); });
+        });
+    } finally {
+        if (currentAudio === audio) currentAudio = null;
+        if (currentAudioUrl === objectUrl) { URL.revokeObjectURL(objectUrl); currentAudioUrl = null; }
+        if (speechAbortController === controller) speechAbortController = null;
+    }
+    return true;
+}
+
 export async function speak(text, settings = {}) {
+    if (!settings.enabled) return false;
+    if (settings.voiceProvider === "elevenlabs" || settings.voiceProvider === "openai") {
+        const generation = ++speechGeneration;
+        speechAbortController?.abort();
+        speechAbortController = null;
+        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+        if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
+        const chunks = splitSpeechText(text);
+        if (chunks.length > 10) throw new Error("This voice provider supports up to ten speech chunks per reply; shorten the text to avoid silent truncation.");
+        if (!chunks.length) return false;
+        for (const chunk of chunks) {
+            if (generation !== speechGeneration) return false;
+            await playRemoteSpeech(chunk, settings, generation);
+        }
+        return true;
+    }
     if (typeof window === "undefined" || !window.speechSynthesis ||
-        typeof window.SpeechSynthesisUtterance === "undefined" || !settings.enabled) return false;
+        typeof window.SpeechSynthesisUtterance === "undefined") return false;
 
     const synthesis = window.speechSynthesis;
     const generation = ++speechGeneration;
@@ -117,5 +187,9 @@ export async function speak(text, settings = {}) {
 
 export function cancelSpeech() {
     speechGeneration += 1;
+    speechAbortController?.abort();
+    speechAbortController = null;
+    if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+    if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
 }

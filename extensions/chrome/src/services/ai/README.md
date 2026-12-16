@@ -4,12 +4,16 @@ The provider router supports:
 
 - Ollama's local `/api/chat` endpoint (no cloud key required).
 - OpenAI Chat Completions.
-- OpenAI-compatible endpoints (for compatible local servers and hosted gateways).
+- OpenAI-compatible endpoints for OpenRouter, Groq, DeepSeek, Mistral, xAI/Grok, Together AI, Fireworks AI, Cerebras, Perplexity, LM Studio, and custom compatible servers.
 - Z.ai's OpenAI-compatible chat-completions API, configurable by base URL and model.
+
+The Settings page can fetch model IDs from compatible `/models` endpoints, scan the standard local Ollama and LM Studio addresses, and send a short test prompt. Provider keys are stored separately in encrypted extension storage. OpenRouter can list free model IDs, but even a free cloud model generally requires an OpenRouter API key and is subject to provider availability and limits; cloud access is not zero-configuration.
 - Anthropic Messages.
 - Gemini `generateContent`.
 
-Provider settings and keys are stored in Chrome extension storage. API-key storage uses the existing encrypted storage category. Browser-side API calls mean the key is available to the local browser profile; this is suitable for a personal extension but is not a substitute for a server-side secret vault in a multi-user hosted product.
+Provider settings and keys are stored in Chrome extension storage. API-key storage uses the existing encrypted storage category. Browser-side API calls mean the key is available to the local browser profile; this is suitable for a personal extension but is not a substitute for a server-side secret vault in a multi-user hosted product. Each cloud provider has its own key slot so failover cannot accidentally reuse another provider's credential.
+
+For spoken responses, the extension supports the browser's built-in speech, OpenAI TTS, and ElevenLabs TTS. The latter two send reply text to those services and may incur separate charges; their keys stay in local extension storage. Browser speech input and the optional OpenAI realtime voice server are separate features. No third-party realtime ElevenLabs conversation is claimed.
 
 ## Ollama
 

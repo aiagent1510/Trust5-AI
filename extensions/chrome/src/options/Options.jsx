@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, pullOllamaModel } from "../services/ai/providerRouter";
+import { listOllamaModels, listCompatibleModels, pullOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 
 const defaults = {
     provider: "ollama",
@@ -21,6 +22,9 @@ const defaults = {
     maxTokens: 4096,
     systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
     voiceOutput: false,
+    voiceProvider: "browser",
+    elevenLabsVoiceId: "",
+    openAiVoice: "alloy",
     voiceName: "",
     voiceRate: 1,
     voiceVolume: 1,
@@ -33,7 +37,29 @@ const defaults = {
     allowedSites: []
 };
 
-const fallbackProviderNames = ["ollama", "gemini", "openai", "anthropic", "openai-compatible", "zai"];
+const providerPresets = {
+    ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b" },
+    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
+    openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+    anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219" },
+    gemini: { label: "Google Gemini", model: "gemini-2.5-flash" },
+    zai: { label: "Z.ai · GLM", baseUrl: "https://api.z.ai/api/paas/v4", model: "glm-4.5" },
+    openrouter: { label: "OpenRouter · cloud/free models", baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
+    groq: { label: "Groq · cloud", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
+    deepseek: { label: "DeepSeek · cloud", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+    mistral: { label: "Mistral AI · cloud", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
+    xai: { label: "xAI · Grok", baseUrl: "https://api.x.ai/v1", model: "grok-3-mini" },
+    together: { label: "Together AI · cloud", baseUrl: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+    fireworks: { label: "Fireworks AI · cloud", baseUrl: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
+    cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
+    perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar" },
+    "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "" },
+};
+const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
+defaults.compatibleEndpoints = compatibleEndpointDefaults;
+const fallbackProviderNames = Object.keys(providerPresets);
+const cloudKeyRequiredProviders = new Set(["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]);
+const compatibleProviderNames = new Set(["openai", "openai-compatible", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]);
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 
 const keyFields = [
@@ -41,7 +67,17 @@ const keyFields = [
     { key: "zai", label: "Z.ai API key" },
     { key: "anthropic", label: "Anthropic API key" },
     { key: "gemini", label: "Google Gemini API key" },
-    { key: "openai_compatible", label: "OpenAI-compatible API key (optional)" },
+    { key: "openrouter", label: "OpenRouter API key" },
+    { key: "groq", label: "Groq API key" },
+    { key: "deepseek", label: "DeepSeek API key" },
+    { key: "mistral", label: "Mistral API key" },
+    { key: "xai", label: "xAI API key" },
+    { key: "together", label: "Together AI API key" },
+    { key: "fireworks", label: "Fireworks AI API key" },
+    { key: "cerebras", label: "Cerebras API key" },
+    { key: "perplexity", label: "Perplexity API key" },
+    { key: "openai_compatible", label: "Custom OpenAI-compatible API key (optional)" },
+    { key: "elevenlabs", label: "ElevenLabs API key" },
     { key: "companion_token", label: "Local companion pairing token" }
 ];
 
@@ -62,6 +98,8 @@ export default function Options() {
     const [promptText, setPromptText] = useState("");
     const [historyCount, setHistoryCount] = useState(0);
     const [siteDraft, setSiteDraft] = useState("");
+    const [providerTestStatus, setProviderTestStatus] = useState("");
+    const [voiceTestStatus, setVoiceTestStatus] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -79,6 +117,11 @@ export default function Options() {
                 Object.keys(defaults).forEach((key) => {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
+                loaded.compatibleEndpoints = { ...compatibleEndpointDefaults, ...(prefs.compatibleEndpoints || {}) };
+                if (loaded.compatibleEndpoints[loaded.provider]) {
+                    loaded.openaiBaseUrl = loaded.compatibleEndpoints[loaded.provider].baseUrl || loaded.openaiBaseUrl;
+                    loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
+                }
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
@@ -99,6 +142,28 @@ export default function Options() {
 
     const update = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
 
+    const updateCompatibleEndpoint = (key, value) => setSettings((current) => {
+        const provider = current.provider;
+        const profile = current.compatibleEndpoints?.[provider] || { baseUrl: current.openaiBaseUrl, model: current.openaiModel };
+        return { ...current, [key === "baseUrl" ? "openaiBaseUrl" : "openaiModel"]: value, compatibleEndpoints: { ...current.compatibleEndpoints, [provider]: { ...profile, [key]: value } } };
+    });
+
+    const selectProvider = (provider) => {
+        const preset = providerPresets[provider];
+        setSettings((current) => ({
+            ...current,
+            provider,
+            ...(provider === "ollama" ? { ollamaBaseUrl: preset.baseUrl, model: current.model || preset.model } : {}),
+            ...(provider === "zai" ? { zaiBaseUrl: preset.baseUrl, zaiModel: current.zaiModel || preset.model } : {}),
+            ...(provider !== "ollama" && provider !== "zai" && preset?.baseUrl ? { openaiBaseUrl: current.compatibleEndpoints?.[provider]?.baseUrl || preset.baseUrl, openaiModel: current.compatibleEndpoints?.[provider]?.model ?? preset.model, compatibleEndpoints: { ...current.compatibleEndpoints, [provider]: current.compatibleEndpoints?.[provider] || { baseUrl: preset.baseUrl, model: preset.model || "" } } } : {}),
+            ...(provider === "anthropic" ? { anthropicModel: current.anthropicModel || preset.model } : {}),
+            ...(provider === "gemini" ? { geminiModel: current.geminiModel || preset.model } : {}),
+        }));
+        setModels([]);
+    };
+
+    const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
+    const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || keys[activeApiKeyName] || "";
     const save = async () => {
         setBusy(true);
         setStatus("Saving securely…");
@@ -116,8 +181,10 @@ export default function Options() {
             setKeys(saved);
             setDraftKeys({});
             setStatus("Saved. Your provider and model settings are ready.");
+            return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
+            return false;
         } finally {
             setBusy(false);
         }
@@ -198,19 +265,64 @@ export default function Options() {
 
     const discoverModels = async () => {
         setBusy(true);
-        setStatus("Connecting to Ollama…");
+        setStatus("Scanning the selected provider for models…");
         try {
-            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            let found;
+            if (settings.provider === "ollama") found = await listOllamaModels(settings.ollamaBaseUrl);
+            else found = await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), providerPresets[settings.provider]?.label || "Provider");
             setModels(found);
-            setStatus(found.length ? "Found " + found.length + " local model(s)." : "Ollama is reachable but no models are installed.");
+            setStatus(found.length ? "Found " + found.length + " model(s). Select one below or enter a model ID." : "The endpoint is reachable but returned no models.");
         } catch (error) {
             setStatus(error.message);
-        } finally {
-            setBusy(false);
-        }
+        } finally { setBusy(false); }
     };
 
-    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "openai" || settings.provider === "openai-compatible" ? "openaiModel" : "model";
+    const scanLocalModels = async () => {
+        setBusy(true); setStatus("Checking local Ollama and LM Studio endpoints…");
+        const [ollama, lmstudio] = await Promise.allSettled([
+            listOllamaModels("http://127.0.0.1:11434"),
+            listCompatibleModels("http://127.0.0.1:1234/v1", "", "LM Studio"),
+        ]);
+        const ollamaModels = ollama.status === "fulfilled" ? ollama.value : [];
+        const studioModels = lmstudio.status === "fulfilled" ? lmstudio.value : [];
+        if (ollamaModels.length) {
+            setSettings((current) => ({ ...current, provider: "ollama", ollamaBaseUrl: "http://127.0.0.1:11434", model: ollamaModels[0].name }));
+            setModels(ollamaModels); setStatus("Connected to local Ollama. Found " + ollamaModels.length + " model(s). Save settings to keep this connection.");
+        } else if (studioModels.length) {
+            setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: "http://127.0.0.1:1234/v1", openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: "http://127.0.0.1:1234/v1", model: studioModels[0].name } } }));
+            setModels(studioModels); setStatus("Connected to local LM Studio. Found " + studioModels.length + " model(s). Save settings to keep this connection.");
+        } else {
+            setStatus("No local models found. Start Ollama or LM Studio's local server and enable extension/browser CORS access, then scan again.");
+        }
+        setBusy(false);
+    };
+
+    const testVoiceOutput = async () => {
+        if (!await save()) { setVoiceTestStatus("Save the voice settings and API key before testing."); return; }
+        setBusy(true); setVoiceTestStatus("Generating a short voice sample…");
+        try {
+            const voiceSettings = await getProviderSettings();
+            const keyName = voiceSettings.voiceProvider === "elevenlabs" ? "elevenlabs" : "openai";
+            const key = await storageManager.getValue(C.ApiKeys, keyName);
+            await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
+            setVoiceTestStatus("Voice test completed.");
+        } catch (error) { setVoiceTestStatus("Voice test failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const testSelectedProvider = async () => {
+        const saved = await save();
+        if (!saved) { setProviderTestStatus("Could not test until settings are saved successfully."); return; }
+        setBusy(true); setProviderTestStatus("Sending a short test prompt to " + (providerPresets[settings.provider]?.label || settings.provider) + "…");
+        try {
+            const result = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider: settings.provider, model: activeModel });
+            setProviderTestStatus("Connection successful. Model replied: " + String(result || "(empty response)").slice(0, 140));
+        } catch (error) {
+            setProviderTestStatus("Connection test failed: " + error.message);
+        } finally { setBusy(false); }
+    };
+
+    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "ollama" ? "model" : "openaiModel";
     const activeModel = settings[activeModelKey];
 
     return (
@@ -233,33 +345,39 @@ export default function Options() {
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
                     <label>Provider</label>
-                    <select value={settings.provider} onChange={(e) => update("provider", e.target.value)}>
-                        <option value="ollama">Ollama · local models</option>
-                        <option value="openai">OpenAI</option>
-                        <option value="anthropic">Anthropic Claude</option>
-                        <option value="gemini">Google Gemini</option>
-                        <option value="zai">Z.ai · GLM models</option>
-                        <option value="openai-compatible">OpenAI-compatible server</option>
+                    <select value={settings.provider} onChange={(e) => selectProvider(e.target.value)}>
+                        {Object.entries(providerPresets).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
                     </select>
                     {settings.provider === "ollama" && <>
                         <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover installed models</button><span>Keep Ollama running on your PC.</span></div>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Refresh Ollama models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect Ollama + LM Studio</button></div>
                         <label>Download a model from the Ollama library</label>
                         <div className="trust5-inline"><input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
                         {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
                         {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
                         <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
                     </>}
-                    {(settings.provider === "openai" || settings.provider === "openai-compatible") && <>
-                        <label>API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => update("openaiBaseUrl", e.target.value)} />
-                        <label>Model name</label><input value={settings.openaiModel} onChange={(e) => update("openaiModel", e.target.value)} />
+                    {settings.provider === "lmstudio" && <>
+                        <label>LM Studio local server URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} placeholder="http://127.0.0.1:1234/v1" />
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover LM Studio models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect local models</button></div>
+                        {models.length > 0 && <><label>Available local models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></>}
+                        <label>Model ID</label><input value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)} placeholder="Select a loaded model" />
+                        <p className="trust5-footnote">Start LM Studio's local server. Cross-origin access may need to be enabled in LM Studio settings.</p>
                     </>}
+                    {compatibleProviderNames.has(settings.provider) && <>
+                        <label>{providerPresets[settings.provider]?.label} API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} />
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Fetch models</button><span>{settings.provider === "openrouter" ? "OpenRouter lists free and paid model IDs; check pricing before use." : settings.provider === "lmstudio" ? "Local model IDs from your LM Studio server." : "Model availability depends on your provider account."}</span></div>
+                        {models.length > 0 && <><label>Available models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.isFree ? " · free" : ""}</option>)}</select></>}
+                        <label>Model ID</label><input value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)} placeholder={providerPresets[settings.provider]?.model || "Enter model ID"} />
+                        {cloudKeyRequiredProviders.has(settings.provider) && <p className="trust5-footnote">This cloud provider requires its own API key. Add it in Provider keys below. API billing and free-tier limits are controlled by the provider.</p>}
+                    </> }
                     {settings.provider === "zai" && <>
                         <label>Z.ai API base URL</label><input value={settings.zaiBaseUrl} onChange={(e) => update("zaiBaseUrl", e.target.value)} />
                         <label>Z.ai model ID</label><input value={settings.zaiModel} onChange={(e) => update("zaiModel", e.target.value)} placeholder="glm-4.5" />
                     </>}
                     {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} /></>}
                     {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} /></>}
+                    <div className="trust5-provider-test"><button type="button" className="secondary" onClick={testSelectedProvider} disabled={busy || !String(activeModel || "").trim()}>Save & test provider</button><span>Runs one short test prompt using the selected model and saved key.</span></div>{providerTestStatus && <p className="trust5-provider-test-result" role="status">{providerTestStatus}</p>}
                 </section>
                 <section id="failover" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
@@ -267,15 +385,15 @@ export default function Options() {
                     <label>Backup providers · add them in the order Trust5 should try</label>
                     <div className="trust5-backup-add">
                         <select value={backupProviderToAdd} onChange={(e) => setBackupProviderToAdd(e.target.value)}>
-                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{name === "ollama" ? "Ollama · local" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : name === "zai" ? "Z.ai · GLM" : "OpenAI-compatible"}</option>)}
+                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{providerPresets[name]?.label || name}</option>)}
                         </select>
                         <button type="button" className="trust5-add-provider" onClick={() => { const current = parseFallbackProviders(fallbackProviderText); if (!current.includes(backupProviderToAdd)) setFallbackProviderText([...current, backupProviderToAdd].join(", ")); }} disabled={parseFallbackProviders(fallbackProviderText).length >= fallbackProviderNames.length || parseFallbackProviders(fallbackProviderText).includes(backupProviderToAdd)} aria-label="Add backup provider">＋ Add</button>
                     </div>
                     <div className="trust5-backup-list">
-                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{name === "ollama" ? "Ollama · local model" : name === "gemini" ? "Google Gemini" : name === "openai" ? "OpenAI" : name === "anthropic" ? "Anthropic Claude" : name === "zai" ? "Z.ai · GLM" : "OpenAI-compatible"}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
+                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{providerPresets[name]?.label || name}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
                         {!parseFallbackProviders(fallbackProviderText).length && <p className="trust5-footnote">No backup providers added yet. Use ＋ Add to build your failover list.</p>}
                     </div>
-                    <p className="trust5-footnote">Allowed names: ollama, gemini, openai, anthropic, openai-compatible, zai. Separate providers with commas; order sets priority. Unknown names are ignored when saved. Trust5 skips backups without the required API key or local model configuration.</p>
+                    <p className="trust5-footnote">Backup providers use the same supported provider IDs shown above; order sets priority. Trust5 skips backups without the required API key or local model configuration. Availability, free tiers, model support, and pricing are determined by each provider.</p>
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
@@ -289,7 +407,7 @@ export default function Options() {
                 </section>
                 <section id="keys" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Provider keys & local pairing</h2><p>Credentials are saved locally using the extension's encrypted storage. Never share this browser profile.</p></div></div>
-                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.key === "openai_compatible" ? (settings.provider === "openai-compatible" ? "Custom compatible API key (optional)" : cloudKeyRequiredProviders.has(settings.provider) ? (providerPresets[settings.provider]?.label || "Provider") + " API key" : "Optional local endpoint key") : field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
@@ -303,7 +421,11 @@ export default function Options() {
                         <p className="trust5-footnote">Pair using the companion token below. The companion accepts loopback URLs only and needs a local Ollama model configured to execute queued text tasks.</p>
                         <label>Live voice session server URL</label><input type="url" value={settings.liveVoiceSessionUrl} onChange={(e) => update("liveVoiceSessionUrl", e.target.value)} placeholder="http://127.0.0.1:3215/api/session" />
                         <p className="trust5-footnote">Live voice is optional and uses OpenAI API billing. Run the separate local session server; keep your permanent API key on that server, not in this extension.</p>
-                        <label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select>
+                        <label>Speech provider</label><select value={settings.voiceProvider} onChange={(e) => update("voiceProvider", e.target.value)}><option value="browser">Browser voice · built in</option><option value="openai">OpenAI TTS · API usage billed</option><option value="elevenlabs">ElevenLabs · API usage billed</option></select>
+                        {settings.voiceProvider === "browser" && <><label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select></>}
+                        {settings.voiceProvider === "openai" && <><label>OpenAI TTS voice</label><select value={settings.openAiVoice} onChange={(e) => update("openAiVoice", e.target.value)}>{["alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"].map((voice) => <option key={voice} value={voice}>{voice}</option>)}</select><p className="trust5-footnote">Uses the OpenAI API key stored above. Audio generation is billed separately from chat.</p></>}
+                        {settings.voiceProvider === "elevenlabs" && <><label>ElevenLabs Voice ID</label><input value={settings.elevenLabsVoiceId} onChange={(e) => update("elevenLabsVoiceId", e.target.value)} placeholder="Paste a voice ID from your ElevenLabs account" /><p className="trust5-footnote">Add your ElevenLabs API key in Provider keys above. Voice generation is billed by ElevenLabs; this direct browser integration keeps the key in your local extension profile.</p></>}
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={testVoiceOutput} disabled={busy}>Test voice</button><button type="button" className="secondary" onClick={cancelSpeech}>Stop voice test</button><span>{voiceTestStatus}</span></div>
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />

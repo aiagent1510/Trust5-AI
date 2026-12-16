@@ -60,11 +60,11 @@ const ChatBox = ({
         try {
             const settings = await getProviderSettings();
             const provider = settings.provider;
-            if (provider === "ollama" || provider === "openai-compatible") {
+            if (["ollama", "openai-compatible", "lmstudio"].includes(provider)) {
                 setHasApiKeys(true);
                 return;
             }
-            const keyName = provider === "openai" ? "openai" : provider === "gemini" ? "gemini" : provider === "zai" ? "zai" : "anthropic";
+            const keyName = ["openai", "gemini", "zai", "anthropic", "openai-compatible", "lmstudio"].includes(provider) ? ({ openai: "openai", gemini: "gemini", zai: "zai", anthropic: "anthropic", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[provider] : provider;
             const key = await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
             setHasApiKeys(!!key);
         } catch (error) {

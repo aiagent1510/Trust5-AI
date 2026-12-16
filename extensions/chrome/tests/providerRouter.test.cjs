@@ -54,6 +54,38 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
     });
 }
 
+test("mainstream OpenAI-compatible cloud providers route to their configured API base", async () => {
+    const original = global.fetch;
+    const providers = [
+        ["openrouter", "https://openrouter.ai/api/v1"], ["groq", "https://api.groq.com/openai/v1"],
+        ["deepseek", "https://api.deepseek.com/v1"], ["mistral", "https://api.mistral.ai/v1"],
+        ["xai", "https://api.x.ai/v1"], ["together", "https://api.together.xyz/v1"],
+        ["fireworks", "https://api.fireworks.ai/inference/v1"], ["cerebras", "https://api.cerebras.ai/v1"],
+        ["perplexity", "https://api.perplexity.ai"], ["lmstudio", "http://127.0.0.1:1234/v1"],
+    ];
+    try {
+        for (const [provider, base] of providers) {
+            let request;
+            global.fetch = async (url, options) => { request = { url: String(url), headers: options.headers, body: JSON.parse(options.body) }; return jsonResponse({ choices: [{ message: { content: "ok" } }] }); };
+            const router = loadRouter({ provider, openaiBaseUrl: "https://legacy.invalid/v1", openaiModel: "legacy-model", compatibleEndpoints: { [provider]: { baseUrl: base, model: "test-model" } } }, provider === "lmstudio" ? {} : { [provider]: "test-key" });
+            assert.equal(await router.chatCompletion([{ role: "user", content: "hello" }]), "ok", provider);
+            assert.equal(request.url, base + "/chat/completions");
+            assert.equal(request.body.model, "test-model");
+            if (provider !== "lmstudio") assert.equal(request.headers.Authorization, "Bearer test-key");
+        }
+    } finally { global.fetch = original; }
+});
+
+test("compatible model discovery labels free OpenRouter catalog entries", async () => {
+    const original = global.fetch;
+    global.fetch = async () => jsonResponse({ data: [{ id: "vendor/free-model:free" }, { id: "vendor/paid", pricing: { prompt: "0.01", completion: "0.02" } }] });
+    try {
+        const router = loadRouter();
+        const models = await router.listCompatibleModels("https://openrouter.ai/api/v1", "key");
+        assert.deepEqual(models, [{ name: "vendor/free-model:free", isFree: true }, { name: "vendor/paid", isFree: false }]);
+    } finally { global.fetch = original; }
+});
+
 test("image frames are converted to each provider's native vision payload", async () => {
     const original = global.fetch;
     const image = { mimeType: "image/jpeg", data: "QUJD" };
@@ -83,7 +115,7 @@ test("missing credentials fail before network access; OpenAI-compatible key is o
     const original = global.fetch;
     global.fetch = async () => jsonResponse({ choices: [{ message: { content: "" } }] });
     try {
-        for (const provider of ["openai", "zai", "anthropic", "gemini"]) {
+        for (const provider of ["openai", "zai", "anthropic", "gemini", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity"]) {
             await assert.rejects(loadRouter({ provider }).chatCompletion([]), /API key/);
         }
         const router = loadRouter({ provider: "openai-compatible" });
