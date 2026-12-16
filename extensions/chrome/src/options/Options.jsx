@@ -4,6 +4,7 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+import { describeOllamaEndpoint } from "../services/ai/ollamaEndpoint.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
@@ -350,6 +351,7 @@ export default function Options() {
     };
 
     const activeProfile = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
+    const ollamaEndpointInfo = activeProfile?.provider === "ollama" ? describeOllamaEndpoint(activeProfile.baseUrl) : null;
     const activeTestStatus = activeProfile ? profileTestStates[activeProfile.id] : "";
 
     return (
@@ -368,7 +370,7 @@ export default function Options() {
                 <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
-                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Ollama profiles can connect to this PC or another Windows/Linux PC on your private network: create one profile per computer, enter that computer’s Ollama address, then discover its installed models. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
                     <div className="trust5-new-model-row">
                         <div>
                             <label htmlFor="trust5-new-model-provider">Add a model provider</label>
@@ -398,8 +400,12 @@ export default function Options() {
                         <label>Model identifier</label>
                         <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
-                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
-                            <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
+                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL · this PC or another PC" : "API base URL"}</label>
+                            <input type="url" value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={activeProfile.provider === "ollama" ? "http://192.168.1.50:11434" : getModelProfileDefaults(activeProfile.provider).baseUrl} />
+                            {activeProfile.provider === "ollama" && ollamaEndpointInfo && <div className="trust5-network-endpoint">
+                                <strong>{ollamaEndpointInfo.label}</strong>
+                                <span>{ollamaEndpointInfo.hint}</span>
+                            </div>}
                         </>}
                         {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
                         <div className="trust5-inline">
@@ -407,7 +413,7 @@ export default function Options() {
                                 {busy ? "Discovering…" : "Discover available models"}
                             </button>
                             <span>{activeProfile.provider === "ollama"
-                                ? "Reads models installed on your local Ollama server."
+                                ? "Reads models installed on the PC at the Ollama URL above. Use a separate profile for each computer."
                                 : activeProfile.provider === "openai-compatible"
                                     ? "Reads models exposed by this compatible endpoint; authentication is optional."
                                     : "Reads the models exposed to the API key configured for this provider."}</span>
