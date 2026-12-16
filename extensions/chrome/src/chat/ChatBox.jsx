@@ -49,6 +49,8 @@ const ChatBox = ({
     const [companionError, setCompanionError] = useState("");
     const [taskBusy, setTaskBusy] = useState(false);
     const [screenFrame, setScreenFrame] = useState(null);
+    const [toolsOpen, setToolsOpen] = useState(false);
+    const toolsMenuRef = useRef(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
 
@@ -145,6 +147,18 @@ const ChatBox = ({
             window.alert("Could not update memory setting: " + error.message);
         }
     };
+
+    useEffect(() => {
+        if (!toolsOpen) return undefined;
+        const onPointerDown = (event) => { if (!toolsMenuRef.current?.contains(event.target)) setToolsOpen(false); };
+        const onKeyDown = (event) => { if (event.key === "Escape") setToolsOpen(false); };
+        document.addEventListener("pointerdown", onPointerDown);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown);
+            document.removeEventListener("keydown", onKeyDown);
+        };
+    }, [toolsOpen]);
 
     useEffect(() => {
         if (!tasksOpen) return undefined;
@@ -424,43 +438,29 @@ const ChatBox = ({
                     />
                 </div>
                 <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
-                <div className="buttons-container">
-                    <button type="button" className={`voice-input-button ${knowledgeMode ? "knowledge-active" : ""}`} onClick={() => setKnowledgeMode((value) => !value)} title={knowledgeMode ? "Switch to one-off attachment" : "Add selected files to searchable Knowledge Library"}>{knowledgeMode ? "Add to Knowledge" : "Attach"}</button>
-                    {isCopilotMode && <button type="button" className="voice-input-button" onClick={captureScreenFrame} disabled={isOperating} title="Use the browser's visible screen-share chooser to capture one still frame">Share frame</button>}
-                    <button type="button" className="voice-input-button" onClick={() => setKnowledgeOpen((value) => !value)} title="Open searchable Knowledge Library">Library {knowledgeDocuments.length}</button>
-                    <button type="button" className={`voice-input-button ${tasksOpen ? "knowledge-active" : ""}`} onClick={() => setTasksOpen((value) => !value)} title="Manage local background tasks">Tasks</button>
-                    <button type="button" className="voice-input-button" onClick={() => setMemoryOpen((value) => !value)} title="Manage saved Trust5 Memory notes">Memory {memoryEntries.length}</button>
-                    <button type="button" className="voice-input-button" onClick={() => fileInputRef.current?.click()} title={knowledgeMode ? "Index files into Knowledge Library" : "Attach files to this message"} aria-label={knowledgeMode ? "Index files" : "Attach files"}>{indexingFile ? "Indexing…" : knowledgeMode ? "Choose files" : "Files"}</button>
-                    <button type="button" className={`voice-input-button ${isListening ? "voice-listening" : ""}`} onClick={toggleVoiceInput} disabled={liveVoiceActive} title={isListening ? "Stop microphone" : "Start voice input"} aria-label={isListening ? "Stop microphone" : "Start voice input"}>
-                        {isListening ? "Stop mic" : "Mic"}
-                    </button>
-                    <button type="button" className={`voice-input-button ${liveVoiceActive ? "voice-listening" : ""}`} onClick={toggleLiveVoice} disabled={isOperating} title={liveVoiceActive ? "End natural live voice conversation" : "Start natural live voice conversation"}>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</button>
-                    <button
-                        type="button"
-                        className={`mode-toggle-button ${
-                            !isCopilotMode ? "mode-active" : ""
-                        }`}
-                        onClick={handleCopilotToggle}
-                        disabled={isOperating}
-                        title={
-                            isCopilotMode
-                                ? "Switch to Browser agent"
-                                : "Switch to Assistant chat"
-                        }
-                    >
-                        <AutopilotSvg />
-                        {isCopilotMode ? "Assistant" : "Browser agent"}
-                    </button>
-                    {initializedChat && (
-                        <button
-                            type="button"
-                            className="reset-button"
-                            onClick={handleReset}
-                            disabled={isOperating}
-                        >
-                            <ResetSvg />
+                <div className="buttons-container trust5-composer-actions">
+                    <div className="trust5-composer-tools" ref={toolsMenuRef}>
+                        <button type="button" className="trust5-tools-toggle" aria-expanded={toolsOpen} aria-haspopup="true" aria-label={toolsOpen ? "Close chat tools" : "Open chat tools"} title="Attachments and tools" onClick={() => setToolsOpen((open) => !open)}>
+                            <span aria-hidden="true">＋</span>
                         </button>
-                    )}
+                        {toolsOpen && <div className="trust5-tools-menu" aria-label="Chat tools" onClick={(event) => { if (event.target.closest("button")) setToolsOpen(false); }}>
+                            <div className="trust5-tools-menu-heading"><strong>Tools</strong><span>Choose what you need</span></div>
+                            <div className="trust5-tools-group-label">ADD TO CHAT</div>
+                            <button type="button" onClick={() => { setToolsOpen(false); fileInputRef.current?.click(); }}><span className="trust5-tool-icon">↥</span><span><strong>{knowledgeMode ? "Choose Library files" : "Attach files"}</strong><small>{knowledgeMode ? "Index files for future answers" : "Add documents to this message"}</small></span></button>
+                            <button type="button" className={knowledgeMode ? "selected" : ""} onClick={() => setKnowledgeMode((value) => !value)}><span className="trust5-tool-icon">▤</span><span><strong>{knowledgeMode ? "Stop Library indexing" : "Index files into Library"}</strong><small>{knowledgeMode ? "File selection will add to your Library" : "Make documents searchable in future chats"}</small></span></button>
+                            {isCopilotMode && <button type="button" onClick={() => { setToolsOpen(false); captureScreenFrame(); }} disabled={isOperating}><span className="trust5-tool-icon">▣</span><span><strong>Share a screen frame</strong><small>Capture one frame with your permission</small></span></button>}
+                            <div className="trust5-tools-group-label">YOUR TRUST5</div>
+                            <button type="button" className={knowledgeOpen ? "selected" : ""} onClick={() => setKnowledgeOpen((value) => !value)}><span className="trust5-tool-icon">▤</span><span><strong>Knowledge Library</strong><small>{knowledgeDocuments.length} saved documents</small></span></button>
+                            <button type="button" className={tasksOpen ? "selected" : ""} onClick={() => setTasksOpen((value) => !value)}><span className="trust5-tool-icon">◷</span><span><strong>Background tasks</strong><small>Local companion queue</small></span></button>
+                            <button type="button" className={memoryOpen ? "selected" : ""} onClick={() => setMemoryOpen((value) => !value)}><span className="trust5-tool-icon">✧</span><span><strong>Memory</strong><small>{memoryEntries.length} saved notes</small></span></button>
+                            <div className="trust5-tools-group-label">VOICE & MODE</div>
+                            <button type="button" className={isListening ? "selected" : ""} onClick={toggleVoiceInput} disabled={liveVoiceActive}><span className="trust5-tool-icon">◖</span><span><strong>{isListening ? "Stop microphone" : "Voice input"}</strong><small>Dictate a message</small></span></button>
+                            <button type="button" className={liveVoiceActive ? "selected" : ""} onClick={toggleLiveVoice} disabled={isOperating}><span className="trust5-tool-icon">♫</span><span><strong>{liveVoiceActive ? "End Live Voice" : "Live Voice"}</strong><small>Natural speech conversation</small></span></button>
+                            <button type="button" className="trust5-tool-mode" onClick={handleCopilotToggle} disabled={isOperating}><span className="trust5-tool-icon">⌘</span><span><strong>Switch to {isCopilotMode ? "Assistant chat" : "Browser agent"}</strong><small>Current: {isCopilotMode ? "Assistant" : "Browser agent"}</small></span></button>
+                            {initializedChat && <button type="button" className="trust5-tool-reset" onClick={handleReset} disabled={isOperating}><span className="trust5-tool-icon">↻</span><span><strong>Start a new chat</strong><small>Clear this conversation</small></span></button>}
+                        </div>}
+                    </div>
+                    <span className="trust5-composer-hint">Enter to send · Shift+Enter for new line</span>
                     {isOperating ? (
                         <button
                             type="button"
