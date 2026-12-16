@@ -1,13 +1,28 @@
 import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
+import cdpHealthUtils from "../utils/cdpHealthUtils.cjs";
+
+const { isRuntimeEvaluationHealthy } = cdpHealthUtils;
+
+// Reports write failures instead of silently dropping the panel state.
+function persistPanelOpen(isOpen) {
+    chrome.storage.local.set({ isPanelOpen: isOpen }, () => {
+        if (chrome.runtime.lastError) {
+            console.warn(
+                "[Background] Could not persist panel state:",
+                chrome.runtime.lastError.message
+            );
+        }
+    });
+}
 
 // Init agent listeners
 setupAgentMessageListeners();
 
 chrome.runtime.onInstalled.addListener(() => {
     console.log("Sidekick installed.");
-    chrome.storage.local.set({ isPanelOpen: false });
+    persistPanelOpen(false);
 });
 
 chrome.action.onClicked.addListener((tab) => {
@@ -18,7 +33,7 @@ chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
     if (message.type === "PANEL_OPENED") {
         console.log("Side panel opened via message");
         state.isPanelOpen = true;
-        chrome.storage.local.set({ isPanelOpen: true });
+        persistPanelOpen(true);
 
         if (!state.isCopilotMode) {
             initializeDebuggerHandler();
@@ -31,7 +46,7 @@ chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
     } else if (message.type === "PANEL_CLOSED") {
         console.log("Side panel closed via message");
         state.isPanelOpen = false;
-        chrome.storage.local.set({ isPanelOpen: false });
+        persistPanelOpen(false);
 
         cleanupDebuggerHandler();
 
@@ -93,11 +108,15 @@ async function verifyDebuggerHealth() {
     }
 
     try {
-        const result = await state.debuggerHandler.executeCommand(
+        // chrome.debugger.sendCommand resolves with the full CDP envelope
+        // ({ result: { type, value } }), not the raw expression value.
+        // Inspecting the envelope through isRuntimeEvaluationHealthy keeps
+        // healthy debuggers from being reported as unhealthy.
+        const response = await state.debuggerHandler.executeCommand(
             "Runtime.evaluate",
-            { expression: "1+1" }
+            { expression: "1+1", returnByValue: true }
         );
-        return result === 2;
+        return isRuntimeEvaluationHealthy(response);
     } catch (error) {
         console.warn("Debugger health check failed:", error);
         return false;
