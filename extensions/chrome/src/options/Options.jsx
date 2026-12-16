@@ -97,9 +97,9 @@ export default function Options() {
                     const provider = loaded.provider || "ollama";
                     const legacyModel = provider === "anthropic" ? loaded.anthropicModel :
                         provider === "gemini" ? loaded.geminiModel :
-                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiModel : loaded.model;
+                        provider === "openai" || isOpenAICompatibleProvider(provider) ? loaded.openaiModel : loaded.model;
                     const legacyBaseUrl = provider === "ollama" ? loaded.ollamaBaseUrl :
-                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiBaseUrl : "";
+                        provider === "openai" || isOpenAICompatibleProvider(provider) ? loaded.openaiBaseUrl : "";
                     initialProfiles.push({
                         ...createModelProfile(provider, "default-local", "Default model"),
                         model: legacyModel,
@@ -147,7 +147,7 @@ export default function Options() {
             if (selected) {
                 settingsToSave.model = selected.model;
                 if (selected.provider === "ollama") settingsToSave.ollamaBaseUrl = selected.baseUrl;
-                if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+                if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
                     settingsToSave.openaiModel = selected.model;
                     settingsToSave.openaiBaseUrl = selected.baseUrl;
                 }
