@@ -2,7 +2,7 @@
  * Safety limits for browser-agent execution.
  * Kept free of browser APIs so the policy can be regression-tested in Node.
  */
-const MAX_AGENT_ITERATIONS = 30;
+const MAX_AGENT_ITERATIONS = 50;
 
 function hasReachedAgentIterationLimit(iterationCount, limit = MAX_AGENT_ITERATIONS) {
     return Number.isInteger(iterationCount) &&
