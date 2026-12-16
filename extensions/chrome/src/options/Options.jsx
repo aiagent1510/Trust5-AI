@@ -105,6 +105,7 @@ export default function Options() {
     const [memoryLabel, setMemoryLabel] = useState("");
     const [memoryContent, setMemoryContent] = useState("");
     const [editingMemoryId, setEditingMemoryId] = useState("");
+    const [smartCheckResults, setSmartCheckResults] = useState([]);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -342,6 +343,27 @@ export default function Options() {
         } finally { setBusy(false); }
     };
 
+    const runSmartChecks = async () => {
+        const provider = settings.provider;
+        const requiredKey = cloudKeyRequiredProviders.has(provider);
+        const hasKey = Boolean(keyForSelectedProvider());
+        const model = settings[provider === "ollama" ? "model" : provider === "anthropic" ? "anthropicModel" : provider === "gemini" ? "geminiModel" : provider === "zai" ? "zaiModel" : "openaiModel"];
+        const results = [
+            { label: "Provider selected", ok: Boolean(providerPresets[provider]), detail: providerPresets[provider]?.label || provider },
+            { label: "Model configured", ok: Boolean(String(model || "").trim()), detail: String(model || "No model configured") },
+            { label: "Credential", ok: !requiredKey || hasKey, detail: requiredKey ? (hasKey ? "A key is saved or entered" : "A provider API key is required") : "No cloud credential required for this provider" },
+            { label: "Memory privacy", ok: true, detail: settings.memoryEnabled ? "Saved notes can be sent with matching prompts" : "Saved notes are not included in prompts" },
+            { label: "Voice setup", ok: settings.voiceProvider === "browser" || (settings.voiceProvider === "elevenlabs" ? Boolean(keys.elevenlabs || draftKeys.elevenlabs) && Boolean(settings.elevenLabsVoiceId.trim()) : Boolean(keys.openai || draftKeys.openai)), detail: settings.voiceProvider === "browser" ? "Built-in browser voice selected" : settings.voiceProvider === "elevenlabs" ? "ElevenLabs key and voice ID are required" : "OpenAI API key is required for TTS" },
+        ];
+        if (["ollama", "lmstudio"].includes(provider)) {
+            try {
+                const found = provider === "ollama" ? await listOllamaModels(settings.ollamaBaseUrl) : await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), "LM Studio");
+                results.push({ label: "Local model server", ok: found.length > 0, detail: found.length ? found.length + " model(s) detected" : "Server answered but no models were listed" });
+            } catch (error) { results.push({ label: "Local model server", ok: false, detail: error.message }); }
+        }
+        setSmartCheckResults(results);
+    };
+
     const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "ollama" ? "model" : "openaiModel";
     const activeModel = settings[activeModelKey];
 
@@ -357,6 +379,7 @@ export default function Options() {
                     <a href="#generation">Agent & voice</a>
                     <a href="#history">Chat history</a>
                     <a href="#memory">Memory</a>
+                    <a href="#smart-checks">Smart checks</a>
                     <a href="#extras">Workspace extras</a>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
@@ -468,6 +491,11 @@ export default function Options() {
                 <section id="history" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Chat history & data</h2><p>Chat transcripts are stored in this Chrome profile and are not synced by Trust5.</p></div></div>
                     <div className="trust5-feature-row"><div><strong>{historyCount} saved chat {historyCount === 1 ? "thread" : "threads"}</strong><p>Local conversation data may include text and user-attached images.</p></div><button type="button" className="danger" onClick={clearChatHistory} disabled={!historyCount}>Clear history</button></div>
+                </section>
+                <section id="smart-checks" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Smart checks</h2><p>Check setup and local model availability without sending a chat prompt to a cloud provider.</p></div></div>
+                    <button type="button" className="secondary" onClick={runSmartChecks}>Run setup checks</button>
+                    {smartCheckResults.length > 0 && <div className="trust5-check-results" role="status">{smartCheckResults.map((result) => <div className="trust5-check-result" key={result.label}><span className={result.ok ? "trust5-check-ok" : "trust5-check-warn"}>{result.ok ? "✓" : "!"}</span><div><strong>{result.label}</strong><p>{result.detail}</p></div></div>)}</div>}
                 </section>
                 <section className="trust5-card" aria-labelledby="coming-next-title">
                     <div className="trust5-section-heading"><div><h2 id="coming-next-title">More workspace tools</h2><p>These require their own safe execution and permission models; they are not enabled by this settings page.</p></div></div>
