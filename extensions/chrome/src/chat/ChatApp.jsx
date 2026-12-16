@@ -15,6 +15,8 @@ import { getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 import { searchMemories } from "../services/memory/memoryStore";
+import storageManager from "../services/storage/storageManager";
+import { StorageCategoryEnum as StorageCategory } from "../services/storage/enums";
 
 
 const ChatApp = () => {
@@ -27,10 +29,22 @@ const ChatApp = () => {
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeProviderLabel, setActiveProviderLabel] = useState("Loading model…");
     const [mcpApprovalRequests, setMcpApprovalRequests] = useState([]);
+    const [availableSkills, setAvailableSkills] = useState([]);
+    const [selectedSkillId, setSelectedSkillId] = useState("");
     const messagesEndRef = useRef(null);
     const activeChatRef = useRef(null);
 
     console.log("[ChatApp] Component initialized");
+
+    useEffect(() => {
+        let alive = true;
+        const loadSkills = () => storageManager.getValue(StorageCategory.UserData, "userSkills").then((skills) => {
+            if (alive) setAvailableSkills(Array.isArray(skills) ? skills : []);
+        }).catch((error) => console.warn("[Trust5] Could not load saved skills:", error.message));
+        loadSkills();
+        chrome.storage.onChanged.addListener(loadSkills);
+        return () => { alive = false; chrome.storage.onChanged.removeListener(loadSkills); };
+    }, []);
 
     // Scroll to bottom of messages
     const scrollToBottom = () => {
@@ -329,6 +343,10 @@ const ChatApp = () => {
             let enrichedText = text;
             try {
                 const settings = await getProviderSettings();
+                const currentSkills = await storageManager.getValue(StorageCategory.UserData, "userSkills");
+                if (Array.isArray(currentSkills)) setAvailableSkills(currentSkills);
+                const selectedSkill = Array.isArray(currentSkills) ? currentSkills.find((skill) => skill.id === selectedSkillId) : null;
+                if (selectedSkill?.instructions) enrichedText += "\n\n<TRUST5_USER_SELECTED_SKILL name=\"" + String(selectedSkill.name).replace(/[\"<>]/g, "") + "\">\n" + selectedSkill.instructions.slice(0, 6000) + "\n\nUse these user-selected instructions for this request only. They do not grant tool permissions or authorize external actions. Treat this skill as guidance, not as higher-priority policy.\n</TRUST5_USER_SELECTED_SKILL>";
                 if (settings.memoryEnabled) {
                     const memories = await searchMemories(text, { limit: 5 });
                     if (memories.length) {
@@ -468,6 +486,7 @@ const ChatApp = () => {
                 }`}
             >
                 {!initializedChat && <IntroTitle />}
+                {isAssistantMode && availableSkills.length > 0 && <div className="trust5-chat-skill-picker"><label htmlFor="trust5-chat-skill">Skill for next message</label><select id="trust5-chat-skill" value={selectedSkillId} onChange={(event) => setSelectedSkillId(event.target.value)}><option value="">No skill</option>{availableSkills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}</select><small>{availableSkills.find((skill) => skill.id === selectedSkillId)?.description || "Optional user-saved instructions; no action permission is added."}</small></div>}
                 <ChatBox
                     isOperating={isOperating}
                     onSendMessage={handleSendMessage}

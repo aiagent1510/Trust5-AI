@@ -116,6 +116,7 @@ export const STORAGE_SCHEMA = {
             sensitive: false,
         },
         pinnedWorkflows: { description: "User-authored workflow prompt templates", defaultValue: [], sensitive: false },
+        userSkills: { description: "User-authored reusable assistant skills", defaultValue: [], sensitive: false },
         mcpServers: { description: "User-configured MCP Streamable HTTP servers", defaultValue: [], sensitive: false },
     },
 };

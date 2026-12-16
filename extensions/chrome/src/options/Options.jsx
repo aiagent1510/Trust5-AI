@@ -122,6 +122,10 @@ export default function Options() {
     const [editingMemoryId, setEditingMemoryId] = useState("");
     const [smartCheckResults, setSmartCheckResults] = useState([]);
     const [workflows, setWorkflows] = useState([]);
+    const [userSkills, setUserSkills] = useState([]);
+    const [skillName, setSkillName] = useState("");
+    const [skillDescription, setSkillDescription] = useState("");
+    const [skillInstructions, setSkillInstructions] = useState("");
     const [workflowName, setWorkflowName] = useState("");
     const [workflowInstructions, setWorkflowInstructions] = useState("");
     const [editingWorkflowId, setEditingWorkflowId] = useState("");
@@ -173,6 +177,8 @@ export default function Options() {
                 setSavedPrompts(Array.isArray(prompts) ? prompts : []);
                 const savedWorkflows = await storageManager.getValue(C.UserData, "pinnedWorkflows");
                 setWorkflows(Array.isArray(savedWorkflows) ? savedWorkflows : []);
+                const savedSkills = await storageManager.getValue(C.UserData, "userSkills");
+                setUserSkills(Array.isArray(savedSkills) ? savedSkills : []);
                 setMemoryItems(await listMemories());
                 setReminders(await listScheduledReminders());
                 const savedMcpServers = await storageManager.getValue(C.UserData, "mcpServers");
@@ -263,6 +269,19 @@ export default function Options() {
     const removeWorkflow = async (id) => {
         try { const next = workflows.filter((item) => item.id !== id); await storageManager.setValue(C.UserData, "pinnedWorkflows", next); setWorkflows(next); const stored = await chrome.storage.local.get("trust5.scheduledReminders"); const nextReminders = (stored["trust5.scheduledReminders"] || []).map((item) => item.workflowId === id ? { ...item, workflowId: "" } : item); await chrome.storage.local.set({ "trust5.scheduledReminders": nextReminders }); setReminders(nextReminders); setStatus("Workflow deleted."); }
         catch (error) { setStatus("Could not delete workflow: " + error.message); }
+    };
+
+    const saveUserSkill = async () => {
+        const name = skillName.trim(); const instructions = skillInstructions.trim();
+        if (!name || !instructions) return;
+        const record = { id: crypto.randomUUID(), name: name.slice(0, 80), description: skillDescription.trim().slice(0, 240), instructions: instructions.slice(0, 6000), updatedAt: new Date().toISOString() };
+        const next = [...userSkills.filter((item) => item.name.toLowerCase() !== record.name.toLowerCase()), record].slice(-50);
+        try { await storageManager.setValue(C.UserData, "userSkills", next); setUserSkills(next); setSkillName(""); setSkillDescription(""); setSkillInstructions(""); setStatus("Skill saved locally. Select it in chat to use it; Trust5 will not learn or activate skills automatically."); }
+        catch (error) { setStatus("Could not save skill: " + error.message); }
+    };
+    const removeUserSkill = async (id) => {
+        try { const next = userSkills.filter((item) => item.id !== id); await storageManager.setValue(C.UserData, "userSkills", next); setUserSkills(next); setStatus("Skill removed."); }
+        catch (error) { setStatus("Could not remove skill: " + error.message); }
     };
 
     const createReminder = async () => {
@@ -512,6 +531,7 @@ export default function Options() {
                     <a className={activeSection === "keys" ? "trust5-nav-active" : ""} href="#keys">Privacy & keys</a>
                     <span className="trust5-nav-group">AGENT</span>
                     <a className={activeSection === "generation" ? "trust5-nav-active" : ""} href="#generation">Agent & voice</a>
+                    <a className={activeSection === "skills" ? "trust5-nav-active" : ""} href="#skills">Skills</a>
                     <a className={activeSection === "mcp" ? "trust5-nav-active" : ""} href="#mcp">MCP tools</a>
                     <span className="trust5-nav-group">DATA</span>
                     <a className={activeSection === "history" ? "trust5-nav-active" : ""} href="#history">Chat history</a>
@@ -630,6 +650,14 @@ export default function Options() {
                     <p className="trust5-footnote">Use numbered steps for a playbook. The workflow is a prompt template, not an autonomous browser action or background agent.</p>
                     <div className="trust5-inline"><button type="button" onClick={saveWorkflow} disabled={!workflowName.trim() || !workflowInstructions.trim()}>{editingWorkflowId ? "Update workflow" : "Save workflow"}</button>{editingWorkflowId && <button type="button" className="secondary" onClick={() => { setEditingWorkflowId(""); setWorkflowName(""); setWorkflowInstructions(""); }}>Cancel</button>}</div>
                     <div className="trust5-feature-list">{workflows.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.name}</strong><p>{item.instructions}</p></div><button type="button" className="secondary" onClick={() => { setEditingWorkflowId(item.id); setWorkflowName(item.name); setWorkflowInstructions(item.instructions); }}>Edit</button><button type="button" className="danger" onClick={() => removeWorkflow(item.id)}>Delete</button></div>)}{!workflows.length && <p className="trust5-footnote">No workflows saved yet.</p>}</div>
+                </section>
+                <section id="skills" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Reusable assistant skills</h2><p>Create reviewed instruction packs. Skills are only used when you explicitly select one in chat; they cannot grant extra tool permissions.</p></div><span className="trust5-badge">{userSkills.length} saved</span></div>
+                    <label>Skill name</label><input value={skillName} maxLength={80} onChange={(event) => setSkillName(event.target.value)} placeholder="e.g. Compare product specifications" />
+                    <label>Short description</label><input value={skillDescription} maxLength={240} onChange={(event) => setSkillDescription(event.target.value)} placeholder="Shown in the chat skill picker" />
+                    <label>Skill instructions</label><textarea rows="5" maxLength={6000} value={skillInstructions} onChange={(event) => setSkillInstructions(event.target.value)} placeholder="Explain the approach, output format, and checks to follow." />
+                    <button type="button" onClick={saveUserSkill} disabled={!skillName.trim() || !skillInstructions.trim()}>＋ Save skill</button>
+                    <div className="trust5-feature-list">{userSkills.map((skill) => <div className="trust5-feature-row" key={skill.id}><div><strong>{skill.name}</strong><p>{skill.description || skill.instructions}</p></div><button type="button" className="danger" onClick={() => removeUserSkill(skill.id)}>Delete</button></div>)}{!userSkills.length && <p className="trust5-footnote">No skills saved. Skills are user-authored and do not execute actions by themselves.</p>}</div>
                 </section>
                 <section id="reminders" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Scheduled reminders</h2><p>Schedule a notification to remind you to run a saved workflow. No prompts are sent and no work happens in the background.</p></div><span className="trust5-badge">{reminders.length} active</span></div>
