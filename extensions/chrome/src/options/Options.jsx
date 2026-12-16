@@ -6,6 +6,7 @@ import { listOllamaModels, listCompatibleModels, pullOllamaModel, chatCompletion
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
+import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../services/work/mcpClient";
 
 const defaults = {
     provider: "ollama",
@@ -119,6 +120,16 @@ export default function Options() {
     const [reminderWorkflowId, setReminderWorkflowId] = useState("");
     const [reminderWhen, setReminderWhen] = useState(localDateTimeValue(Date.now() + 60 * 60 * 1000));
     const [reminderRepeat, setReminderRepeat] = useState("once");
+    const [mcpServers, setMcpServers] = useState([]);
+    const [mcpTokens, setMcpTokens] = useState({});
+    const [mcpName, setMcpName] = useState("");
+    const [mcpUrl, setMcpUrl] = useState("");
+    const [mcpToken, setMcpToken] = useState("");
+    const [mcpBusyId, setMcpBusyId] = useState("");
+    const [mcpStatus, setMcpStatus] = useState("");
+    const [mcpToolLists, setMcpToolLists] = useState({});
+    const [mcpToolArgs, setMcpToolArgs] = useState({});
+    const [mcpToolResults, setMcpToolResults] = useState({});
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -154,6 +165,9 @@ export default function Options() {
                 setWorkflows(Array.isArray(savedWorkflows) ? savedWorkflows : []);
                 setMemoryItems(await listMemories());
                 setReminders(await listScheduledReminders());
+                const savedMcpServers = await storageManager.getValue(C.UserData, "mcpServers");
+                setMcpServers(Array.isArray(savedMcpServers) ? savedMcpServers : []);
+                setMcpTokens(await storageManager.getValue(C.ApiKeys, "mcpServerTokens"));
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
@@ -251,6 +265,67 @@ export default function Options() {
     const removeReminder = async (id) => {
         try { setReminders(await deleteScheduledReminder(id)); setStatus("Reminder removed."); }
         catch (error) { setStatus("Could not remove reminder: " + error.message); }
+    };
+
+    const connectMcpServer = async (server) => {
+        setMcpBusyId(server.id); setMcpStatus("Connecting to MCP server and requesting tool catalog…");
+        try {
+            const connected = await listMcpTools({ ...server, token: mcpTokens[server.id] || "" });
+            setMcpToolLists((current) => ({ ...current, [server.id]: connected.tools }));
+            setMcpStatus("Connected to " + (connected.serverInfo.name || server.name) + ". Found " + connected.tools.length + " tool(s). No tool has been run.");
+        } catch (error) { setMcpStatus("MCP connection failed: " + error.message); }
+        finally { setMcpBusyId(""); }
+    };
+
+    const saveMcpServer = async () => {
+        const name = mcpName.trim().slice(0, 80);
+        if (!name) { setMcpStatus("Enter a server name."); return; }
+        let url;
+        try { url = validateMcpUrl(mcpUrl); }
+        catch (error) { setMcpStatus(error.message); return; }
+        const record = { id: crypto.randomUUID(), name, url, transport: "streamable-http" };
+        const nextServers = [...mcpServers, record].slice(-20);
+        const allowedIds = new Set(nextServers.map((server) => server.id));
+        const tokenMap = { ...mcpTokens, [record.id]: mcpToken.trim() };
+        Object.keys(tokenMap).forEach((id) => { if (!allowedIds.has(id)) delete tokenMap[id]; });
+        try {
+            await storageManager.setValue(C.UserData, "mcpServers", nextServers);
+            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+            setMcpServers(nextServers); setMcpTokens(tokenMap); setMcpName(""); setMcpUrl(""); setMcpToken("");
+            setMcpStatus("Server saved. Connect to inspect its tools; no server request was made yet.");
+        } catch (error) { setMcpStatus("Could not save MCP server: " + error.message); }
+    };
+
+    const removeMcpServer = async (serverId) => {
+        try {
+            clearMcpSession(serverId);
+            const nextServers = mcpServers.filter((server) => server.id !== serverId);
+            const nextTokens = { ...mcpTokens }; delete nextTokens[serverId];
+            await storageManager.setValue(C.UserData, "mcpServers", nextServers);
+            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+            setMcpServers(nextServers); setMcpTokens(nextTokens);
+            setMcpToolLists((current) => { const next = { ...current }; delete next[serverId]; return next; });
+            setMcpStatus("MCP server and its saved credential removed.");
+        } catch (error) { setMcpStatus("Could not remove MCP server: " + error.message); }
+    };
+
+    const runMcpTool = async (server, tool) => {
+        const key = server.id + ":" + tool.name;
+        const rawArgs = mcpToolArgs[key] || "{}";
+        if (rawArgs.length > 20_000) { setMcpStatus("Tool arguments are limited to 20 KB."); return; }
+        let args;
+        try { args = JSON.parse(rawArgs); }
+        catch (_) { setMcpStatus("Tool arguments must be valid JSON."); return; }
+        if (!args || typeof args !== "object" || Array.isArray(args)) { setMcpStatus("Tool arguments must be a JSON object."); return; }
+        const preview = JSON.stringify(args, null, 2);
+        if (!window.confirm("Run MCP tool?\n\nServer: " + server.name + "\nTool: " + tool.name + "\n\nDescription: " + (tool.description || "No description") + "\n\nExact arguments sent:\n" + preview + "\n\nThe MCP server may make external or destructive changes.")) return;
+        setMcpBusyId(key); setMcpStatus("Running " + tool.name + "…");
+        try {
+            const result = await callMcpTool({ ...server, token: mcpTokens[server.id] || "" }, tool.name, args);
+            setMcpToolResults((current) => ({ ...current, [key]: JSON.stringify(result, null, 2).slice(0, 12000) }));
+            setMcpStatus("Tool finished. Review its result below; it has not been sent to the AI conversation.");
+        } catch (error) { setMcpStatus("MCP tool failed: " + error.message); }
+        finally { setMcpBusyId(""); }
     };
 
     const savePrompt = async () => {
@@ -424,6 +499,7 @@ export default function Options() {
                     <a href="#smart-checks">Smart checks</a>
                     <a href="#workflows">Workflows</a>
                     <a href="#reminders">Scheduled reminders</a>
+                    <a href="#mcp">MCP tools</a>
                     <a href="#extras">Workspace extras</a>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
@@ -543,7 +619,22 @@ export default function Options() {
                     <div className="trust5-inline"><button type="button" onClick={createReminder} disabled={!reminderTitle.trim()}>＋ Schedule reminder</button></div>
                     <div className="trust5-feature-list">{reminders.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.title}</strong><p>{new Date(item.when).toLocaleString()} · {item.repeat === "once" ? "once" : item.repeat} · {workflows.find((wf) => wf.id === item.workflowId)?.name || "reminder only"}</p></div><button type="button" className="danger" onClick={() => removeReminder(item.id)}>Remove</button></div>)}{!reminders.length && <p className="trust5-footnote">No scheduled reminders.</p>}</div>
                 </section>
-                <section id="extras" className="trust5-card">
+                <section id="mcp" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>MCP tool servers</h2><p>Connect to Streamable HTTP MCP servers. Connections are manual; Trust5 never auto-selects or auto-runs a remote tool.</p></div><span className="trust5-badge">{mcpServers.length} saved</span></div>
+                    <div className="trust5-security-notice"><strong>Remote tools can change data.</strong> Only connect to servers you trust. Tokens are stored in the extension's encrypted API-key vault. Each tool run shows a confirmation with the exact server, tool, and arguments. Results remain in Settings until you explicitly use them.</div>
+                    <label>Server name</label><input value={mcpName} maxLength={80} onChange={(e) => setMcpName(e.target.value)} placeholder="My trusted MCP server" />
+                    <label>Streamable HTTP endpoint</label><input type="url" value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
+                    <label>Bearer token · optional</label><input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored encrypted on this device" />
+                    <p className="trust5-footnote">HTTPS is required. HTTP is allowed only for localhost/loopback servers. The MCP server must allow requests from this Chrome extension origin (CORS). Trust5 currently supports Streamable HTTP with Bearer authentication.</p>
+                    <button type="button" onClick={saveMcpServer} disabled={!mcpName.trim() || !mcpUrl.trim()}>＋ Save MCP server</button>
+                    {mcpStatus && <p className="trust5-provider-test-result" role="status">{mcpStatus}</p>}
+                    <div className="trust5-mcp-list">{mcpServers.map((server) => <article className="trust5-mcp-server" key={server.id}>
+                        <div className="trust5-mcp-server-heading"><div><strong>{server.name}</strong><small>{server.url} · Streamable HTTP · {mcpTokens[server.id] ? "Bearer credential saved" : "No credential"}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => connectMcpServer(server)} disabled={!!mcpBusyId}>{mcpBusyId === server.id ? "Connecting…" : "Connect & list tools"}</button><button type="button" className="danger" onClick={() => removeMcpServer(server.id)} disabled={!!mcpBusyId}>Remove</button></div></div>
++                        {(mcpToolLists[server.id] || []).map((tool) => { const toolKey = server.id + ":" + tool.name; return <div className="trust5-mcp-tool" key={toolKey}><strong>{tool.name}</strong><p>{tool.description || "No description provided by server."}</p><details><summary>Input schema</summary><pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre></details><label>Arguments · JSON object</label><textarea rows="3" value={mcpToolArgs[toolKey] ?? "{}"} onChange={(e) => setMcpToolArgs((current) => ({ ...current, [toolKey]: e.target.value }))} aria-label={tool.name + " arguments as JSON"} /><button type="button" className="secondary" onClick={() => runMcpTool(server, tool)} disabled={!!mcpBusyId}>{mcpBusyId === toolKey ? "Running…" : "Review & run tool"}</button>{mcpToolResults[toolKey] && <details className="trust5-mcp-result" open><summary>Tool result · inspect before use</summary><pre>{mcpToolResults[toolKey]}</pre></details>}</div>; })}
++                        {mcpToolLists[server.id] && !mcpToolLists[server.id].length && <p className="trust5-footnote">Connected successfully. This server did not expose any tools.</p>}
++                    </article>)}{!mcpServers.length && <p className="trust5-footnote">No MCP servers saved. Add an endpoint only if you control or explicitly trust it.</p>}</div>
++                </section>
++                <section id="extras" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>
                     <div className="trust5-grid"><div><label htmlFor="saved-prompt-name">Prompt name</label><input id="saved-prompt-name" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} placeholder="e.g. Summarise this page" /></div><div><label htmlFor="saved-prompt-text">Prompt text</label><textarea id="saved-prompt-text" value={promptText} maxLength={4000} onChange={(event) => setPromptText(event.target.value)} placeholder="What should Trust5 do?" rows="2" /></div></div>
                     <button type="button" onClick={savePrompt} disabled={!promptName.trim() || !promptText.trim()}>＋ Save prompt</button>
@@ -559,8 +650,8 @@ export default function Options() {
                     {smartCheckResults.length > 0 && <div className="trust5-check-results" role="status">{smartCheckResults.map((result) => <div className="trust5-check-result" key={result.label}><span className={result.ok ? "trust5-check-ok" : "trust5-check-warn"}>{result.ok ? "✓" : "!"}</span><div><strong>{result.label}</strong><p>{result.detail}</p></div></div>)}</div>}
                 </section>
                 <section className="trust5-card" aria-labelledby="coming-next-title">
-                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">More workspace tools</h2><p>External tool servers need additional safeguards before they can be connected to your browser.</p></div></div>
-                    <div className="trust5-capability-grid"><div><span>Planned</span><strong>MCP connections</strong><p>Not enabled yet. A safe version needs explicit server trust, scoped tool permissions, visible arguments, and per-action approval.</p></div><div><span>Available now</span><strong>Review before running</strong><p>Saved workflows are prompt templates; reminders ask you to open Trust5 and act. Nothing runs unattended.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">Designed for your control</h2><p>Trust5 keeps external actions explicit and inspectable.</p></div></div>
+                    <div className="trust5-capability-grid"><div><span>Manual by default</span><strong>Review before sending</strong><p>Saved workflows are prompt templates and reminders ask you to review them. Nothing runs unattended.</p></div><div><span>Tool safety</span><strong>Explicit MCP calls</strong><p>Connected server tools are listed for inspection and require a per-call confirmation with the exact JSON arguments.</p></div></div>
                 </section>
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
                 <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>

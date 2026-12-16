@@ -47,6 +47,7 @@ export const STORAGE_SCHEMA = {
             sensitive: true,
         },
         elevenlabs: { description: "ElevenLabs text-to-speech API key", defaultValue: "", sensitive: true },
+        mcpServerTokens: { description: "Encrypted credentials for manually connected MCP servers", defaultValue: {}, sensitive: true },
         companion_token: {
             description: "Local companion pairing token",
             defaultValue: "",
@@ -115,6 +116,7 @@ export const STORAGE_SCHEMA = {
             sensitive: false,
         },
         pinnedWorkflows: { description: "User-authored workflow prompt templates", defaultValue: [], sensitive: false },
+        mcpServers: { description: "User-configured MCP Streamable HTTP servers", defaultValue: [], sensitive: false },
     },
 };
 

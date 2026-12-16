@@ -8,4 +8,4 @@ Workflows are user-authored prompt playbooks stored as `pinnedWorkflows` in the 
 
 Reminders use Chrome's `alarms` API and local extension storage. They support one-time, daily, and weekly schedules. At the scheduled time Trust5 shows a Chrome notification asking the user to open the extension and review the reminder. It does not send the workflow, call an AI provider, or execute background actions. Schedules are restored on extension install/startup, and missed repeating reminders advance to the next future occurrence. Browser alarm timing is best-effort and depends on Chrome being available.
 
-MCP remote tool execution and unattended agent workflows are intentionally not included. Before those are added, they need a separate trust model, clear argument preview, explicit per-action approval, and bounded execution.
+MCP support is a separate, explicit user-driven feature. This initial version supports Streamable HTTP and Bearer tokens; it does not allow the model to invoke tools. See [MCP.md](./MCP.md) for the trust model and limitations.
