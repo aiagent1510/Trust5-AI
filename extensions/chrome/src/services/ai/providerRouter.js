@@ -42,13 +42,17 @@ function ollama403Help() {
     const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id
         ? `chrome-extension://${chrome.runtime.id}`
         : "chrome-extension://<your-extension-id>";
-    const windowsCommand = `$origin = "${extensionOrigin}"; $current = [Environment]::GetEnvironmentVariable("OLLAMA_ORIGINS", "User"); $items = @($current -split "," | Where-Object { $_ }); if ($items -notcontains $origin) { $items += $origin }; [Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", ($items -join ","), "User")`;
+    // The Ollama tray process inherits its environment when it starts. Updating
+    // the registry alone does not update an already-running Ollama process.
+    const windowsCommand = `$origin = "${extensionOrigin}"; $old = [Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS', 'User'); $entries = @($old -split ',' | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_.Trim() }); if ($entries -notcontains $origin) { $entries += $origin }; [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', ($entries -join ','), 'User'); $env:OLLAMA_ORIGINS = ($entries -join ','); Write-Host "Saved OLLAMA_ORIGINS for this Windows user:" $env:OLLAMA_ORIGINS`;
     return new Error(
-        "Ollama refused Trust5 with HTTP 403. This is Ollama's browser-extension origin protection, not a missing model. " +
-        "Allow only this Trust5 extension by adding " + extensionOrigin +
-        " to Ollama's OLLAMA_ORIGINS environment variable, then fully quit and restart Ollama. " +
-        "Windows PowerShell command (preserves existing allowed origins): " + windowsCommand +
-        ". Keep Ollama bound to localhost; do not use OLLAMA_ORIGINS=* or expose port 11434 to your network."
+        "Ollama returned HTTP 403 for Trust5 origin " + extensionOrigin + ". " +
+        "Trust5 reached an HTTP server, but that server refused the extension request. " +
+        "On Windows, open PowerShell (not Command Prompt) and run this command: " + windowsCommand + ". " +
+        "IMPORTANT: fully exit Ollama from its tray icon, then sign out of Windows and sign back in before reopening Ollama. " +
+        "A normal browser refresh or restarting only the Trust5 tab is not enough: an already-running Ollama process keeps its old environment. " +
+        "Then retry Trust5. If it still returns 403, check that Trust5's Ollama URL points to the same Ollama instance you restarted. " +
+        "Do not use OLLAMA_ORIGINS=* or expose Ollama port 11434 to your network."
     );
 }
 
