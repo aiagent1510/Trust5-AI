@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./Options.css";
+import LocalTools from "./LocalTools";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile } from "../services/ai/providerRouter";
@@ -125,6 +126,29 @@ export default function Options() {
     }, []);
 
     const update = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
+    const addDiscoveredLocalProfile = (provider, model, baseUrl) => {
+        const id = "profile-local-" + Date.now().toString(36);
+        const profile = {
+            ...createModelProfile(provider, id, (provider === "ollama" ? "Ollama" : "LM Studio") + " · " + model),
+            model,
+            baseUrl,
+        };
+        setModelProfiles((current) => [...current, profile]);
+        update("activeModelProfileId", id);
+        update("provider", provider);
+        setModels([]);
+        setProfileTestStates((current) => ({ ...current, [id]: "Discovered locally · test this model before using it." }));
+        setStatus("Added " + model + " as a local model profile. Test it and save settings.");
+    };
+
+    const importDiscoveredKey = async (provider, value) => {
+        const keyName = apiKeyNameForProvider(provider);
+        if (!keyName) throw new Error("Trust5 does not yet have a credential field for " + provider + ".");
+        await storageManager.setValue(C.ApiKeys, keyName, value);
+        setKeys((current) => ({ ...current, [keyName]: value }));
+        setDraftKeys((current) => ({ ...current, [keyName]: "" }));
+    };
+
 
     const save = async () => {
         setBusy(true);
@@ -359,13 +383,14 @@ export default function Options() {
                 <nav className="trust5-sidebar-nav" aria-label="Trust5 settings">
                     <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
+                    <button type="button" className={activeSettingsSection === "local" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("local")}>Local AI & Key Finder</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "local" ? "Local AI & Key Finder" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "local" ? "Discover local AI models and find API keys in folders you explicitly select." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -450,6 +475,7 @@ export default function Options() {
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
                 </>}
+                {activeSettingsSection === "local" && <LocalTools onAddProfile={addDiscoveredLocalProfile} onImportKey={importDiscoveredKey} />}
                 {activeSettingsSection === "keys" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved in this Chrome profile using locally reversible encryption. This does not protect them from extension inspection or access to your unlocked profile.</p></div></div>
                     {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}

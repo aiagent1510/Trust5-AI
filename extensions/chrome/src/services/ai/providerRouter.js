@@ -62,6 +62,17 @@ async function requestJson(url, options, label) {
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
         const detail = data?.error?.message || data?.error || data?.message || response.statusText;
+        if (label === "Ollama" && response.status === 403) {
+            const extensionId = globalThis.chrome?.runtime?.id;
+            const origin = extensionId ? "chrome-extension://" + extensionId : "chrome-extension://*";
+            throw new Error(
+                "Ollama blocked Trust5 (HTTP 403). This is an Ollama origin permission, not a model or API-key problem. " +
+                "On Windows, add a user environment variable named OLLAMA_ORIGINS with value " + origin +
+                ", then fully quit Ollama from the system tray and reopen it. " +
+                "If OLLAMA_ORIGINS already exists, add this origin to its comma-separated value instead of replacing existing entries. " +
+                "Then return to Trust5 and retry."
+            );
+        }
         throw new Error(label + " returned " + response.status + ": " + detail);
     }
     return data;
