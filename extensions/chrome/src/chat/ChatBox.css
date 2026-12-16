@@ -820,3 +820,213 @@
     .chat-box .trust5-model-picker { max-width: 44vw; }
     .trust5-model-picker-menu { width: min(330px, 90vw); }
 }
+
+/* ChatGPT-parity additions: goal chip, projects, connectors, sketch pad. */
+.trust5-goal-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 12px 2px;
+    padding: 5px 8px 5px 10px;
+    border: 1px solid #d8dde1;
+    border-left: 3px solid #35577d;
+    border-radius: 8px;
+    background: #f6f8fa;
+    font-size: 11px;
+    line-height: 1.4;
+}
+.trust5-goal-chip-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: #343a40;
+}
+.trust5-goal-chip-copy strong { margin-right: 6px; color: #35577d; }
+.trust5-goal-chip button,
+.trust5-goal-panel button,
+.trust5-project-panel button,
+.trust5-connectors-panel button,
+.trust5-sketch-panel button {
+    padding: 3px 9px;
+    border: 1px solid #d0d5d9;
+    border-radius: 6px;
+    background: #fff;
+    color: #343a40;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.trust5-goal-chip button:hover,
+.trust5-goal-panel button:hover:not(:disabled),
+.trust5-project-panel button:hover:not(:disabled),
+.trust5-connectors-panel button:hover:not(:disabled),
+.trust5-sketch-panel button:hover:not(:disabled) {
+    background: #f0f3f5;
+}
+.trust5-goal-chip button:disabled,
+.trust5-goal-panel button:disabled,
+.trust5-project-panel button:disabled,
+.trust5-connectors-panel button:disabled,
+.trust5-sketch-panel button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+.trust5-goal-panel,
+.trust5-project-panel,
+.trust5-connectors-panel,
+.trust5-sketch-panel {
+    margin: 6px 12px 2px;
+    padding: 9px;
+    border: 1px solid #e0e2e4;
+    border-radius: 10px;
+    background: #fbfcfd;
+    font-size: 11px;
+    color: #343a40;
+}
+.trust5-panel-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 7px;
+}
+.trust5-panel-heading strong { font-size: 12px; }
+.trust5-panel-heading span { color: #8a9299; font-size: 10px; }
+.trust5-panel-subheading {
+    margin: 8px 0 4px;
+    font-weight: 700;
+    color: #57606a;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.trust5-panel-note,
+.trust5-panel-empty {
+    margin: 4px 0;
+    color: #79828a;
+    font-size: 10px;
+    line-height: 1.5;
+}
+.trust5-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+.trust5-panel-actions .is-on {
+    border-color: #35577d;
+    color: #35577d;
+    background: #eef2f7;
+}
+.trust5-goal-panel textarea,
+.trust5-project-panel textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid #d0d5d9;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1.5;
+    resize: vertical;
+}
+.trust5-project-create,
+.trust5-connector-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.trust5-project-create input,
+.trust5-connector-form input {
+    flex: 1 1 130px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid #d0d5d9;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 11px;
+}
+.trust5-project-list,
+.trust5-project-files ul,
+.trust5-connector-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.trust5-project-list li,
+.trust5-project-files ul li,
+.trust5-connector-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 4px;
+    border-top: 1px solid #e6e9eb;
+}
+.trust5-project-list li.is-active {
+    background: #eef2f7;
+    border-radius: 6px;
+}
+.trust5-project-copy,
+.trust5-connector-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.45;
+}
+.trust5-project-copy small,
+.trust5-connector-copy small {
+    color: #79828a;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+}
+.trust5-project-actions,
+.trust5-connector-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+}
+.trust5-connector-status.is-online { color: #0f7a4a; }
+.trust5-connector-status.is-error { color: #a33; }
+.trust5-sketch-canvas {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    border: 1px solid #d0d5d9;
+    border-radius: 8px;
+    background: #fff;
+    touch-action: none;
+    cursor: crosshair;
+}
+.trust5-sketch-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+}
+.trust5-sketch-colors {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+}
+.trust5-sketch-colors button {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 2px solid #fff;
+    outline: 1px solid #c9ced2;
+    border-radius: 50%;
+}
+.trust5-sketch-colors button.is-active {
+    outline: 2px solid #35577d;
+}
+.trust5-composer-notice {
+    margin: 3px 12px 7px;
+    color: #777;
+    font-size: 10px;
+    line-height: 1.4;
+}
