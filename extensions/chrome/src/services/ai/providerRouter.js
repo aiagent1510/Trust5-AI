@@ -52,7 +52,7 @@ function ollama403Help() {
         "IMPORTANT: fully exit Ollama from its tray icon, then sign out of Windows and sign back in before reopening Ollama. " +
         "A normal browser refresh or restarting only the Trust5 tab is not enough: an already-running Ollama process keeps its old environment. " +
         "Then retry Trust5. If it still returns 403, check that Trust5's Ollama URL points to the same Ollama instance you restarted. " +
-        "Do not use OLLAMA_ORIGINS=* or expose Ollama port 11434 to your network."
+        "Do not use OLLAMA_ORIGINS=*. For another PC, bind Ollama only to your private LAN and restrict Windows Firewall to trusted devices; never expose port 11434 to the public internet. Set OLLAMA_ORIGINS to this exact Trust5 extension origin on the Ollama host PC."
     );
 }
 
@@ -74,7 +74,7 @@ async function requestJson(url, options, label) {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
         }
         if (String(label).toLowerCase().includes("lm studio")) {
-            throw new Error("Cannot reach LM Studio. Open LM Studio, load a model, start its Local Server (normally http://localhost:1234), and enable CORS for browser-extension requests. For another PC, use that PC's private LAN address and allow the port through its private-network firewall only.");
+            throw new Error("Cannot reach LM Studio. Open LM Studio, load a model, start its Local Server (normally http://localhost:1234), and enable CORS for browser-extension requests. For another PC, use its private LAN address and allow the port through its private-network firewall only.");
         }
         throw new Error("Could not connect to " + label + ": " + error.message);
     }
@@ -625,6 +625,9 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             } catch (error) {
                 if (provider === "ollama") {
                     throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+                }
+                if (provider === "lm-studio") {
+                    throw new Error("Cannot reach LM Studio. Start its Local Server, load a model, and enable CORS for browser-extension requests. For another PC, use its private LAN address and restrict the server to trusted devices.");
                 }
                 throw new Error("Could not connect to " + provider + ": " + error.message);
             }
