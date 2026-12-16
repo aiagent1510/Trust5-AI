@@ -55,6 +55,12 @@ async function preference(key) {
 }
 
 async function apiKey(provider) {
+    const [activeId, profiles] = await Promise.all([
+        preference("activeModelProfileId").catch(() => ""),
+        storageManager.getValue(KEYS, "modelProfiles").catch(() => []),
+    ]);
+    const active = Array.isArray(profiles) ? profiles.find((profile) => profile?.id === activeId && profile.provider === provider) : null;
+    if (active?.apiKey) return active.apiKey;
     return storageManager.getValue(KEYS, provider);
 }
 
@@ -131,7 +137,7 @@ function geminiContents(history) {
 export async function getProviderSettings() {
     const provider = await preference("provider");
     const model = await preference("model");
-    return {
+    const settings = {
         provider,
         model,
         autoFailover: await preference("autoFailover"),
@@ -161,6 +167,28 @@ export async function getProviderSettings() {
         liveVoiceSessionUrl: await preference("liveVoiceSessionUrl"),
         memoryEnabled: await preference("memoryEnabled"),
     };
+    const activeProfileId = await preference("activeModelProfileId").catch(() => "");
+    const profiles = await storageManager.getValue(KEYS, "modelProfiles").catch(() => []);
+    const activeProfile = Array.isArray(profiles) ? profiles.find((profile) => profile?.id === activeProfileId) : null;
+    if (activeProfile) {
+        settings.activeModelProfile = activeProfile;
+        settings.provider = activeProfile.provider || settings.provider;
+        if (settings.provider === "ollama") {
+            settings.model = activeProfile.model || settings.model;
+            settings.ollamaBaseUrl = activeProfile.baseUrl || settings.ollamaBaseUrl;
+        } else if (settings.provider === "zai") {
+            settings.zaiModel = activeProfile.model || settings.zaiModel;
+            settings.zaiBaseUrl = activeProfile.baseUrl || settings.zaiBaseUrl;
+        } else if (["anthropic", "gemini"].includes(settings.provider)) {
+            settings[settings.provider === "anthropic" ? "anthropicModel" : "geminiModel"] = activeProfile.model || settings[settings.provider === "anthropic" ? "anthropicModel" : "geminiModel"];
+        } else {
+            const previous = settings.compatibleEndpoints?.[settings.provider] || {};
+            settings.compatibleEndpoints = { ...settings.compatibleEndpoints, [settings.provider]: { baseUrl: activeProfile.baseUrl || previous.baseUrl || settings.openaiBaseUrl, model: activeProfile.model || previous.model || settings.openaiModel } };
+            settings.openaiBaseUrl = activeProfile.baseUrl || settings.openaiBaseUrl;
+            settings.openaiModel = activeProfile.model || settings.openaiModel;
+        }
+    }
+    return settings;
 }
 
 export async function listOllamaModels(baseUrl) {

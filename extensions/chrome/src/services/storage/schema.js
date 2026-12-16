@@ -6,6 +6,7 @@ import { StorageCategoryEnum } from "./enums";
  */
 export const STORAGE_SCHEMA = {
     [StorageCategoryEnum.ApiKeys]: {
+        modelProfiles: { description: "Encrypted saved model connection profiles", defaultValue: [], sensitive: true },
         anthropic: {
             description: "Anthropic API key",
             defaultValue: "",
@@ -74,6 +75,7 @@ export const STORAGE_SCHEMA = {
             sensitive: false,
         },
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
+        activeModelProfileId: { description: "Active saved provider/model profile ID", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
         allowCloudFallback: { description: "Allow local Ollama prompts to be sent to configured cloud backup providers", defaultValue: false, sensitive: false },

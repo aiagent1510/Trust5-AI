@@ -119,6 +119,10 @@ export default function Options() {
     const [historyCount, setHistoryCount] = useState(0);
     const [siteDraft, setSiteDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
+    const [modelProfiles, setModelProfiles] = useState([]);
+    const [activeProfileId, setActiveProfileId] = useState("");
+    const [newProfileProvider, setNewProfileProvider] = useState("ollama");
+    const [profileStatus, setProfileStatus] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -181,6 +185,21 @@ export default function Options() {
                     saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
                 }
                 setKeys(saved);
+                const storedProfiles = await storageManager.getValue(C.ApiKeys, "modelProfiles");
+                const profiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                const activeId = prefs.activeModelProfileId || "";
+                if (profiles.length) {
+                    setModelProfiles(profiles);
+                    setActiveProfileId(profiles.some((profile) => profile.id === activeId) ? activeId : profiles[0].id);
+                } else {
+                    const provider = loaded.provider;
+                    const endpoint = ["ollama"].includes(provider) ? loaded.ollamaBaseUrl : provider === "zai" ? loaded.zaiBaseUrl : loaded.compatibleEndpoints?.[provider]?.baseUrl || loaded.openaiBaseUrl;
+                    const model = provider === "ollama" ? loaded.model : provider === "zai" ? loaded.zaiModel : provider === "anthropic" ? loaded.anthropicModel : provider === "gemini" ? loaded.geminiModel : loaded.compatibleEndpoints?.[provider]?.model || loaded.openaiModel;
+                    const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
+                    const migrated = [{ id: crypto.randomUUID(), provider, name: providerPresets[provider]?.label || provider, baseUrl: endpoint || providerPresets[provider]?.baseUrl || "", model: model || "", apiKey: saved[keyName] || "" }];
+                    setModelProfiles(migrated);
+                    setActiveProfileId(migrated[0].id);
+                }
                 const prompts = await storageManager.getValue(C.UserData, "pinnedPrompts");
                 setSavedPrompts(Array.isArray(prompts) ? prompts : []);
                 const savedWorkflows = await storageManager.getValue(C.UserData, "pinnedWorkflows");
@@ -202,6 +221,49 @@ export default function Options() {
     }, []);
 
     const update = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
+
+    const updateModelProfile = (id, patch) => setModelProfiles((current) => current.map((profile) => profile.id === id ? { ...profile, ...patch } : profile));
+    const selectModelProfile = async (profile) => {
+        setActiveProfileId(profile.id);
+        setSettings((current) => ({ ...current, provider: profile.provider, ...(profile.provider === "ollama" ? { model: profile.model, ollamaBaseUrl: profile.baseUrl } : profile.provider === "zai" ? { zaiModel: profile.model, zaiBaseUrl: profile.baseUrl } : profile.provider === "anthropic" ? { anthropicModel: profile.model } : profile.provider === "gemini" ? { geminiModel: profile.model } : { openaiModel: profile.model, openaiBaseUrl: profile.baseUrl, compatibleEndpoints: { ...current.compatibleEndpoints, [profile.provider]: { baseUrl: profile.baseUrl, model: profile.model } } }) }));
+        try {
+            const updatedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", updatedProfiles);
+            await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
+            await storageManager.setValue(C.Preferences, "provider", profile.provider);
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not select profile: " + error.message })); }
+    };
+    const addModelProfile = () => {
+        const provider = newProfileProvider;
+        const preset = providerPresets[provider];
+        if (!preset) return;
+        const id = crypto.randomUUID();
+        const endpoint = provider === "ollama" ? settings.ollamaBaseUrl : provider === "zai" ? settings.zaiBaseUrl : settings.compatibleEndpoints?.[provider]?.baseUrl || preset.baseUrl || "";
+        const model = provider === "ollama" ? settings.model : provider === "zai" ? settings.zaiModel : provider === "anthropic" ? settings.anthropicModel : provider === "gemini" ? settings.geminiModel : settings.compatibleEndpoints?.[provider]?.model || preset.model || "";
+        const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
+        const profile = { id, provider, name: preset.label, baseUrl: endpoint, model, apiKey: keys[keyName] || "" };
+        setModelProfiles((current) => [...current, profile]);
+        setNewProfileProvider(provider);
+        selectModelProfile(profile);
+        setProfileStatus((current) => ({ ...current, [id]: "Added. Save settings to keep this model connection." }));
+    };
+    const removeModelProfile = (id) => {
+        const remaining = modelProfiles.filter((profile) => profile.id !== id);
+        setModelProfiles(remaining);
+        if (activeProfileId === id && remaining.length) selectModelProfile(remaining[0]);
+        else if (!remaining.length) setActiveProfileId("");
+    };
+    const refreshProfileModels = async (profile) => {
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Checking " + (providerPresets[profile.provider]?.label || profile.provider) + "…" }));
+        try {
+            const found = profile.provider === "ollama"
+                ? await listOllamaModels(profile.baseUrl)
+                : await listCompatibleModels(profile.baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
+            if (!found.length) throw new Error("The server responded but returned no models.");
+            updateModelProfile(profile.id, { model: found[0].name });
+            setProfileStatus((current) => ({ ...current, [profile.id]: "Connected · " + found.length + " model(s) found. Selected " + found[0].name }));
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not discover models: " + error.message })); }
+    };
 
     const updateCompatibleEndpoint = (key, value) => setSettings((current) => {
         const provider = current.provider;
@@ -229,8 +291,10 @@ export default function Options() {
         setBusy(true);
         setStatus("Saving securely…");
         try {
-            const settingsToSave = { ...settings, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
+            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
             setSettings(settingsToSave);
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles);
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
@@ -523,9 +587,10 @@ export default function Options() {
     const testSelectedProvider = async () => {
         const saved = await save();
         if (!saved) { setProviderTestStatus("Could not test until settings are saved successfully."); return; }
-        setBusy(true); setProviderTestStatus("Sending a short test prompt to " + (providerPresets[settings.provider]?.label || settings.provider) + "…");
+        const provider = selectedModelProfile?.provider || settings.provider;
+        setBusy(true); setProviderTestStatus("Sending a short test prompt to " + (providerPresets[provider]?.label || provider) + "…");
         try {
-            const result = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider: settings.provider, model: activeModel });
+            const result = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider, model: activeModel });
             setProviderTestStatus("Connection successful. Model replied: " + String(result || "(empty response)").slice(0, 140));
         } catch (error) {
             setProviderTestStatus("Connection test failed: " + error.message);
@@ -554,7 +619,8 @@ export default function Options() {
     };
 
     const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "ollama" ? "model" : "openaiModel";
-    const activeModel = settings[activeModelKey];
+    const selectedModelProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
+    const activeModel = selectedModelProfile?.model || settings[activeModelKey];
 
     return (
         <div className="trust5-settings">
@@ -585,7 +651,23 @@ export default function Options() {
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section id="providers" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Use a local model or connect an online provider.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
+                    <div className="trust5-model-profiles">
+                        {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
+                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{providerPresets[profile.provider]?.label || profile.provider}{profile.model ? " · " + profile.model : " · model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
+                            <div className="trust5-profile-fields">
+                                <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
+                                <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
+                                {profile.provider !== "anthropic" && profile.provider !== "gemini" && <label>Server / API URL<input value={profile.baseUrl || ""} onChange={(e) => updateModelProfile(profile.id, { baseUrl: e.target.value })} placeholder={providerPresets[profile.provider]?.baseUrl || "https://your-compatible-server/v1"} /></label>}
+                                <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" /></label>
+                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
+                            </div>
+                            <div className="trust5-inline">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}<span>{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Provider credentials are encrypted in this browser profile")}</span></div>
+                        </article>)}
+                        <div className="trust5-add-model-row"><select aria-label="Provider for new model connection" value={newProfileProvider} onChange={(e) => setNewProfileProvider(e.target.value)}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select><button type="button" onClick={addModelProfile}>＋ Add model</button></div>
+                        {!modelProfiles.length && <p className="trust5-footnote">Add a model connection, then select its circle to make it active. Delete removes only the saved connection, not a model installed on your computer.</p>}
+                    </div>
+                    <details className="trust5-legacy-provider-settings"><summary>Advanced provider defaults and connection diagnostics</summary>
                     <label>Provider</label>
                     <select value={settings.provider} onChange={(e) => selectProvider(e.target.value)}>
                         {Object.entries(providerPresets).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
@@ -625,6 +707,7 @@ export default function Options() {
                     {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} />{renderApiKeyField("anthropic", "Anthropic API key", "Saved locally. Usage and billing are managed by Anthropic.")}</>}
                     {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} />{renderApiKeyField("gemini", "Google Gemini API key", "Saved locally. Usage and billing are managed by Google.")}</>}
                     <div className="trust5-provider-test"><button type="button" className="secondary" onClick={testSelectedProvider} disabled={busy || !String(activeModel || "").trim()}>Save & test provider</button><span>Runs one short test prompt using the selected model and saved key.</span></div>{providerTestStatus && <p className="trust5-provider-test-result" role="status">{providerTestStatus}</p>}
+                    </details>
                 </section>
                 <section id="failover" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>

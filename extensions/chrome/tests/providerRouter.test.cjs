@@ -66,6 +66,19 @@ test("Ollama 403 explains how to allow this extension origin without opening Oll
     } finally { global.fetch = originalFetch; global.chrome = originalChrome; }
 });
 
+test("active saved Ollama model profile overrides global provider URL and model", async () => {
+    const original = global.fetch;
+    let request;
+    global.fetch = async (url, options) => { request = { url: String(url), body: JSON.parse(options.body) }; return jsonResponse({ message: { content: "profile works" } }); };
+    try {
+        const profile = { id: "ollama-profile", provider: "ollama", baseUrl: "http://localhost:11434", model: "qwen-local", apiKey: "" };
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id }, { modelProfiles: [profile] });
+        assert.equal(await router.chatCompletion([{ role: "user", content: "hello" }]), "profile works");
+        assert.equal(request.url, "http://localhost:11434/api/chat");
+        assert.equal(request.body.model, "qwen-local");
+    } finally { global.fetch = original; }
+});
+
 test("mainstream OpenAI-compatible cloud providers route to their configured API base", async () => {
     const original = global.fetch;
     const providers = [
