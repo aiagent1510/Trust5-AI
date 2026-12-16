@@ -4,6 +4,7 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", baseUrl: "", keyName: "anthropic", requiresKey: true, protocol: "anthropic" },
     gemini: { label: "Google Gemini", model: "gemini-3.8-flash", baseUrl: "", keyName: "gemini", requiresKey: true, protocol: "gemini" },
     "openai-compatible": { label: "Custom OpenAI-compatible", model: "custom-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
+    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
     openrouter: { label: "OpenRouter", model: "openrouter/auto", baseUrl: "https://openrouter.ai/api/v1", keyName: "openrouter", requiresKey: true, protocol: "openai-compatible" },
     deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", keyName: "deepseek", requiresKey: true, protocol: "openai-compatible" },
     xai: { label: "xAI · Grok", model: "grok-4", baseUrl: "https://api.x.ai/v1", keyName: "xai", requiresKey: true, protocol: "openai-compatible" },
@@ -49,7 +50,7 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
     const defaults = getModelProfileDefaults(provider);
     return {
         id: String(id),
-        name: String(name || (provider === "ollama" ? "Local model" : "profile model")),
+        name: String(name || (provider === "ollama" ? "Local Ollama" : provider === "lm-studio" ? "Local LM Studio" : "profile model")),
         ...defaults,
     };
 }
