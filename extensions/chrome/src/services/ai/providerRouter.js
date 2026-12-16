@@ -29,6 +29,21 @@ const DEFAULTS = {
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
 
+function ollamaOrigin() {
+    return typeof chrome !== "undefined" && chrome.runtime?.id
+        ? `chrome-extension://${chrome.runtime.id}`
+        : "chrome-extension://<Trust5-extension-id>";
+}
+
+function ollamaForbiddenError() {
+    const origin = ollamaOrigin();
+    return new Error(`Ollama is rejecting the Trust5 browser extension origin (HTTP 403). Allow this exact origin in OLLAMA_ORIGINS: ${origin}. Windows: in PowerShell, preserve your existing user entries with $old=[Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS','User'); $new=(($old -split ',') + '${origin}' | Where-Object { $_ } | Select-Object -Unique) -join ','; [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS',$new,'User'). Fully quit and restart Ollama (and Trust5). Diagnostic: open ${trimSlash(DEFAULTS.ollamaBaseUrl)}/api/tags in a browser tab; if that works but Trust5 gets 403, the extension origin is not allowed. Keep Ollama bound to localhost.`);
+}
+
+function assertOllamaResponse(response) {
+    if (response.status === 403) throw ollamaForbiddenError();
+}
+
 const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "lmstudio"]);
 const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
@@ -57,10 +72,7 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
-        if (label === "Ollama" && response.status === 403) {
-            const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id ? `chrome-extension://${chrome.runtime.id}` : "this extension's chrome-extension:// origin";
-            throw new Error(`Ollama blocked Trust5 with HTTP 403 (origin ${extensionOrigin}). Allow this extension in Ollama's OLLAMA_ORIGINS setting, then fully restart Ollama. Windows: setx OLLAMA_ORIGINS "${extensionOrigin}" and restart Ollama; macOS/Linux: launch Ollama with OLLAMA_ORIGINS="${extensionOrigin}". Keep Ollama bound to localhost; do not expose port 11434 to the internet.`);
-        }
+        if (label === "Ollama" && response.status === 403) throw ollamaForbiddenError();
         const detail = data?.error?.message || data?.error || data?.message || data?.raw || response.statusText;
         const readableDetail = typeof detail === "string" ? detail : JSON.stringify(detail);
         throw new Error(label + " returned " + response.status + ": " + String(readableDetail || response.statusText).slice(0, 1200));
@@ -285,8 +297,9 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
         throw new Error("Cannot reach Ollama to download the model: " + error.message);
     }
     if (!response.ok) {
+        if (response.status === 403) throw ollamaForbiddenError();
         const detail = await response.text();
-        throw new Error("Ollama model download failed (" + response.status + "): " + detail);
+        throw new Error("Ollama model download failed (" + response.status + "): " + (detail || response.statusText || "No response detail."));
     }
     if (!response.body) throw new Error("This browser does not support streamed Ollama downloads.");
     const reader = response.body.getReader();
@@ -319,6 +332,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 
 
 async function consumeProviderStream(response, provider, onChunk, label) {
+    if (provider === "ollama" && response.status === 403) throw ollamaForbiddenError();
     if (!response.ok) {
         const raw = await response.text();
         let detail = raw;
