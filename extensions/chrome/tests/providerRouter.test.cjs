@@ -55,6 +55,17 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
     });
 }
 
+test("Ollama 403 explains how to allow this extension origin without opening Ollama publicly", async () => {
+    const originalFetch = global.fetch;
+    const originalChrome = global.chrome;
+    global.chrome = { runtime: { id: "trust5-test-id" } };
+    global.fetch = async () => jsonResponse({ error: "forbidden" }, 403);
+    try {
+        const router = loadRouter({ provider: "ollama" });
+        await assert.rejects(router.chatCompletion([{ role: "user", content: "hello" }]), /OLLAMA_ORIGINS.*chrome-extension:\/\/trust5-test-id.*localhost/s);
+    } finally { global.fetch = originalFetch; global.chrome = originalChrome; }
+});
+
 test("mainstream OpenAI-compatible cloud providers route to their configured API base", async () => {
     const original = global.fetch;
     const providers = [

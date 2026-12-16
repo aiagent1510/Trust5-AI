@@ -57,6 +57,10 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
+        if (label === "Ollama" && response.status === 403) {
+            const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id ? `chrome-extension://${chrome.runtime.id}` : "this extension's chrome-extension:// origin";
+            throw new Error(`Ollama blocked Trust5 with HTTP 403 (origin ${extensionOrigin}). Allow this extension in Ollama's OLLAMA_ORIGINS setting, then fully restart Ollama. Windows: setx OLLAMA_ORIGINS "${extensionOrigin}" and restart Ollama; macOS/Linux: launch Ollama with OLLAMA_ORIGINS="${extensionOrigin}". Keep Ollama bound to localhost; do not expose port 11434 to the internet.`);
+        }
         const detail = data?.error?.message || data?.error || data?.message || data?.raw || response.statusText;
         const readableDetail = typeof detail === "string" ? detail : JSON.stringify(detail);
         throw new Error(label + " returned " + response.status + ": " + String(readableDetail || response.statusText).slice(0, 1200));
