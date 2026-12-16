@@ -89,6 +89,11 @@ export const STORAGE_SCHEMA = {
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         companionBaseUrl: { description: "Local Windows Companion address", defaultValue: "http://127.0.0.1:43127", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
+        agentMaxSteps: {
+            description: "Maximum browser-agent steps per task (runaway-task safety limit)",
+            defaultValue: 50,
+            sensitive: false,
+        },
     },
 
     [StorageCategoryEnum.UserData]: {
