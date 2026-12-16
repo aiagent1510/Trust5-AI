@@ -62,6 +62,8 @@ export default function LocalTools({ onAddProfile, onImportKey }) {
         setScanBusy(false);
     };
 
+    useEffect(() => { discoverLocal(); }, []);
+
     const addDiscoveredModel = (server, model) => {
         const provider = server.kind === "ollama" ? "ollama" : "openai-compatible";
         onAddProfile(provider, model.name, server.kind === "ollama" ? server.url : (server.url.endsWith("/v1") ? server.url : server.url + "/v1"));
