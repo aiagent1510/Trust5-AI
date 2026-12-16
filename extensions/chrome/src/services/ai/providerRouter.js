@@ -52,7 +52,7 @@ function ollama403Help() {
         "IMPORTANT: fully exit Ollama from its tray icon, then sign out of Windows and sign back in before reopening Ollama. " +
         "A normal browser refresh or restarting only the Trust5 tab is not enough: an already-running Ollama process keeps its old environment. " +
         "Then retry Trust5. If it still returns 403, check that Trust5's Ollama URL points to the same Ollama instance you restarted. " +
-        "Do not use OLLAMA_ORIGINS=* or expose Ollama port 11434 to your network."
+        "Do not use OLLAMA_ORIGINS=*. For another PC, bind Ollama only to your private LAN and restrict Windows Firewall to trusted devices; never expose port 11434 to the public internet. Set OLLAMA_ORIGINS to this exact Trust5 extension origin on the Ollama host PC."
     );
 }
 
