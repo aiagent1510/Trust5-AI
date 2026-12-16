@@ -27,3 +27,6 @@ Use a different named profile for each Ollama computer. Switching profiles chang
 - **Cannot connect:** confirm both computers are on the same network, Ollama is running, and the host firewall permits the laptop.
 - **HTTP 403:** add the exact Trust5 extension origin to `OLLAMA_ORIGINS` on the Ollama host, then fully restart Ollama.
 - **No models listed:** check the URL and install at least one model on the host computer.
+
+
+The Arena development branch runs the Chrome extension regression tests, Companion tests, dependency audit and production build in GitHub Actions. The unpacked extension is published as a workflow artifact when that run succeeds.
