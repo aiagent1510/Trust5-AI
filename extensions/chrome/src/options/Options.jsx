@@ -88,6 +88,16 @@ const keyFields = [
 ];
 
 export default function Options() {
+    const [activeSection, setActiveSection] = useState("providers");
+    useEffect(() => {
+        const sections = Array.from(document.querySelectorAll(".trust5-main section[id]"));
+        const observer = new IntersectionObserver((entries) => {
+            const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+            if (visible) setActiveSection(visible.target.id);
+        }, { rootMargin: "-15% 0px -70% 0px", threshold: 0 });
+        sections.forEach((section) => observer.observe(section));
+        return () => observer.disconnect();
+    }, []);
     const [settings, setSettings] = useState(defaults);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
@@ -296,6 +306,12 @@ export default function Options() {
         } catch (error) { setMcpStatus("Could not save MCP server: " + error.message); }
     };
 
+    const toggleMcpModelUse = async (serverId, allowModelUse) => {
+        const next = mcpServers.map((server) => server.id === serverId ? { ...server, allowModelUse: !!allowModelUse } : server);
+        try { await storageManager.setValue(C.UserData, "mcpServers", next); setMcpServers(next); setMcpStatus(allowModelUse ? "Model tool access enabled for this server. Every call still requires your approval in chat." : "Model tool access disabled for this server."); }
+        catch (error) { setMcpStatus("Could not update MCP model access: " + error.message); }
+    };
+
     const removeMcpServer = async (serverId) => {
         try {
             clearMcpSession(serverId);
@@ -489,18 +505,22 @@ export default function Options() {
             <aside className="trust5-sidebar">
                 <div className="trust5-brand"><img className="trust5-brand-icon" src="../images/icon128.png" alt="" /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
                 <nav className="trust5-nav" aria-label="Settings sections">
-                    <a className="trust5-nav-active" href="#providers">Providers</a>
-                    <a href="#failover">Reliability</a>
-                    <a href="#site-permissions">Site permissions</a>
-                    <a href="#keys">Privacy & keys</a>
-                    <a href="#generation">Agent & voice</a>
-                    <a href="#history">Chat history</a>
-                    <a href="#memory">Memory</a>
-                    <a href="#smart-checks">Smart checks</a>
-                    <a href="#workflows">Workflows</a>
-                    <a href="#reminders">Scheduled reminders</a>
-                    <a href="#mcp">MCP tools</a>
-                    <a href="#extras">Workspace extras</a>
+                    <span className="trust5-nav-group">SETUP</span>
+                    <a className={activeSection === "providers" ? "trust5-nav-active" : ""} href="#providers">Providers</a>
+                    <a className={activeSection === "failover" ? "trust5-nav-active" : ""} href="#failover">Reliability</a>
+                    <a className={activeSection === "site-permissions" ? "trust5-nav-active" : ""} href="#site-permissions">Site permissions</a>
+                    <a className={activeSection === "keys" ? "trust5-nav-active" : ""} href="#keys">Privacy & keys</a>
+                    <span className="trust5-nav-group">AGENT</span>
+                    <a className={activeSection === "generation" ? "trust5-nav-active" : ""} href="#generation">Agent & voice</a>
+                    <a className={activeSection === "mcp" ? "trust5-nav-active" : ""} href="#mcp">MCP tools</a>
+                    <span className="trust5-nav-group">DATA</span>
+                    <a className={activeSection === "history" ? "trust5-nav-active" : ""} href="#history">Chat history</a>
+                    <a className={activeSection === "memory" ? "trust5-nav-active" : ""} href="#memory">Memory</a>
+                    <span className="trust5-nav-group">EXTRAS</span>
+                    <a className={activeSection === "smart-checks" ? "trust5-nav-active" : ""} href="#smart-checks">Smart checks</a>
+                    <a className={activeSection === "workflows" ? "trust5-nav-active" : ""} href="#workflows">Workflows</a>
+                    <a className={activeSection === "reminders" ? "trust5-nav-active" : ""} href="#reminders">Scheduled reminders</a>
+                    <a className={activeSection === "extras" ? "trust5-nav-active" : ""} href="#extras">Saved prompts</a>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
@@ -621,20 +641,21 @@ export default function Options() {
                 </section>
                 <section id="mcp" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>MCP tool servers</h2><p>Connect to Streamable HTTP MCP servers. Connections are manual; Trust5 never auto-selects or auto-runs a remote tool.</p></div><span className="trust5-badge">{mcpServers.length} saved</span></div>
-                    <div className="trust5-security-notice"><strong>Remote tools can change data.</strong> Only connect to servers you trust. Tokens are stored in the extension's encrypted API-key vault. Each tool run shows a confirmation with the exact server, tool, and arguments. Results remain in Settings until you explicitly use them.</div>
+                    <div className="trust5-security-notice"><strong>Remote tools can change data.</strong> Only connect to servers you trust. Tokens are stored in the extension's encrypted API-key vault. Every model-requested call pauses for your approval and shows the exact server, tool, and arguments. After approval, the tool result is returned to the selected AI provider; manual runs in Settings stay on this page.</div>
                     <label>Server name</label><input value={mcpName} maxLength={80} onChange={(e) => setMcpName(e.target.value)} placeholder="My trusted MCP server" />
                     <label>Streamable HTTP endpoint</label><input type="url" value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
                     <label>Bearer token · optional</label><input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored encrypted on this device" />
-                    <p className="trust5-footnote">HTTPS is required. HTTP is allowed only for localhost/loopback servers. The MCP server must allow requests from this Chrome extension origin (CORS). Trust5 currently supports Streamable HTTP with Bearer authentication.</p>
+                    <p className="trust5-footnote">HTTPS is required. HTTP is allowed only for localhost/loopback servers. The MCP server must allow requests from this Chrome extension origin. Trust5 supports Streamable HTTP with Bearer authentication. Optional model-requested tools currently require an OpenAI-compatible API; every invocation still requires your approval in the chat panel.</p>
                     <button type="button" onClick={saveMcpServer} disabled={!mcpName.trim() || !mcpUrl.trim()}>＋ Save MCP server</button>
                     {mcpStatus && <p className="trust5-provider-test-result" role="status">{mcpStatus}</p>}
                     <div className="trust5-mcp-list">{mcpServers.map((server) => <article className="trust5-mcp-server" key={server.id}>
                         <div className="trust5-mcp-server-heading"><div><strong>{server.name}</strong><small>{server.url} · Streamable HTTP · {mcpTokens[server.id] ? "Bearer credential saved" : "No credential"}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => connectMcpServer(server)} disabled={!!mcpBusyId}>{mcpBusyId === server.id ? "Connecting…" : "Connect & list tools"}</button><button type="button" className="danger" onClick={() => removeMcpServer(server.id)} disabled={!!mcpBusyId}>Remove</button></div></div>
-+                        {(mcpToolLists[server.id] || []).map((tool) => { const toolKey = server.id + ":" + tool.name; return <div className="trust5-mcp-tool" key={toolKey}><strong>{tool.name}</strong><p>{tool.description || "No description provided by server."}</p><details><summary>Input schema</summary><pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre></details><label>Arguments · JSON object</label><textarea rows="3" value={mcpToolArgs[toolKey] ?? "{}"} onChange={(e) => setMcpToolArgs((current) => ({ ...current, [toolKey]: e.target.value }))} aria-label={tool.name + " arguments as JSON"} /><button type="button" className="secondary" onClick={() => runMcpTool(server, tool)} disabled={!!mcpBusyId}>{mcpBusyId === toolKey ? "Running…" : "Review & run tool"}</button>{mcpToolResults[toolKey] && <details className="trust5-mcp-result" open><summary>Tool result · inspect before use</summary><pre>{mcpToolResults[toolKey]}</pre></details>}</div>; })}
-+                        {mcpToolLists[server.id] && !mcpToolLists[server.id].length && <p className="trust5-footnote">Connected successfully. This server did not expose any tools.</p>}
-+                    </article>)}{!mcpServers.length && <p className="trust5-footnote">No MCP servers saved. Add an endpoint only if you control or explicitly trust it.</p>}</div>
-+                </section>
-+                <section id="extras" className="trust5-card">
+                        <label className="trust5-check trust5-mcp-model-toggle"><input type="checkbox" checked={!!server.allowModelUse} onChange={(event) => toggleMcpModelUse(server.id, event.target.checked)} /> Allow the assistant model to request this server's tools in chat · each call still pauses for your approval</label>
+                        {(mcpToolLists[server.id] || []).map((tool) => { const toolKey = server.id + ":" + tool.name; return <div className="trust5-mcp-tool" key={toolKey}><strong>{tool.name}</strong><p>{tool.description || "No description provided by server."}</p><details><summary>Input schema</summary><pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre></details><label>Arguments · JSON object</label><textarea rows="3" value={mcpToolArgs[toolKey] ?? "{}"} onChange={(e) => setMcpToolArgs((current) => ({ ...current, [toolKey]: e.target.value }))} aria-label={tool.name + " arguments as JSON"} /><button type="button" className="secondary" onClick={() => runMcpTool(server, tool)} disabled={!!mcpBusyId}>{mcpBusyId === toolKey ? "Running…" : "Review & run tool"}</button>{mcpToolResults[toolKey] && <details className="trust5-mcp-result" open><summary>Tool result · inspect before use</summary><pre>{mcpToolResults[toolKey]}</pre></details>}</div>; })}
+                        {mcpToolLists[server.id] && !mcpToolLists[server.id].length && <p className="trust5-footnote">Connected successfully. This server did not expose any tools.</p>}
+                    </article>)}{!mcpServers.length && <p className="trust5-footnote">No MCP servers saved. Add an endpoint only if you control or explicitly trust it.</p>}</div>
+                </section>
+                <section id="extras" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>
                     <div className="trust5-grid"><div><label htmlFor="saved-prompt-name">Prompt name</label><input id="saved-prompt-name" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} placeholder="e.g. Summarise this page" /></div><div><label htmlFor="saved-prompt-text">Prompt text</label><textarea id="saved-prompt-text" value={promptText} maxLength={4000} onChange={(event) => setPromptText(event.target.value)} placeholder="What should Trust5 do?" rows="2" /></div></div>
                     <button type="button" onClick={savePrompt} disabled={!promptName.trim() || !promptText.trim()}>＋ Save prompt</button>

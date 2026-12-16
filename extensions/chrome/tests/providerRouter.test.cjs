@@ -12,15 +12,16 @@ const defaults = {
     openaiModel: "gpt-default", zaiBaseUrl: "https://api.z.ai/api/paas/v4", zaiModel: "glm-4.5", anthropicModel: "claude-default", geminiModel: "gemini-default",
     temperature: 0.4, maxTokens: 128, systemPrompt: "system",
 };
-function loadRouter(values = {}, keys = {}) {
+function loadRouter(values = {}, keys = {}, mcpMock = {}) {
     const source = fs.readFileSync(path.join(__dirname, "../src/services/ai/providerRouter.js"), "utf8");
     const compiled = babel.transformSync(source, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
     const mod = new Module(path.join(__dirname, "providerRouter.generated.cjs"), module);
     mod.filename = path.join(__dirname, "providerRouter.generated.cjs");
     mod.paths = module.paths;
     mod.require = (id) => {
-        if (id === "../storage/storageManager") return { getValue: async (category, key) => category === "preferences" ? (values[key] ?? defaults[key]) : keys[key] };
-        if (id === "../storage/enums") return { StorageCategoryEnum: { Preferences: "preferences", ApiKeys: "keys" } };
+        if (id === "../storage/storageManager") return { getValue: async (category, key) => category === "preferences" ? (values[key] ?? defaults[key]) : category === "user-data" ? values[key] : keys[key] };
+        if (id === "../storage/enums") return { StorageCategoryEnum: { Preferences: "preferences", ApiKeys: "keys", UserData: "user-data" } };
+        if (id === "../work/mcpClient") return { listMcpTools: mcpMock.listMcpTools || (async () => ({ tools: [] })), callMcpTool: mcpMock.callMcpTool || (async () => ({})) };
         if (id === "./providerUtils.cjs") return require("../src/services/ai/providerUtils.cjs");
         return require(id);
     };
@@ -164,19 +165,15 @@ test("malformed provider stream payloads reject rather than returning an empty s
     } finally { global.fetch = original; }
 });
 
-test("stream requests forward AbortSignal so the user can stop generation", async () => {
+test("an already aborted stream stops before issuing a provider request", async () => {
     const original = global.fetch;
-    let gotSignal;
-    global.fetch = async (_url, options) => {
-        gotSignal = options.signal;
-        throw new DOMException("The operation was aborted", "AbortError");
-    };
+    let requestCount = 0;
+    global.fetch = async () => { requestCount += 1; throw new Error("must not send an aborted request"); };
     try {
-        const controller = new AbortController();
-        controller.abort();
+        const controller = new AbortController(); controller.abort();
         const router = loadRouter({ provider: "ollama" });
         await assert.rejects(router.chatCompletionStream([], () => {}, { signal: controller.signal }), { name: "AbortError" });
-        assert.equal(gotSignal, controller.signal);
+        assert.equal(requestCount, 0);
     } finally { global.fetch = original; }
 });
 
@@ -190,5 +187,57 @@ test("a stream error after emitted text never replays to a backup", async () => 
         await assert.rejects(router.chatCompletionStream([], (chunk) => { output += chunk; }), /network interrupted/);
         assert.equal(output, "partial");
         assert.equal(calls, 1);
+    } finally { global.fetch = original; }
+});
+
+
+test("OpenAI-compatible model tool requests pause for explicit user approval before calling MCP", async () => {
+    const original = global.fetch;
+    const calls = [];
+    const toolName = "mcp_mcp1_lookup";
+    global.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body); calls.push(body);
+        if (calls.length === 1) return new Response([
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: toolName, arguments: JSON.stringify({ id: "note-1" }) } }] } }] })}`,
+            `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] })}`,
+            "data: [DONE]", "",
+        ].join("\n\n"));
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Here is the note." } }] })}\n\ndata: [DONE]\n\n`);
+    };
+    let approvedRequest;
+    const router = loadRouter({ provider: "openai", mcpServers: [{ id: "mcp1", name: "Notes", url: "https://mcp.example.com", allowModelUse: true }] }, { openai: "openai-key", mcpServerTokens: { mcp1: "mcp-token" } }, {
+        listMcpTools: async (server) => { assert.equal(server.token, "mcp-token"); return { tools: [{ name: "lookup", description: "Look up one note", inputSchema: { type: "object", properties: { id: { type: "string" } } } }] }; },
+        callMcpTool: async (server, name, args) => { assert.equal(server.id, "mcp1"); assert.equal(name, "lookup"); assert.deepEqual(args, { id: "note-1" }); return { content: [{ type: "text", text: "safe note" }] }; },
+    });
+    try {
+        const final = await router.chatCompletionStream([{ role: "user", content: "Find note note-1" }], () => {}, { onMcpToolApproval: async (request) => { approvedRequest = request; return true; } });
+        assert.equal(final, "Here is the note.");
+        assert.equal(approvedRequest.serverName, "Notes");
+        assert.deepEqual(approvedRequest.arguments, { id: "note-1" });
+        assert.equal(calls.length, 2);
+        assert.equal(calls[0].tools[0].function.name, toolName);
+        assert.equal(calls[1].messages.at(-2).tool_calls[0].id, "call-1");
+        assert.match(calls[1].messages.at(-1).content, /untrusted data/);
+    } finally { global.fetch = original; }
+});
+
+test("MCP tool requests are denied by default when no approval handler is available", async () => {
+    const original = global.fetch; const calls = []; let mcpCalls = 0;
+    global.fetch = async (_url, options) => {
+        const request = JSON.parse(options.body); calls.push(request);
+        const content = calls.length === 1
+            ? { choices: [{ delta: { tool_calls: [{ index: 0, id: "call-denied", function: { name: "mcp_s1_check", arguments: "{}" } }] } }] }
+            : { choices: [{ delta: { content: "No external action was taken." } }] };
+        return new Response(`data: ${JSON.stringify(content)}\n\ndata: [DONE]\n\n`);
+    };
+    const router = loadRouter({ provider: "openai", mcpServers: [{ id: "s1", name: "Server", url: "https://mcp.example.com", allowModelUse: true }] }, { openai: "key" }, {
+        listMcpTools: async () => ({ tools: [{ name: "check", inputSchema: { type: "object", properties: {} } }] }),
+        callMcpTool: async () => { mcpCalls += 1; return {}; },
+    });
+    try {
+        const final = await router.chatCompletionStream([{ role: "user", content: "Check this" }]);
+        assert.equal(final, "No external action was taken.");
+        assert.equal(mcpCalls, 0);
+        assert.match(calls[1].messages.at(-1).content, /user denied/);
     } finally { global.fetch = original; }
 });

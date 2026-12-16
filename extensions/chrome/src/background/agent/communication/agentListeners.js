@@ -1,5 +1,5 @@
 import { CUAgent } from "../CUAgent.js";
-import { cancelTrust5Chat, handleTrust5Chat } from "./trust5Chat";
+import { cancelTrust5Chat, handleTrust5Chat, resolveMcpToolApproval } from "./trust5Chat";
 import { resolveActionApproval } from "./agentCommunication";
 
 /**
@@ -22,6 +22,10 @@ export function setupAgentMessageListeners() {
 
             case "AGENT_ACTION_APPROVAL_DECISION":
                 resolveActionApproval(message.approvalId, message.approved);
+                break;
+
+            case "MCP_TOOL_APPROVAL_DECISION":
+                resolveMcpToolApproval(message.approvalId, message.approved);
                 break;
 
             case "USER_MESSAGE":

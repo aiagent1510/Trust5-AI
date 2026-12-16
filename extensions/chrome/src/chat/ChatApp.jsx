@@ -26,6 +26,7 @@ const ChatApp = () => {
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeProviderLabel, setActiveProviderLabel] = useState("Loading model…");
+    const [mcpApprovalRequests, setMcpApprovalRequests] = useState([]);
     const messagesEndRef = useRef(null);
     const activeChatRef = useRef(null);
 
@@ -182,7 +183,11 @@ const ChatApp = () => {
                 (!activeChatRef.current || activeChatRef.current.requestId !== message.requestId)) return;
             console.log(`[ChatApp] Received message of type: ${message.type}`);
 
-            if (message.type === "AGENT_ACTION_APPROVAL_REQUEST") {
+            if (message.type === "MCP_TOOL_APPROVAL_REQUEST") {
+                setMcpApprovalRequests((items) => [...items, { ...message, approvalStatus: "pending" }].slice(-10));
+            } else if (message.type === "MCP_TOOL_APPROVAL_EXPIRED") {
+                setMcpApprovalRequests((items) => items.map((item) => item.approvalId === message.approvalId ? { ...item, approvalStatus: "expired" } : item));
+            } else if (message.type === "AGENT_ACTION_APPROVAL_REQUEST") {
                 setMessages((prev) => [...prev, {
                     type: "approval",
                     approvalId: message.approvalId,
@@ -300,6 +305,11 @@ const ChatApp = () => {
         };
     }, [activeTabId]);
 
+    const respondToMcpApproval = (approvalId, approved) => {
+        setMcpApprovalRequests((items) => items.map((item) => item.approvalId === approvalId ? { ...item, approvalStatus: approved ? "approved" : "denied" } : item));
+        chrome.runtime.sendMessage({ type: "MCP_TOOL_APPROVAL_DECISION", approvalId, approved });
+    };
+
     const respondToActionApproval = (approvalId, approved) => {
         setMessages((prev) => prev.map((item) => item.approvalId === approvalId
             ? { ...item, approvalStatus: approved ? "approved" : "denied" }
@@ -354,6 +364,7 @@ const ChatApp = () => {
 
         const activeChat = activeChatRef.current;
         activeChatRef.current = null;
+        setMcpApprovalRequests((items) => items.map((item) => item.approvalStatus === "pending" ? { ...item, approvalStatus: "expired" } : item));
         chrome.runtime.sendMessage({ type: "STOP_AGENT", tabId: activeTabId });
         if (activeChat?.sent) chrome.runtime.sendMessage({ type: "STOP_CHAT", tabId: activeChat.tabId, requestId: activeChat.requestId });
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
@@ -446,7 +457,7 @@ const ChatApp = () => {
                     }
                     return null;
                 })}
-
+                {mcpApprovalRequests.filter((item) => item.requestId === activeChatRef.current?.requestId || item.approvalStatus === "pending").map((item) => <div className="trust5-mcp-approval" key={item.approvalId} role="group" aria-label="MCP tool approval request"><div className="trust5-mcp-approval-title">Approval needed · MCP tool</div><p><strong>{item.serverName}</strong> · {item.toolName}</p><p>{item.description || "No tool description provided."}</p><small>{item.serverUrl}</small><details><summary>Inspect exact arguments</summary><pre>{JSON.stringify(item.arguments, null, 2)}</pre></details>{item.approvalStatus === "pending" ? <><p className="trust5-mcp-warning">This sends the displayed arguments to a remote server. It may make external changes.</p><div className="trust5-approval-actions"><button type="button" onClick={() => respondToMcpApproval(item.approvalId, false)}>Deny</button><button type="button" className="approve" onClick={() => respondToMcpApproval(item.approvalId, true)}>Approve this call</button></div></> : <small>{item.approvalStatus === "approved" ? "Approved once" : item.approvalStatus === "expired" ? "Expired · not run" : "Denied · not run"}</small>}</div>)}
                 {isOperating && !isWaitingForUser && <Loader />}
                 <div ref={messagesEndRef} />
             </div>
