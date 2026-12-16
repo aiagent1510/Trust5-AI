@@ -33,16 +33,15 @@ function ollama403Help() {
     const extensionOrigin = typeof chrome !== "undefined" && chrome.runtime?.id
         ? `chrome-extension://${chrome.runtime.id}`
         : "chrome-extension://<your-extension-id>";
+    const windowsCommand = `$origin = "${extensionOrigin}"; $current = [Environment]::GetEnvironmentVariable("OLLAMA_ORIGINS", "User"); $items = @($current -split "," | Where-Object { $_ }); if ($items -notcontains $origin) { $items += $origin }; [Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", ($items -join ","), "User")`;
     return new Error(
         "Ollama refused Trust5 with HTTP 403. This is Ollama's browser-extension origin protection, not a missing model. " +
         "Allow only this Trust5 extension by adding " + extensionOrigin +
         " to Ollama's OLLAMA_ORIGINS environment variable, then fully quit and restart Ollama. " +
-        "Windows: add a user environment variable named OLLAMA_ORIGINS with value " + extensionOrigin +
-        " (preserve any existing allowed origins, separated by commas), then quit Ollama from the system tray and reopen it. " +
-        "Keep Ollama bound to localhost; do not use OLLAMA_ORIGINS=* or expose port 11434 to your network."
+        "Windows PowerShell command (preserves existing allowed origins): " + windowsCommand +
+        ". Keep Ollama bound to localhost; do not use OLLAMA_ORIGINS=* or expose port 11434 to your network."
     );
 }
-
 const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "lmstudio"]);
 const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena"]);
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
