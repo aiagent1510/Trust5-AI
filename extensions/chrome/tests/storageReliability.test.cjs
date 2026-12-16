@@ -48,7 +48,9 @@ test("all settings read by provider availability and model routing exist in the 
     mod.filename = path.join(__dirname, "storageSchema.generated.cjs"); mod.paths = module.paths;
     mod.require = (id) => id === "./enums" ? { StorageCategoryEnum: { ApiKeys: "api-keys", Preferences: "preferences", UserData: "user-data" } } : require(id);
     mod._compile(code, mod.filename);
-    for (const key of ["provider", "model", "ollamaBaseUrl", "openaiBaseUrl", "openaiModel", "compatibleEndpoints", "zaiBaseUrl", "zaiModel", "anthropicModel", "geminiModel", "temperature", "maxTokens", "systemPrompt", "memoryEnabled", "embeddingModel"]) {
+    for (const key of ["provider", "model", "ollamaBaseUrl", "openaiBaseUrl", "openaiModel", "compatibleEndpoints", "zaiBaseUrl", "zaiModel", "anthropicModel", "geminiModel", "temperature", "maxTokens", "systemPrompt", "memoryEnabled", "embeddingModel", "activeModelProfileId"]) {
         assert.equal(mod.exports.isValidStorageKey("preferences", key), true, `provider setting ${key} must be registered`);
     }
+    assert.equal(mod.exports.isValidStorageKey("api-keys", "modelProfiles"), true);
+    assert.equal(mod.exports.isSensitiveKey("api-keys", "modelProfiles"), true);
 });

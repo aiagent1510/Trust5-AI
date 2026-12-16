@@ -191,6 +191,17 @@ export async function getProviderSettings() {
     return settings;
 }
 
+export async function deleteOllamaModel(baseUrl, modelName) {
+    const name = String(modelName || "").trim();
+    if (!name) throw new Error("Choose an Ollama model to remove.");
+    await requestJson(trimSlash(baseUrl || DEFAULTS.ollamaBaseUrl) + "/api/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+    }, "Ollama");
+    return true;
+}
+
 export async function listOllamaModels(baseUrl) {
     const url = trimSlash(baseUrl || DEFAULTS.ollamaBaseUrl) + "/api/tags";
     const data = await requestJson(url, { method: "GET" }, "Ollama");

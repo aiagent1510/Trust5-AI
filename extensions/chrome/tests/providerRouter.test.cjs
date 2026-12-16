@@ -66,6 +66,19 @@ test("Ollama 403 explains how to allow this extension origin without opening Oll
     } finally { global.fetch = originalFetch; global.chrome = originalChrome; }
 });
 
+test("Ollama model removal uses the documented delete endpoint and selected model name", async () => {
+    const original = global.fetch;
+    let request;
+    global.fetch = async (url, options) => { request = { url: String(url), method: options.method, body: JSON.parse(options.body) }; return new Response(null, { status: 200 }); };
+    try {
+        const router = loadRouter();
+        assert.equal(await router.deleteOllamaModel("http://localhost:11434", "qwen-local"), true);
+        assert.equal(request.url, "http://localhost:11434/api/delete");
+        assert.equal(request.method, "DELETE");
+        assert.deepEqual(request.body, { name: "qwen-local" });
+    } finally { global.fetch = original; }
+});
+
 test("active saved Ollama model profile overrides global provider URL and model", async () => {
     const original = global.fetch;
     let request;

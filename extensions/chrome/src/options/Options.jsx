@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, listCompatibleModels, pullOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
@@ -123,6 +123,7 @@ export default function Options() {
     const [activeProfileId, setActiveProfileId] = useState("");
     const [newProfileProvider, setNewProfileProvider] = useState("ollama");
     const [profileStatus, setProfileStatus] = useState({});
+    const [profileModels, setProfileModels] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -253,6 +254,33 @@ export default function Options() {
         if (activeProfileId === id && remaining.length) selectModelProfile(remaining[0]);
         else if (!remaining.length) setActiveProfileId("");
     };
+    const testModelProfile = async (profile) => {
+        if (!profile.model?.trim()) { setProfileStatus((current) => ({ ...current, [profile.id]: "Enter or refresh a model before testing this connection." })); return; }
+        setBusy(true);
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
+        try {
+            const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", savedProfiles);
+            await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
+            await storageManager.setValue(C.Preferences, "provider", profile.provider);
+            setActiveProfileId(profile.id);
+            const reply = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider: profile.provider, model: profile.model });
+            setProfileStatus((current) => ({ ...current, [profile.id]: "Connection successful · " + String(reply || "(empty response)").slice(0, 120) }));
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Connection test failed: " + error.message })); }
+        finally { setBusy(false); }
+    };
+    const uninstallOllamaModel = async (profile) => {
+        if (!profile.model?.trim() || !window.confirm(`Permanently delete ${profile.model} from this Ollama server? This removes its downloaded files.`)) return;
+        setBusy(true);
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Removing model from Ollama…" }));
+        try {
+            await deleteOllamaModel(profile.baseUrl, profile.model);
+            updateModelProfile(profile.id, { model: "" });
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles.map((item) => item.id === profile.id ? { ...item, model: "" } : item));
+            setProfileStatus((current) => ({ ...current, [profile.id]: "Model removed from Ollama. Refresh models to choose another." }));
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not remove model: " + error.message })); }
+        finally { setBusy(false); }
+    };
     const refreshProfileModels = async (profile) => {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Checking " + (providerPresets[profile.provider]?.label || profile.provider) + "…" }));
         try {
@@ -260,6 +288,7 @@ export default function Options() {
                 ? await listOllamaModels(profile.baseUrl)
                 : await listCompatibleModels(profile.baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
             if (!found.length) throw new Error("The server responded but returned no models.");
+            setProfileModels((current) => ({ ...current, [profile.id]: found }));
             updateModelProfile(profile.id, { model: found[0].name });
             setProfileStatus((current) => ({ ...current, [profile.id]: "Connected · " + found.length + " model(s) found. Selected " + found[0].name }));
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not discover models: " + error.message })); }
@@ -659,10 +688,10 @@ export default function Options() {
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
                                 {profile.provider !== "anthropic" && profile.provider !== "gemini" && <label>Server / API URL<input value={profile.baseUrl || ""} onChange={(e) => updateModelProfile(profile.id, { baseUrl: e.target.value })} placeholder={providerPresets[profile.provider]?.baseUrl || "https://your-compatible-server/v1"} /></label>}
-                                <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" /></label>
+                                <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
                                 {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
                             </div>
-                            <div className="trust5-inline">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}<span>{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Provider credentials are encrypted in this browser profile")}</span></div>
+                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
                         </article>)}
                         <div className="trust5-add-model-row"><select aria-label="Provider for new model connection" value={newProfileProvider} onChange={(e) => setNewProfileProvider(e.target.value)}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select><button type="button" onClick={addModelProfile}>＋ Add model</button></div>
                         {!modelProfiles.length && <p className="trust5-footnote">Add a model connection, then select its circle to make it active. Delete removes only the saved connection, not a model installed on your computer.</p>}
