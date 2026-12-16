@@ -54,6 +54,12 @@ const ChatBox = ({
     const [taskBusy, setTaskBusy] = useState(false);
     const [screenFrame, setScreenFrame] = useState(null);
     const [toolsOpen, setToolsOpen] = useState(false);
+    const [savedPrompts, setSavedPrompts] = useState([]);
+    const [slashMatches, setSlashMatches] = useState([]);
+    const [slashActiveIndex, setSlashActiveIndex] = useState(0);
+    const promptHistoryRef = useRef([]);
+    const historyPointerRef = useRef(-1);
+    const historyDraftRef = useRef("");
     const toolsMenuRef = useRef(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const isTyping = inputValue.trim().length > 0;
@@ -186,9 +192,16 @@ const ChatBox = ({
     }, [tasksOpen]);
 
     useEffect(() => {
+        let alive = true;
+        const refreshPrompts = () => storageManager.getValue(StorageCategoryEnum.UserData, "pinnedPrompts").then((items) => {
+            if (alive) setSavedPrompts(Array.isArray(items) ? items : []);
+        }).catch(() => {});
+        refreshPrompts();
+        chrome.storage.onChanged.addListener(refreshPrompts);
         refreshKnowledgeDocuments();
         refreshMemories();
         getProviderSettings().then((settings) => setMemoryEnabled(!!settings.memoryEnabled)).catch(() => {});
+        return () => { alive = false; chrome.storage.onChanged.removeListener(refreshPrompts); };
     }, []);
 
     // Initial API key check
@@ -218,8 +231,19 @@ const ChatBox = ({
     }, [inputValue]);
 
     const handleInputChange = (e) => {
-        setInputValue(e.target.value);
+        const value = e.target.value;
+        setInputValue(value);
+        const match = value.startsWith("/") && !value.slice(1).includes(" ") ? value.slice(1).toLowerCase() : null;
+        setSlashMatches(match === null ? [] : savedPrompts.filter((item) => item.name.toLowerCase().includes(match)).slice(0, 8));
+        setSlashActiveIndex(0);
+        historyPointerRef.current = -1;
         autoResizeTextarea(e);
+    };
+
+    const useSavedPrompt = (prompt) => {
+        setInputValue(prompt.prompt);
+        setSlashMatches([]);
+        requestAnimationFrame(() => textareaRef.current?.focus());
     };
 
     const autoResizeTextarea = (e) => {
@@ -389,13 +413,46 @@ const ChatBox = ({
     const handleSubmit = (e) => {
         e.preventDefault();
         if ((inputValue.trim() || screenFrame) && !isOperating && hasApiKeys) {
-            onSendMessage(inputValue.trim() || "Describe this shared screen frame.", screenFrame ? [{ mimeType: screenFrame.mimeType, data: screenFrame.data }] : []);
+            const submitted = inputValue.trim();
+            if (submitted && promptHistoryRef.current.at(-1) !== submitted) promptHistoryRef.current = [...promptHistoryRef.current, submitted].slice(-100);
+            historyPointerRef.current = -1;
+            historyDraftRef.current = "";
+            setSlashMatches([]);
+            onSendMessage(submitted || "Describe this shared screen frame.", screenFrame ? [{ mimeType: screenFrame.mimeType, data: screenFrame.data }] : []);
             setInputValue("");
             setScreenFrame(null);
         }
     };
 
     const handleKeyDown = (e) => {
+        const input = e.currentTarget;
+        if (slashMatches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setSlashActiveIndex((index) => (index + (e.key === "ArrowDown" ? 1 : -1) + slashMatches.length) % slashMatches.length);
+            return;
+        }
+        if (slashMatches.length && e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            useSavedPrompt(slashMatches[slashActiveIndex] || slashMatches[0]);
+            return;
+        }
+        if (e.key === "ArrowUp" && input.selectionStart === 0 && promptHistoryRef.current.length) {
+            e.preventDefault();
+            if (historyPointerRef.current === -1) historyDraftRef.current = inputValue;
+            historyPointerRef.current = Math.min(historyPointerRef.current + 1, promptHistoryRef.current.length - 1);
+            const recalled = promptHistoryRef.current[promptHistoryRef.current.length - 1 - historyPointerRef.current];
+            setInputValue(recalled);
+            requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.setSelectionRange(recalled.length, recalled.length); });
+            return;
+        }
+        if (e.key === "ArrowDown" && input.selectionStart === input.value.length && historyPointerRef.current >= 0) {
+            e.preventDefault();
+            historyPointerRef.current -= 1;
+            const recalled = historyPointerRef.current < 0 ? historyDraftRef.current : promptHistoryRef.current[promptHistoryRef.current.length - 1 - historyPointerRef.current];
+            setInputValue(recalled);
+            requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.setSelectionRange(recalled.length, recalled.length); });
+            return;
+        }
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             handleSubmit(e);
@@ -443,6 +500,7 @@ const ChatBox = ({
             </div>}
 
             {screenFrame && <div className="trust5-screen-frame-preview" role="status"><img src={screenFrame.preview} alt="User-selected screen frame preview" /><div><strong>One frame captured</strong><small>Sent to the selected AI provider only when you send. The frame is kept in local chat history until that chat is cleared.</small></div><button type="button" onClick={() => setScreenFrame(null)}>Remove</button></div>}
+            {slashMatches.length > 0 && <div className="trust5-slash-menu" role="listbox" aria-label="Saved prompt shortcuts">{slashMatches.map((prompt, index) => <button key={prompt.id} type="button" role="option" aria-selected={index === slashActiveIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => useSavedPrompt(prompt)}><strong>/{prompt.name}</strong><small>{prompt.prompt.slice(0, 120)}</small></button>)}</div>}
 
             <form onSubmit={handleSubmit}>
                 <div className="input-container textarea-container">
