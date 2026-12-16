@@ -100,3 +100,24 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions{justify-content:stretch}
  .trust5-profile-actions button{flex:1}
 }
+
+
+/* Local discovery and key finder — extends the existing Trust5 palette. */
+.trust5-local-tools{display:grid;gap:16px}
+.trust5-local-server{border:1px solid #e5e5e5;border-radius:6px;padding:12px;margin-top:12px;background:#fafafa}
+.trust5-local-server-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.trust5-local-server-head strong{font-size:13px;color:#333}
+.trust5-local-state{font-size:11px;color:#00786f;font-weight:650}
+.trust5-local-state.offline{color:#9b5555}
+.trust5-local-model{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #e8e8e8;margin-top:8px}
+.trust5-local-model>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.trust5-local-model strong{font-size:12px;color:#333;overflow-wrap:anywhere}
+.trust5-local-model small{font-size:11px;color:#888}
+.trust5-local-model button{flex:0 0 auto}
+.trust5-key-finder-list{display:grid;gap:7px;margin-top:14px}
+.trust5-key-finder-item{display:flex!important;align-items:center;gap:10px;margin:0!important;padding:10px 12px;border:1px solid #e5e5e5;border-radius:5px;background:#fafafa}
+.trust5-key-finder-item input{flex:0 0 auto;width:16px;height:16px;accent-color:#00786f}
+.trust5-key-finder-item span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.trust5-key-finder-item strong{font-size:12px;color:#333}
+.trust5-key-finder-item small{font-size:11px;color:#777;overflow-wrap:anywhere;font-weight:400}
+@media(max-width:560px){.trust5-local-server-head,.trust5-local-model{align-items:flex-start;flex-direction:column}.trust5-local-model button{width:100%}}
