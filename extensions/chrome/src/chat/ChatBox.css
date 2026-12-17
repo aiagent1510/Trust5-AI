@@ -82,3 +82,14 @@
 @media(max-width:380px){.chat-app .chat-box .textarea-container{padding:12px 13px 4px!important}.trust5-composer-hint{font-size:9px}.trust5-tools-menu{width:min(310px,calc(100vw - 30px))}}
 .trust5-task-mode-label{display:block;margin:10px 0 6px;color:#536b5a;font-size:11px;font-weight:650}.chat-app .trust5-task-mode{display:block;width:100%;margin-top:5px;padding:8px 10px;border:1px solid #d8e5da;border-radius:9px;background:#fff;color:#244735;font:inherit;font-size:11px}.trust5-team-transcript{width:100%;margin-top:6px;padding:8px;border:1px solid #e3ece4;border-radius:9px;background:#f8fbf8}.trust5-team-transcript summary{cursor:pointer;color:#477153;font-size:10px;font-weight:650}.trust5-team-message{margin-top:7px;padding:7px;border:1px solid #e7eee8;border-radius:7px;background:#fff}.trust5-team-message strong{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#168052}.trust5-team-message p{max-height:140px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 0;color:#425c49;font-size:10px;line-height:1.45}
 .trust5-slash-menu{display:grid;gap:4px;padding:7px;margin:0 8px 6px;border:1px solid #dce9df;border-radius:11px;background:#fff;box-shadow:0 8px 28px #173b2d16;max-height:220px;overflow:auto}.trust5-slash-menu button{display:grid;gap:3px;text-align:left;padding:9px 11px;background:transparent!important;color:#173b2d!important;border-radius:7px}.trust5-slash-menu button[aria-selected=true],.trust5-slash-menu button:hover{background:#edf6ef!important}.trust5-slash-menu strong{font-size:12px}.trust5-slash-menu small{font-size:11px;color:#718477;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Keep the composer as quiet as Arena: advanced controls live in the Add menu. */
+.chat-box .trust5-plus-button{width:36px;min-width:36px;height:36px;padding:0;border:1px solid #dce9df;border-radius:11px;background:#f8fbf8;color:#355a45}
+.chat-box .trust5-plus-button span:nth-child(2){display:none}
+.chat-box .trust5-plus-button:hover:not(:disabled){background:#edf6ef;color:#08794c;border-color:#c9dfcf}
+.trust5-plus-mode-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px 12px 12px;margin:0 0 6px;border-bottom:1px solid #e4ece6}
+.trust5-plus-mode-controls label{display:block;margin:0;color:#718477;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.trust5-menu-mode-select{width:100%;min-width:0;padding:9px 10px;border:1px solid #d6e2d9;border-radius:8px;background:#fff;color:#244735;font:inherit;font-size:13px}
+.chat-box .trust5-menu-agent-toggle{display:flex;justify-content:flex-start;gap:8px;width:100%;height:auto;min-height:36px;padding:8px 10px;border:1px solid #dce9df;border-radius:8px;background:#f8fbf8;color:#355a45;text-align:left;font-size:12px}
+.chat-box .trust5-menu-agent-toggle svg{width:16px;height:16px}
+@media(max-width:480px){.trust5-plus-mode-controls{padding:9px 10px 11px}}
