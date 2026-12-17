@@ -15,7 +15,7 @@ function scoreFreeApiProvider(provider, check = {}, task = "chat", options = {})
     let capability = 35;
     const matches = selected.terms.filter((term) => corpus.includes(term));
     capability += Math.min(45, matches.length * 12);
-    if (task === "vision" && !/(vision|image|multimodal|\\bvl\\b|pixtral|llava)/i.test(corpus)) capability -= 20;
+    if (task === "vision" && !/(vision|image|multimodal|\bvl\b|pixtral|llava)/i.test(corpus)) capability -= 20;
     if (task === "browser" && !/(tool|function|agent|reasoning)/i.test(corpus)) capability -= 12;
 
     let health = 18;
