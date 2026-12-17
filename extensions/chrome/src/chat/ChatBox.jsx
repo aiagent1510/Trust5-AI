@@ -1153,24 +1153,6 @@ const ChatBox = ({
                                 <button type="button" className="trust5-model-manage" onClick={() => { setModelMenuOpen(false); chrome.runtime.openOptionsPage(); }}>Manage models and providers ↗</button>
                             </div>}
                         </div>}
-                        <select className="trust5-tools-select" defaultValue="" onChange={handleToolAction} aria-label="More assistant tools">
-                            <option value="" disabled>Tools…</option>
-                            <option value="attach">{knowledgeMode ? "Add files to Knowledge Library…" : "Attach files…"}</option>
-                            <option value="folder">Attach folder…</option>
-                            <option value="goal">{goalText ? "Edit goal…" : "Set a goal…"}</option>
-                            <option value="project">{projectOpen ? "Close project panel" : "Work in a project…"}</option>
-                            <option value="plan">{workMode === "plan" ? "Leave Plan mode" : "Enter Plan mode"}</option>
-                            <option value="sketch">{sketchOpen ? "Close Sketch pad" : "Open Sketch pad…"}</option>
-                            <option value="connectors">{connectorsOpen ? "Close Tools & connectors" : "Tools & connectors…"}</option>
-                            {!screenSharing && <option value="screen">Share screen…</option>}
-                            <option value="knowledge">{knowledgeMode ? "Turn off Knowledge mode" : "Turn on Knowledge mode"}</option>
-                            <option value="library">{knowledgeOpen ? "Close Knowledge Library" : "Open Knowledge Library"} · {knowledgeDocuments.length}</option>
-                            <option value="memory">{memoryOpen ? "Close Memory" : "Manage Memory"} · {memoryEntries.length}</option>
-                            <option value="microphone">{isListening ? "Stop microphone" : "Start microphone"}</option>
-                            <option value="live-voice">{liveVoiceActive ? "End live voice" : "Start live voice"}</option>
-                            {hasUserMessages && <option value="edit-last">Edit last prompt</option>}
-                            <option value="queue">{workQueueOpen ? "Close work queue" : "Open work queue"} · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</option>
-                        </select>
                         <select
                             className="trust5-work-mode-select"
                             value={workMode}
