@@ -47,6 +47,7 @@ jobs:
         env:
           VISUAL_OUT_DIR: ${{ github.workspace }}/visual-review/${{ matrix.label }}
           VISUAL_EXTENSION_DIR: ${{ github.workspace }}/extensions/chrome/dist
+          NODE_PATH: ${{ github.workspace }}/extensions/chrome/node_modules
         run: xvfb-run -a node ../../.visual-tools/extensions/chrome/tools/visual-review.cjs
       - name: Upload screenshots
         uses: actions/upload-artifact@v5
