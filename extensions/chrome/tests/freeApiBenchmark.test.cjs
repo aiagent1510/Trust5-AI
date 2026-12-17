@@ -23,7 +23,7 @@ test("coding benchmark checks for executable-looking code", async () => {
 });
 
 test("browser benchmark requires the requested function call", async () => {
-    const result = await benchmarkOpenAICompatible(profile, "browser", { fetchImpl: async () => response(200, { choices: [{ message: { content: null, tool_calls: [{ function: { name: "trust5_probe", arguments: "{\\"status\\":\\"ok\\"}" } }] } }] }) });
+    const result = await benchmarkOpenAICompatible(profile, "browser", { fetchImpl: async () => response(200, { choices: [{ message: { content: null, tool_calls: [{ function: { name: "trust5_probe", arguments: JSON.stringify({ status: "ok" })status\\":\\"ok\\"}" } }] } }] }) });
     assert.equal(result.passed, true);
 });
 
