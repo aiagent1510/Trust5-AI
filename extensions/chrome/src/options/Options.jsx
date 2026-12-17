@@ -848,7 +848,7 @@ export default function Options() {
     return (
         <div className="trust5-settings">
             <aside className="trust5-sidebar">
-                <div className="trust5-brand"><img className="trust5-brand-icon trust5-brand-logo" src={chrome.runtime.getURL("images/trustfive-logo.svg")} alt="TrustFive — Good people. Great local work." /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
+                <div className="trust5-brand"><img className="trust5-brand-logo" src={chrome.runtime.getURL("images/trustfive-logo.svg")} alt="TrustFive — Good people. Great local work." /></div>
                 <nav className="trust5-nav" aria-label="Settings sections">
                     <span className="trust5-nav-group">SETUP</span>
                     <a className={activeSection === "providers" ? "trust5-nav-active" : ""} href="#providers">Providers</a>
