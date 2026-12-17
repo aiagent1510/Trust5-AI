@@ -13,10 +13,10 @@ const {
     providerRequiresApiKey,
 } = require("../src/services/ai/modelProfiles.cjs");
 
-const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
+const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
 
 test("provider registry includes core models and ten discoverable OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 16);
+    assert.equal(SUPPORTED_PROVIDERS.length, 17);
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
@@ -25,12 +25,16 @@ test("provider registry includes core models and ten discoverable OpenAI-compati
     assert.equal(getModelProfileDefaults("openai-compatible").model, "custom-model");
     assert.equal(getModelProfileDefaults("lm-studio").baseUrl, "http://localhost:1234/v1");
     assert.equal(createModelProfile("lm-studio", "lm1").name, "Local LM Studio");
+    assert.equal(getModelProfileDefaults("ovhcloud").baseUrl, "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1");
+    assert.equal(getModelProfileDefaults("ovhcloud").model, "qwen3-vl-30b-a3b");
+    assert.equal(providerRequiresApiKey("ovhcloud"), false);
+    assert.equal(apiKeyNameForProvider("ovhcloud"), "ovhcloud");
     assert.equal(getModelProfileDefaults("zai").baseUrl, "https://api.z.ai/api/paas/v4");
     assert.equal(getModelProfileDefaults("opencode").baseUrl, "https://opencode.ai/zen/v1");
 });
 
 test("all hosted provider keys have a separate storage key and explicit key requirement", () => {
-    for (const provider of COMPATIBLE_PROVIDERS.slice(1).filter((name) => name !== "lm-studio")) {
+    for (const provider of COMPATIBLE_PROVIDERS.slice(1).filter((name) => !["lm-studio", "ovhcloud"].includes(name))) {
         const definition = PROVIDER_DEFINITIONS[provider];
         assert.ok(definition.keyName, provider + " should map to a credential key");
         assert.equal(providerRequiresApiKey(provider), true);
@@ -39,6 +43,7 @@ test("all hosted provider keys have a separate storage key and explicit key requ
     assert.equal(apiKeyNameForProvider("openai-compatible"), "openai_compatible");
     assert.equal(apiKeyNameForProvider("lm-studio"), "");
     assert.equal(providerRequiresApiKey("lm-studio"), false);
+    assert.equal(providerRequiresApiKey("ovhcloud"), false);
     assert.equal(apiKeyNameForProvider("anthropic"), "anthropic");
     assert.equal(apiKeyNameForProvider("ollama"), "");
 });
@@ -85,7 +90,7 @@ test("active profile resolution selects the requested ID and ignores missing or 
 });
 
 test("selected provider profiles route their model and endpoint into generic chat settings", () => {
-    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
+    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
         const defaults = getModelProfileDefaults(provider);
         const profile = normalizeModelProfile({ id: provider, name: provider, provider, model: defaults.model, baseUrl: defaults.baseUrl });
         const result = applyModelProfile({ provider: "ollama", model: "old-model" }, profile);

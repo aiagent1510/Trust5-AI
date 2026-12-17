@@ -46,6 +46,7 @@ export const STORAGE_SCHEMA = {
         together: { description: "Together AI API key", defaultValue: "", sensitive: true },
         fireworks: { description: "Fireworks AI API key", defaultValue: "", sensitive: true },
         cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
+        ovhcloud: { description: "Optional OVHcloud AI Endpoints API key", defaultValue: "", sensitive: true },
     },
 
     [StorageCategoryEnum.Preferences]: {

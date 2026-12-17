@@ -32,3 +32,8 @@ Model context windows, local RAM/VRAM, API quotas, provider file limits, and bro
 ## LM Studio
 
 Start LM Studio's Developer > Local Server, load the model you want Trust5 to use, and enable CORS for browser-extension requests. Use `http://localhost:1234/v1` for the same PC, or `http://<private-LAN-IP>:1234/v1` for another trusted PC. Trust5 discovers the model IDs exposed by `GET /v1/models` and sends chat/test requests to `POST /v1/chat/completions`; authentication is optional unless enabled in LM Studio. Vision requests use OpenAI-compatible image URL content blocks and require a loaded vision-capable model. Keep the server restricted to your private network; do not expose port 1234 to the public internet.
+
+
+## OVHcloud AI Endpoints (Kepler)
+
+Create an **OVHcloud AI Endpoints · Kepler** model profile. The default API base URL is `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` and the default model ID is `qwen3-vl-30b-a3b`. Trust5 uses the OpenAI-compatible `/models` and `/chat/completions` routes; the API key is optional for endpoints that permit anonymous access, but add your OVHcloud key for authenticated usage and higher service limits. The Qwen3-VL model accepts image input when the endpoint and selected model expose vision support. The catalogue page path `/gladia` is not the API base URL. The separate `/v1/responses` route is not used by the current Chat Completions adapter.
