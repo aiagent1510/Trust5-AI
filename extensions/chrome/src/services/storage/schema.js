@@ -69,6 +69,7 @@ export const STORAGE_SCHEMA = {
         embeddingModel: { description: "Local embedding model used by the Knowledge Library", defaultValue: "nomic-embed-text", sensitive: false },
         modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
         modelProfileFavorites: { description: "Favourite model profile IDs for the model picker", defaultValue: [], sensitive: false },
+        modelProfileCapabilities: { description: "Cached capability metadata for model profiles", defaultValue: {}, sensitive: false },
         activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
