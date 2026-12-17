@@ -389,6 +389,22 @@ export default function Options() {
         }
     };
 
+    const checkTopFreeApiProviders = async () => {
+        if (!freeApiDirectory.length) {
+            setFreeApiStatus("Refresh the directory first.");
+            return;
+        }
+        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask).slice(0, 8);
+        setFreeApiBusy(true);
+        setFreeApiStatus("Checking the top 8 candidates for " + (freeApiTasks[freeApiTask]?.label || "chat") + "…");
+        try {
+            for (const entry of candidates) await checkFreeApiProvider(entry);
+            setFreeApiStatus("Checked " + candidates.length + " provider endpoints. Rankings now include live reachability and response time; run Test connection on a saved profile to verify actual generation.");
+        } finally {
+            setFreeApiBusy(false);
+        }
+    };
+
     const addFreeApiProfile = (entry) => {
         const existing = modelProfiles.find((item) => item.freeApiSlug === entry.id);
         if (existing) {
@@ -962,7 +978,7 @@ export default function Options() {
                     <div className="trust5-free-api-finder">
                         <div className="trust5-free-api-heading">
                             <div><h3>Free API finder</h3><p>Discover legitimate free-tier LLM APIs from a public, source-dated GitHub catalogue. Trust5 never imports leaked keys or creates accounts for you.</p></div>
-                            <button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Refreshing…" : "↻ Refresh directory"}</button>
+                            <div className="trust5-inline"><button type="button" className="secondary" onClick={checkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>{freeApiBusy ? "Checking…" : "Check top 8"}</button><button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Working…" : "↻ Refresh directory"}</button></div>
                         </div>
                         <div className="trust5-free-api-toolbar">
                             <input aria-label="Search free API providers" value={freeApiQuery} onChange={(e) => setFreeApiQuery(e.target.value)} placeholder="Search free providers, models or limits…" />
