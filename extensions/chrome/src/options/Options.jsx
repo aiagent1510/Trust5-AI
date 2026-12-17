@@ -13,11 +13,13 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import freeApiDirectoryUtils from "../services/ai/freeApiDirectory.cjs";
 import freeApiRankingUtils from "../services/ai/freeApiRanking.cjs";
+import freeApiBenchmarkUtils from "../services/ai/freeApiBenchmark.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 const { fetchFreeApiDirectory, probeFreeApiEndpoint } = freeApiDirectoryUtils;
 const { TASKS: freeApiTasks, rankFreeApiProviders } = freeApiRankingUtils;
+const { benchmarkOpenAICompatible } = freeApiBenchmarkUtils;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
@@ -150,6 +152,8 @@ export default function Options() {
     const [freeApiQuery, setFreeApiQuery] = useState("");
     const [freeApiTask, setFreeApiTask] = useState("chat");
     const [freeApiChecks, setFreeApiChecks] = useState({});
+    const [freeApiBenchmarks, setFreeApiBenchmarks] = useState({});
+    const [freeApiAutoSelect, setFreeApiAutoSelect] = useState(false);
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -389,12 +393,71 @@ export default function Options() {
         }
     };
 
+    const benchmarkFreeApiProvider = async (entry) => {
+        const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+        if (!profile) {
+            setFreeApiStatus("Add this provider first, enter your own API key if required, and save it before running a task benchmark.");
+            return null;
+        }
+        setFreeApiBusy(true);
+        setFreeApiStatus("Running " + (freeApiTasks[freeApiTask]?.label || "chat") + " task benchmark for " + entry.name + "…");
+        try {
+            const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
+            setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+            setFreeApiStatus(entry.name + ": " + (result.passed ? "task benchmark passed" : result.message || result.status) + (result.latencyMs ? " · " + result.latencyMs + " ms" : ""));
+            if (freeApiAutoSelect && result.passed) {
+                const refreshed = { ...freeApiBenchmarks, [entry.id]: { ...(freeApiBenchmarks[entry.id] || {}), [freeApiTask]: result } };
+                const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => modelProfiles.some((item) => item.freeApiSlug === candidate.id && item.model));
+                const bestProfile = modelProfiles.find((item) => item.freeApiSlug === best?.id);
+                if (bestProfile) selectModelProfile(bestProfile);
+            }
+            return result;
+        } catch (error) {
+            const result = { task: freeApiTask, passed: false, status: "error", message: error.message };
+            setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+            setFreeApiStatus(entry.name + ": " + error.message);
+            return result;
+        } finally {
+            setFreeApiBusy(false);
+        }
+    };
+
+    const benchmarkTopFreeApiProviders = async () => {
+        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask).filter((entry) => modelProfiles.some((profile) => profile.freeApiSlug === entry.id && profile.model)).slice(0, 8);
+        if (!candidates.length) {
+            setFreeApiStatus("Add providers and configure their model IDs before benchmarking.");
+            return;
+        }
+        setFreeApiBusy(true);
+        let passed = 0;
+        try {
+            for (const entry of candidates) {
+                const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+                const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
+                setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+                if (result.passed) passed += 1;
+            }
+            setFreeApiStatus("Finished " + candidates.length + " real " + freeApiTasks[freeApiTask].label + " probes; " + passed + " passed. Scores now include benchmark evidence.");
+            if (freeApiAutoSelect) {
+                const refreshed = { ...freeApiBenchmarks };
+                for (const entry of candidates) {
+                    const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+                    const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
+                    refreshed[entry.id] = { ...(refreshed[entry.id] || {}), [freeApiTask]: result };
+                }
+                const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => candidates.some((item) => item.id === candidate.id) && candidate.ranking.benchmarkPassed);
+                const bestProfile = modelProfiles.find((item) => item.freeApiSlug === best?.id);
+                if (bestProfile) selectModelProfile(bestProfile);
+            }
+        } finally { setFreeApiBusy(false); }
+    };
+
     const checkTopFreeApiProviders = async () => {
         if (!freeApiDirectory.length) {
             setFreeApiStatus("Refresh the directory first.");
             return;
         }
-        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask).slice(0, 8);
+        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: freeApiBenchmarks }).slice(0, 8);
         setFreeApiBusy(true);
         setFreeApiStatus("Checking the top 8 candidates for " + (freeApiTasks[freeApiTask]?.label || "chat") + "…");
         try {
@@ -978,16 +1041,16 @@ export default function Options() {
                     <div className="trust5-free-api-finder">
                         <div className="trust5-free-api-heading">
                             <div><h3>Free API finder</h3><p>Discover legitimate free-tier LLM APIs from a public, source-dated GitHub catalogue. Trust5 never imports leaked keys or creates accounts for you.</p></div>
-                            <div className="trust5-inline"><button type="button" className="secondary" onClick={checkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>{freeApiBusy ? "Checking…" : "Check top 8"}</button><button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Working…" : "↻ Refresh directory"}</button></div>
+                            <div className="trust5-inline"><button type="button" className="secondary" onClick={benchmarkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>Benchmark top 8</button><button type="button" className="secondary" onClick={checkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>Check top 8</button><button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Working…" : "↻ Refresh directory"}</button></div>
                         </div>
                         <div className="trust5-free-api-toolbar">
                             <input aria-label="Search free API providers" value={freeApiQuery} onChange={(e) => setFreeApiQuery(e.target.value)} placeholder="Search free providers, models or limits…" />
-                            <select aria-label="Rank providers for task" value={freeApiTask} onChange={(e) => setFreeApiTask(e.target.value)}>{Object.entries(freeApiTasks).map(([id, task]) => <option key={id} value={id}>Best for: {task.label}</option>)}</select>
+                            <select aria-label="Rank providers for task" value={freeApiTask} onChange={(e) => setFreeApiTask(e.target.value)}>{Object.entries(freeApiTasks).map(([id, task]) => <option key={id} value={id}>Best for: {task.label}</option>)}</select><label className="trust5-free-auto-select"><input type="checkbox" checked={freeApiAutoSelect} onChange={(e) => setFreeApiAutoSelect(e.target.checked)} /> Auto-select best passing provider</label>
                             <span>{freeApiDirectory.length ? freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).length + " providers" : "Not loaded"}</span>
                         </div>
                         <p className="trust5-provider-test-result" role="status">{freeApiStatus}{freeApiGenerated ? " · Dataset: " + freeApiGenerated : ""}</p>
                         <div className="trust5-free-api-list">
-                            {rankFreeApiProviders(freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())), freeApiChecks, freeApiTask).slice(0, 30).map((entry) => {
+                            {rankFreeApiProviders(freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())), freeApiChecks, freeApiTask, { benchmarks: freeApiBenchmarks }).slice(0, 30).map((entry) => {
                                 const check = freeApiChecks[entry.id];
                                 const added = modelProfiles.some((profile) => profile.freeApiSlug === entry.id);
                                 return <article className="trust5-free-api-item" key={entry.id}>
@@ -999,18 +1062,18 @@ export default function Options() {
                                         {entry.lastVerified && <small>Last checked against provider sources: {entry.lastVerified}</small>}
                                         {entry.bestFor && <small>Best for: {entry.bestFor}</small>}{entry.cardRequired === true && <small className="trust5-free-api-note">Payment card required for signup.</small>}{entry.phoneRequired === true && <small className="trust5-free-api-note">Phone verification required.</small>}{entry.commercialOkCondition && <small className="trust5-free-api-note">Commercial-use terms: {entry.commercialOkCondition}</small>}{entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
                                         <small className="trust5-free-api-url">{entry.baseUrl}</small>
-                                        <small className="trust5-free-api-check">Health: {check?.status || "not checked"} · {entry.ranking.confidence} for {entry.ranking.task}{entry.ranking.latencyMs ? " · " + entry.ranking.latencyMs + " ms" : ""}</small>{check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
+                                        <small className="trust5-free-api-check">Health: {check?.status || "not checked"} · {entry.ranking.confidence} for {entry.ranking.task}{entry.ranking.latencyMs ? " · " + entry.ranking.latencyMs + " ms" : ""}{entry.ranking.benchmarkPassed ? " · TASK PASSED" : entry.ranking.benchmarkScore === 0 ? " · TASK FAILED" : ""}</small>{freeApiBenchmarks[entry.id]?.[freeApiTask] && <small className="trust5-free-api-check" role="status">{freeApiBenchmarks[entry.id][freeApiTask].message}</small>}{check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
                                     </div>
                                     <div className="trust5-free-api-actions">
                                         <a href={entry.signupUrl} target="_blank" rel="noreferrer">Get free key ↗</a>
                                         {entry.docsUrl && <a href={entry.docsUrl} target="_blank" rel="noreferrer">Docs ↗</a>}
-                                        <button type="button" className="secondary" onClick={() => checkFreeApiProvider(entry)} disabled={freeApiBusy || check?.status === "checking"}>Check endpoint</button>
+                                        <button type="button" className="secondary" onClick={() => checkFreeApiProvider(entry)} disabled={freeApiBusy || check?.status === "checking"}>Check endpoint</button><button type="button" className="secondary" onClick={() => benchmarkFreeApiProvider(entry)} disabled={freeApiBusy || !added}>Benchmark task</button>
                                         <button type="button" onClick={() => addFreeApiProfile(entry)} disabled={added}>{added ? "Added" : "Add provider"}</button>
                                     </div>
                                 </article>;
                             })}
                         </div>
-                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. Rankings combine public model/provider descriptions with live endpoint health when checked; they are estimates, not benchmark results. Vision and browser-agent support must be verified with real task tests. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
+                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. Task probes send small synthetic prompts (and a harmless test image for vision); they do not run browser actions. Benchmarks measure basic compatibility, not overall model quality. Auto-select is opt-in and only switches among providers you have added and configured. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
                     </div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
