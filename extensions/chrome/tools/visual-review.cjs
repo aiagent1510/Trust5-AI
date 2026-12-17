@@ -3,7 +3,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 (async () => {
-  const extensionDir = path.resolve(__dirname, "../dist");
+  const extensionDir = path.resolve(process.env.VISUAL_EXTENSION_DIR || path.resolve(__dirname, "../dist"));
   const outputDir = path.resolve(process.env.VISUAL_OUT_DIR || path.join(__dirname, "../../../visual-review"));
   fs.mkdirSync(outputDir, { recursive: true });
 
