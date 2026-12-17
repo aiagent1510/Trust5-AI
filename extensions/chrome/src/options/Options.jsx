@@ -11,9 +11,11 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import freeApiDirectoryUtils from "../services/ai/freeApiDirectory.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
+const { fetchFreeApiDirectory, probeFreeApiEndpoint } = freeApiDirectoryUtils;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
@@ -139,6 +141,12 @@ export default function Options() {
     const [profileModels, setProfileModels] = useState({});
     const [discoveredSpecs, setDiscoveredSpecs] = useState({});
     const [githubCandidates, setGithubCandidates] = useState({});
+    const [freeApiDirectory, setFreeApiDirectory] = useState([]);
+    const [freeApiGenerated, setFreeApiGenerated] = useState("");
+    const [freeApiStatus, setFreeApiStatus] = useState("Refresh the public directory to find current free-tier API providers.");
+    const [freeApiBusy, setFreeApiBusy] = useState(false);
+    const [freeApiQuery, setFreeApiQuery] = useState("");
+    const [freeApiChecks, setFreeApiChecks] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -329,6 +337,57 @@ export default function Options() {
             setProfileStatus((current) => ({ ...current, [profile.id]: candidates.length ? `Found ${candidates.length} candidate OpenAPI JSON file(s) at the repository root. Select one to place its raw URL in the spec field; it will only be fetched after the separate scan confirmation.` : "No recognized OpenAPI JSON files found at this repository root. Trust5 did not recursively crawl the repository." }));
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "GitHub discovery failed: " + (error.name === "AbortError" ? "request timed out after 10 seconds." : error.message) })); }
         finally { clearTimeout(timeoutId); setBusy(false); }
+    };
+
+    const refreshFreeApiDirectory = async () => {
+        setFreeApiBusy(true);
+        setFreeApiStatus("Refreshing the verified public free-API directory from GitHub…");
+        try {
+            const result = await fetchFreeApiDirectory();
+            setFreeApiDirectory(result.providers);
+            setFreeApiGenerated(result.generated);
+            setFreeApiStatus("Loaded " + result.providers.length + " OpenAI-compatible text API providers. Free terms and model availability can change; check each provider's own terms.");
+        } catch (error) {
+            setFreeApiStatus("Could not refresh the free-API directory: " + error.message);
+        } finally { setFreeApiBusy(false); }
+    };
+
+    const checkFreeApiProvider = async (entry) => {
+        setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: "checking", message: "Checking endpoint…" } }));
+        try {
+            const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+            const result = await probeFreeApiEndpoint(entry, profile?.apiKey || "");
+            const messages = {
+                online: "Endpoint online · " + result.models.length + " model(s) listed. Run Test connection on its profile to verify chat/tool support.",
+                "needs-key": "Endpoint reached · needs your own API key. No key was found or sent.",
+                "rate-limited": "Endpoint is rate-limited right now. Try again later.",
+                unavailable: "Endpoint responded with HTTP " + result.httpStatus + ". Check the provider's current API docs.",
+                timeout: "Endpoint check timed out.",
+                "network-error": "Network check failed: " + (result.message || "connection error"),
+            };
+            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: result.status, message: messages[result.status] || result.status, models: result.models } }));
+        } catch (error) {
+            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: "error", message: error.message } }));
+        }
+    };
+
+    const addFreeApiProfile = (entry) => {
+        const existing = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+        if (existing) {
+            setProfileStatus((current) => ({ ...current, [existing.id]: "Already added. Enter your own key and use Test connection to verify it." }));
+            return;
+        }
+        const id = crypto.randomUUID();
+        const profile = {
+            id, provider: "openai-compatible", name: entry.name + " · Free API",
+            baseUrl: entry.baseUrl, model: entry.models?.[0] || "", apiKey: "",
+            protocol: "chat-completions", freeApiSlug: entry.id,
+            freeApiSource: entry.source, freeTier: entry.freeTier,
+            freeApiVerified: entry.verified, freeApiLastVerified: entry.lastVerified,
+        };
+        setModelProfiles((current) => [...current, profile]);
+        selectModelProfile(profile);
+        setProfileStatus((current) => ({ ...current, [id]: "Added. Paste your own key from the provider's official signup page, then refresh models and test the connection." }));
     };
 
     const chooseGitHubSpec = (profile, candidate) => {
@@ -876,6 +935,42 @@ export default function Options() {
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
+                    <div className="trust5-free-api-finder">
+                        <div className="trust5-free-api-heading">
+                            <div><h3>Free API finder</h3><p>Discover legitimate free-tier LLM APIs from a public, source-dated GitHub catalogue. Trust5 never imports leaked keys or creates accounts for you.</p></div>
+                            <button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Refreshing…" : "↻ Refresh directory"}</button>
+                        </div>
+                        <div className="trust5-free-api-toolbar">
+                            <input aria-label="Search free API providers" value={freeApiQuery} onChange={(e) => setFreeApiQuery(e.target.value)} placeholder="Search free providers, models or limits…" />
+                            <span>{freeApiDirectory.length ? freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).length + " providers" : "Not loaded"}</span>
+                        </div>
+                        <p className="trust5-provider-test-result" role="status">{freeApiStatus}{freeApiGenerated ? " · Dataset: " + freeApiGenerated : ""}</p>
+                        <div className="trust5-free-api-list">
+                            {freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).slice(0, 30).map((entry) => {
+                                const check = freeApiChecks[entry.id];
+                                const added = modelProfiles.some((profile) => profile.freeApiSlug === entry.id);
+                                return <article className="trust5-free-api-item" key={entry.id}>
+                                    <div className="trust5-free-api-main">
+                                        <div className="trust5-free-api-title"><strong>{entry.name}</strong><span className={entry.verified ? "trust5-free-badge verified" : "trust5-free-badge"}>{entry.verified ? "SOURCE VERIFIED" : "COMMUNITY LISTED"}</span><span className="trust5-free-badge">{entry.category === "trial" ? "TRIAL" : "FREE TIER"}</span></div>
+                                        <p>{entry.freeTier || "Free access details not supplied."}</p>
+                                        {entry.rateLimits && <small>Limits: {entry.rateLimits}</small>}
+                                        {entry.models.length > 0 && <small>Models: {entry.models.slice(0, 4).join(", ")}{entry.models.length > 4 ? " +" + (entry.models.length - 4) + " more" : ""}</small>}
+                                        {entry.lastVerified && <small>Last checked against provider sources: {entry.lastVerified}</small>}
+                                        {entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
+                                        <small className="trust5-free-api-url">{entry.baseUrl}</small>
+                                        {check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
+                                    </div>
+                                    <div className="trust5-free-api-actions">
+                                        <a href={entry.signupUrl} target="_blank" rel="noreferrer">Get free key ↗</a>
+                                        {entry.docsUrl && <a href={entry.docsUrl} target="_blank" rel="noreferrer">Docs ↗</a>}
+                                        <button type="button" className="secondary" onClick={() => checkFreeApiProvider(entry)} disabled={freeApiBusy || check?.status === "checking"}>Check endpoint</button>
+                                        <button type="button" onClick={() => addFreeApiProfile(entry)} disabled={added}>{added ? "Added" : "Add provider"}</button>
+                                    </div>
+                                </article>;
+                            })}
+                        </div>
+                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
+                    </div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
                             <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
