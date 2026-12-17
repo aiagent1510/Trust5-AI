@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
     SUPPORTED_PROVIDERS,
     getModelProfileDefaults,
+    getProviderLabel,
     createModelProfile,
     normalizeModelProfile,
     resolveActiveModelProfile,
