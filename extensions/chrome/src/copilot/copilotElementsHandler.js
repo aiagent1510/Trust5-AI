@@ -34,8 +34,14 @@ class CopilotElementsHandler {
      * Initialize the handler by appending the container to the DOM
      */
     init() {
-        document.body.appendChild(this.container);
+        if (!this.container.isConnected && document.body) document.body.appendChild(this.container);
         console.log("CopilotElementsHandler initialized");
+    }
+
+    destroy() {
+        for (const markerId of [...this.markers.keys()]) this.deleteMarker(markerId);
+        this.hideSnackbar();
+        this.container.remove();
     }
 
     /**

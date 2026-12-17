@@ -49,7 +49,7 @@ No third-party implementation was copied or vendored in this review: the project
 
 ### P3 — distribution and assurance
 
-1. **Package/CI improvement delivered:** the packager verifies a root manifest before creating the install ZIP; CI runs on every branch, uploads unpacked output plus the root-manifest ZIP, and gates high/critical production dependency vulnerabilities. Remaining: least-privilege extension permissions, stronger reproducible-build verification, dependency/license/SBOM review, and a documented threat model.
+1. **Package/CI improvement delivered:** the packager verifies a root manifest before creating the install ZIP; CI runs on every branch, uploads unpacked output plus the root-manifest ZIP, and gates high/critical production dependency vulnerabilities. **Partial permission hardening:** no all-sites static content script or required host permission; HTTP/HTTPS origin permission is requested at Browser agent start and checked against the Trust5 allowlist before injection/debugger attach. The broad Chrome `debugger` extension permission remains install-time because the current agent uses DevTools Protocol. Remaining: validate the new permission flow in real Chrome, reduce debugger privilege if architecture permits, stronger reproducible-build verification, dependency/license/SBOM review, and a documented threat model.
 2. Windows/Chrome integration test matrix for Ollama, LM Studio ports, extension-origin CORS, model switching, streaming, vision and uninstall behavior.
 3. Offline evaluation suite with task success, citation accuracy, tool-approval compliance, injection resistance, latency and cost; publish failures and limitations with releases.
 

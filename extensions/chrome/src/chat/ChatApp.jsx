@@ -14,6 +14,10 @@ import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
+import siteAccess from "../background/siteAccess.cjs";
+const { getOriginPermissionPattern } = siteAccess;
+import agentSafety from "../background/agent/agentSafety.cjs";
+const { isSiteAllowed } = agentSafety;
 import { searchMemories } from "../services/memory/memoryStore";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as StorageCategory } from "../services/storage/enums";
@@ -27,6 +31,9 @@ const ChatApp = () => {
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
     const [activeTabId, setActiveTabId] = useState(null);
+    const [activeTabUrl, setActiveTabUrl] = useState("");
+    const [sitePermissionMode, setSitePermissionMode] = useState("any");
+    const [allowedSites, setAllowedSites] = useState([]);
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeProviderLabel, setActiveProviderLabel] = useState("Loading model…");
@@ -109,13 +116,26 @@ const ChatApp = () => {
     useEffect(() => {
         const updateActiveTab = () => {
             chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
-                if (tabs && tabs[0] && tabs[0].id !== undefined) setActiveTabId(tabs[0].id);
+                if (tabs && tabs[0] && tabs[0].id !== undefined) { setActiveTabId(tabs[0].id); setActiveTabUrl(tabs[0].url || ""); }
             });
         };
         updateActiveTab();
-        const listener = (activeInfo) => setActiveTabId(activeInfo.tabId);
+        const listener = (activeInfo) => {
+            setActiveTabId(activeInfo.tabId);
+            chrome.tabs.get(activeInfo.tabId, (tab) => { if (!chrome.runtime.lastError) setActiveTabUrl(tab?.url || ""); });
+        };
+        const onUpdated = (tabId, changeInfo, tab) => {
+            if (!changeInfo.url && !tab?.url) return;
+            chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+                if (tabs?.[0]?.id !== tabId) return;
+                setActiveTabUrl(changeInfo.url || tab.url || "");
+            });
+        };
         chrome.tabs.onActivated.addListener(listener);
-        return () => chrome.tabs.onActivated.removeListener(listener);
+        chrome.tabs.onUpdated.addListener(onUpdated);
+        storageManager.getValue(StorageCategory.Preferences, "sitePermissionMode").then((value) => setSitePermissionMode(value || "any")).catch(() => {});
+        storageManager.getValue(StorageCategory.Preferences, "allowedSites").then((value) => setAllowedSites(Array.isArray(value) ? value : [])).catch(() => {});
+        return () => { chrome.tabs.onActivated.removeListener(listener); chrome.tabs.onUpdated.removeListener(onUpdated); };
     }, []);
 
     useEffect(() => {
@@ -225,7 +245,10 @@ const ChatApp = () => {
                 (!activeChatRef.current || activeChatRef.current.requestId !== message.requestId)) return;
             console.log(`[ChatApp] Received message of type: ${message.type}`);
 
-            if (message.type === "MCP_TOOL_APPROVAL_REQUEST") {
+            if (message.type === "TRUST5_SITE_ACCESS_REQUIRED") {
+                setIsAssistantMode(true);
+                setMessages((prev) => [...prev, { type: "action", content: "Browser agent paused because the current site is not authorized. Grant access from the Browser agent button on this site to continue." }]);
+            } else if (message.type === "MCP_TOOL_APPROVAL_REQUEST") {
                 setMcpApprovalRequests((items) => [...items, { ...message, approvalStatus: "pending" }].slice(-10));
             } else if (message.type === "MCP_TOOL_APPROVAL_EXPIRED") {
                 setMcpApprovalRequests((items) => items.map((item) => item.approvalId === message.approvalId ? { ...item, approvalStatus: "expired" } : item));
@@ -451,10 +474,41 @@ const ChatApp = () => {
     };
 
     const handleToggleCopilot = (newAssistantState) => {
-        setIsAssistantMode(newAssistantState);
-        if (!newAssistantState) {
-            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId: activeTabId });
+        if (newAssistantState) {
+            setIsAssistantMode(true);
+            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: false, tabId: activeTabId });
+            chrome.runtime.sendMessage({ type: "TRUST5_DISABLE_BROWSER_AGENT", tabId: activeTabId });
+            return;
         }
+        const originPattern = getOriginPermissionPattern(activeTabUrl);
+        if (!originPattern || activeTabId === null) {
+            setMessages((prev) => [...prev, { type: "action", content: "Browser agent works only on regular HTTP/HTTPS webpages. Open a website tab first." }]);
+            return;
+        }
+        if (!isSiteAllowed(activeTabUrl, sitePermissionMode, allowedSites)) {
+            setMessages((prev) => [...prev, { type: "action", content: "This site is blocked by your Trust5 site allowlist. Add its domain in Settings before granting browser-agent access." }]);
+            return;
+        }
+        // Called directly from the user's Browser agent button click to preserve Chrome's user-gesture requirement.
+        chrome.permissions.request({ origins: [originPattern] }, (granted) => {
+            if (chrome.runtime.lastError || !granted) {
+                setMessages((prev) => [...prev, { type: "action", content: "Browser agent was not started because Chrome site access was not granted." }]);
+                return;
+            }
+            chrome.tabs.get(activeTabId, (tab) => {
+                if (chrome.runtime.lastError || getOriginPermissionPattern(tab?.url) !== originPattern) {
+                    setMessages((prev) => [...prev, { type: "action", content: "The active page changed while site access was being requested. Switch to the intended tab and start Browser agent again." }]);
+                    return;
+                }
+                chrome.scripting.executeScript({ target: { tabId: activeTabId }, files: ["main.bundle.js"] }).then(() => {
+                    chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: false, tabId: activeTabId });
+                    chrome.runtime.sendMessage({ type: "TRUST5_ENABLE_BROWSER_AGENT", tabId: activeTabId });
+                    setIsAssistantMode(false);
+                }).catch((error) => {
+                    setMessages((prev) => [...prev, { type: "action", content: "Could not start Browser agent on this page: " + (error?.message || "content script injection failed") }]);
+                });
+            });
+        });
     };
 
     console.log(

@@ -20,25 +20,17 @@
         },
         "default_title": "Open Trust5"
     },
-    "content_scripts": [
-        {
-            "js": [
-                "dist/main.bundle.js"
-            ],
-            "matches": [
-                "<all_urls>"
-            ]
-        }
-    ],
     "background": {
         "service_worker": "dist/background.bundle.js",
         "type": "module"
     },
-    "host_permissions": [
-        "<all_urls>"
+    "optional_host_permissions": [
+        "http://*/*",
+        "https://*/*"
     ],
     "permissions": [
         "storage",
+        "scripting",
         "sidePanel",
         "debugger",
         "activeTab",

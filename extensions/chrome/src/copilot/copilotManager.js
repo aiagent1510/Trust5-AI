@@ -19,6 +19,9 @@ class CopilotManager {
 
         // Flag to indicate if a copilot action is in progress
         this.actionInProgress = false;
+        this.enabled = true;
+        this.boundHandleMessage = this.handleMessage.bind(this);
+        this.boundBeforeUnload = this.handleBeforeUnload.bind(this);
 
         this.clickActions = [
             "left_click",
@@ -34,10 +37,7 @@ class CopilotManager {
         this.irrelevantActions = ["mouse_move", "scroll"];
 
         this.pendingActionMessage = null;
-        window.addEventListener(
-            "beforeunload",
-            this.handleBeforeUnload.bind(this)
-        );
+        window.addEventListener("beforeunload", this.boundBeforeUnload);
     }
 
     /**
@@ -48,7 +48,7 @@ class CopilotManager {
         this.elementsHandler.init();
 
         // Set up message listener from background script
-        chrome.runtime.onMessage.addListener(this.handleMessage.bind(this));
+        chrome.runtime.onMessage.addListener(this.boundHandleMessage);
 
         console.log("CopilotManager initialized");
     }
@@ -60,6 +60,17 @@ class CopilotManager {
      * @returns {boolean} - Whether the response will be sent asynchronously
      */
     handleMessage(message, _, sendResponse) {
+        if (message.type === "TRUST5_DISABLE_CONTENT_SCRIPT") {
+            this.enabled = false;
+            if (this.activeMarkerId) this.elementsHandler.deleteMarker(this.activeMarkerId);
+            this.elementsHandler.destroy();
+            chrome.runtime.onMessage.removeListener(this.boundHandleMessage);
+            window.removeEventListener("beforeunload", this.boundBeforeUnload);
+            if (window.__trust5CopilotManager === this) window.__trust5CopilotManager = null;
+            sendResponse?.({ disabled: true });
+            return true;
+        }
+        if (!this.enabled) return false;
         if (message.type === "COPILOT_CUE") {
             console.log("Received COPILOT_CUE request.");
 

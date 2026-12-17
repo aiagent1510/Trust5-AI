@@ -2,6 +2,10 @@ import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
 import { handleReminderAlarm, restoreScheduledReminders } from "../services/work/reminderScheduler.js";
+import storageManager from "../services/storage/storageManager";
+import { StorageCategoryEnum } from "../services/storage/enums";
+import siteAccess from "./siteAccess.cjs";
+const { isSiteAccessGranted } = siteAccess;
 
 // Init agent listeners
 setupAgentMessageListeners();
@@ -24,8 +28,62 @@ chrome.notifications.onClicked.addListener(() => {
     chrome.runtime.openOptionsPage();
 });
 
+async function hasSiteAccess(url) {
+    try {
+        const [mode, allowedSites] = await Promise.all([
+            storageManager.getValue(StorageCategoryEnum.Preferences, "sitePermissionMode").catch(() => "any"),
+            storageManager.getValue(StorageCategoryEnum.Preferences, "allowedSites").catch(() => []),
+        ]);
+        return isSiteAccessGranted({
+            url,
+            mode: mode || "any",
+            allowedSites: Array.isArray(allowedSites) ? allowedSites : [],
+            containsPermission: (pattern) => chrome.permissions.contains({ origins: [pattern] }),
+        });
+    } catch (_) { return false; }
+}
+
+async function injectContentScriptForTab(tab) {
+    if (!tab?.id || !(await hasSiteAccess(tab.url))) return false;
+    try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["main.bundle.js"] });
+        return true;
+    } catch (error) {
+        console.warn("Trust5 could not start browser controls on this tab. Check its site permission and reload the page:", error?.message || error);
+        return false;
+    }
+}
+
 chrome.action.onClicked.addListener((tab) => {
-    chrome.sidePanel.open({ tabId: tab.id });
+    if (tab?.id !== undefined) chrome.sidePanel.open({ tabId: tab.id }).catch((error) => console.warn("Could not open Trust5 side panel:", error));
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (state.browserAgentTabId !== tabId || changeInfo.status !== "complete") return;
+    injectContentScriptForTab(tab).then((injected) => {
+        if (!injected) {
+            state.browserAgentTabId = null;
+            chrome.runtime.sendMessage({ type: "TRUST5_SITE_ACCESS_REQUIRED", tabId });
+        }
+    });
+});
+
+chrome.permissions.onRemoved.addListener(() => {
+    const tabId = state.debuggerHandler?.tabId ?? state.browserAgentTabId;
+    if (tabId === null || tabId === undefined) return;
+    chrome.tabs.get(tabId, (tab) => {
+        if (chrome.runtime.lastError || !tab) { cleanupDebuggerHandler(true); state.browserAgentTabId = null; return; }
+        hasSiteAccess(tab.url).then((allowed) => {
+            if (!allowed) {
+                chrome.tabs.sendMessage(tab.id, { type: "TRUST5_DISABLE_CONTENT_SCRIPT" }, () => void chrome.runtime.lastError);
+                if (state.browserAgentTabId === tab.id) {
+                    state.browserAgentTabId = null;
+                    chrome.runtime.sendMessage({ type: "TRUST5_SITE_ACCESS_REQUIRED", tabId: tab.id });
+                }
+                if (state.debuggerHandler) cleanupDebuggerHandler(true);
+            }
+        }).catch(() => { if (state.debuggerHandler) cleanupDebuggerHandler(true); state.browserAgentTabId = null; });
+    });
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
@@ -34,18 +92,30 @@ chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
         state.isPanelOpen = true;
         chrome.storage.local.set({ isPanelOpen: true });
 
-        if (!state.isCopilotMode) {
-            initializeDebuggerHandler();
-        } else {
-            console.log("In copilot mode - skipping debugger initialization");
-        }
+        if (!state.isCopilotMode) initializeDebuggerHandler();
+        else console.log("In assistant mode - browser controls stay unloaded until the user starts Browser agent.");
 
         sendResponse({ status: "Polling started" });
+        return true;
+    } else if (message.type === "TRUST5_ENABLE_BROWSER_AGENT") {
+        state.browserAgentTabId = Number.isInteger(message.tabId) ? message.tabId : null;
+        sendResponse({ active: state.browserAgentTabId !== null });
+        return true;
+    } else if (message.type === "TRUST5_DISABLE_BROWSER_AGENT") {
+        if (state.browserAgentTabId === message.tabId) {
+            chrome.tabs.sendMessage(message.tabId, { type: "TRUST5_DISABLE_CONTENT_SCRIPT" }, () => void chrome.runtime.lastError);
+            state.browserAgentTabId = null;
+        }
+        sendResponse({ active: false });
         return true;
     } else if (message.type === "PANEL_CLOSED") {
         console.log("Side panel closed via message");
         state.isPanelOpen = false;
         chrome.storage.local.set({ isPanelOpen: false });
+        if (state.browserAgentTabId !== null) {
+            chrome.tabs.sendMessage(state.browserAgentTabId, { type: "TRUST5_DISABLE_CONTENT_SCRIPT" }, () => void chrome.runtime.lastError);
+            state.browserAgentTabId = null;
+        }
 
         cleanupDebuggerHandler();
 
@@ -55,13 +125,17 @@ chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
 });
 
 export async function initializeDebuggerHandler() {
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!activeTab || !(await hasSiteAccess(activeTab.url))) {
+        console.info("Debugger not attached: grant Trust5 access to the current site before using browser controls.");
+        if (state.debuggerHandler) await cleanupDebuggerHandler(true);
+        return false;
+    }
+    if (state.debuggerHandler && state.debuggerHandler.tabId !== activeTab.id) await cleanupDebuggerHandler(true);
     if (state.debuggerHandler) {
         console.log("Debugger already initialized, performing health check...");
         const isHealthy = await verifyDebuggerHealth();
-        if (isHealthy) {
-            console.log("Existing debugger is healthy");
-            return;
-        }
+        if (isHealthy) return true;
         console.log("Existing debugger is unhealthy, reinitializing...");
         await cleanupDebuggerHandler();
     }
@@ -70,15 +144,6 @@ export async function initializeDebuggerHandler() {
 
     try {
         state.debuggerHandler = getDebuggerInstance();
-
-        const [activeTab] = await chrome.tabs.query({
-            active: true,
-            currentWindow: true,
-        });
-
-        if (!activeTab) {
-            throw new Error("No active tab found for debugger initialization");
-        }
 
         await state.debuggerHandler.initialize(activeTab.id);
 
@@ -150,8 +215,8 @@ async function attemptDebuggerRecovery() {
             active: true,
             currentWindow: true,
         });
-        if (!activeTab) {
-            throw new Error("No active tab found during recovery");
+        if (!activeTab || !(await hasSiteAccess(activeTab.url))) {
+            throw new Error("Site permission is required before debugger recovery");
         }
 
         await state.debuggerHandler.initialize(activeTab.id);

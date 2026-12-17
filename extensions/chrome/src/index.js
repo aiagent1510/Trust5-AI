@@ -32,9 +32,10 @@ function initializeSidebar() {
  * Initialize the content script for website interaction
  */
 function initializeContentScript() {
-    console.log("[Index] In main page, injecting copilotManager");
-
+    if (window.__trust5CopilotManager?.enabled) return;
+    console.log("[Index] Starting the user-enabled Trust5 page controller");
     const copilotManager = new CopilotManager();
+    window.__trust5CopilotManager = copilotManager;
     copilotManager.init();
 }
 

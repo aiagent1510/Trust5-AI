@@ -1,4 +1,24 @@
 import { state } from "./agent/state";
+import storageManager from "../services/storage/storageManager";
+import { StorageCategoryEnum } from "../services/storage/enums";
+import siteAccess from "./siteAccess.cjs";
+const { isSiteAccessGranted } = siteAccess;
+
+async function hasDebuggerSitePermission(tabId) {
+    try {
+        const tab = await chrome.tabs.get(tabId);
+        const [mode, allowedSites] = await Promise.all([
+            storageManager.getValue(StorageCategoryEnum.Preferences, "sitePermissionMode").catch(() => "any"),
+            storageManager.getValue(StorageCategoryEnum.Preferences, "allowedSites").catch(() => []),
+        ]);
+        return isSiteAccessGranted({
+            url: tab.url,
+            mode: mode || "any",
+            allowedSites: Array.isArray(allowedSites) ? allowedSites : [],
+            containsPermission: (pattern) => chrome.permissions.contains({ origins: [pattern] }),
+        });
+    } catch (_) { return false; }
+}
 
 export class DebuggerHandler {
     constructor() {
@@ -58,6 +78,11 @@ export class DebuggerHandler {
     async attachDebugger(retryCount = 3) {
         if (!this.tabId) {
             console.error("No tab ID provided");
+            return false;
+        }
+        if (!(await hasDebuggerSitePermission(this.tabId))) {
+            console.info("Debugger attach blocked: Trust5 has no permission for this site or it is outside the configured allowlist.");
+            this.isAttached = false;
             return false;
         }
 
@@ -208,6 +233,12 @@ export class DebuggerHandler {
                 "Failed to obtain valid tab ID for command execution"
             );
             console.error(`[${commandId}] Command failed:`, error);
+            this.logCommandStats(method, startTime, false, error.message);
+            throw error;
+        }
+        if (!(await hasDebuggerSitePermission(this.tabId))) {
+            if (this.isAttached) await this.detachDebugger();
+            const error = new Error("Trust5 no longer has permission to control this site. Grant site access before using browser actions.");
             this.logCommandStats(method, startTime, false, error.message);
             throw error;
         }

@@ -4,4 +4,5 @@ export const state = {
     debuggerHandler: null,
     agentTabId: null,
     agentBusy: false,
+    browserAgentTabId: null,
 };
