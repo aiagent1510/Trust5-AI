@@ -1120,6 +1120,26 @@ const ChatBox = ({
                                         </button>
                                         {plusMenuOpen && <div className="trust5-plus-menu" role="menu" aria-label="Add to Trust5">
                                             <div className="trust5-plus-menu-title">Add to this conversation</div>
+                                            <div className="trust5-plus-mode-controls">
+                                                <label htmlFor="trust5-working-mode">Working mode</label>
+                                                <select id="trust5-working-mode" className="trust5-menu-mode-select" value={workMode} onChange={(event) => {
+                                                    const nextMode = event.target.value;
+                                                    setWorkMode(nextMode);
+                                                    if (nextMode === "work") {
+                                                        setWorkQueueOpen(true);
+                                                        refreshWorkTasks();
+                                                    }
+                                                    setPlusMenuOpen(false);
+                                                }}>
+                                                    <option value="chat">Chat</option>
+                                                    <option value="plan">Plan</option>
+                                                    <option value="build">Build</option>
+                                                    <option value="work">24/7 Work</option>
+                                                </select>
+                                                <button type="button" className="trust5-menu-agent-toggle" onClick={() => { handleCopilotToggle(); setPlusMenuOpen(false); }} disabled={isOperating}>
+                                                    <AutopilotSvg /> {isCopilotMode ? "Assistant mode" : "Browser agent mode"}
+                                                </button>
+                                            </div>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("attach")}><span>＋</span><span><strong>Attach files</strong><small>Documents, code and data files</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("folder")}><span>▦</span><span><strong>Attach folder</strong><small>Add every readable file from a folder</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("project")}><span>◈</span><span><strong>Work in a project</strong><small>Instructions and files reused in every reply</small></span></button>
@@ -1153,35 +1173,6 @@ const ChatBox = ({
                                 <button type="button" className="trust5-model-manage" onClick={() => { setModelMenuOpen(false); chrome.runtime.openOptionsPage(); }}>Manage models and providers ↗</button>
                             </div>}
                         </div>}
-                        <select
-                            className="trust5-work-mode-select"
-                            value={workMode}
-                            onChange={(event) => {
-                                const nextMode = event.target.value;
-                                setWorkMode(nextMode);
-                                if (nextMode === "work") {
-                                    setWorkQueueOpen(true);
-                                    refreshWorkTasks();
-                                }
-                            }}
-                            aria-label="Trust5 working mode"
-                            title="Choose Chat, Plan, Build or 24/7 Work"
-                        >
-                            <option value="chat">Chat</option>
-                            <option value="plan">Plan</option>
-                            <option value="build">Build</option>
-                            <option value="work">24/7 Work</option>
-                        </select>
-                        <button
-                            type="button"
-                            className={`mode-toggle-button ${!isCopilotMode ? "mode-active" : ""}`}
-                            onClick={handleCopilotToggle}
-                            disabled={isOperating}
-                            title={isCopilotMode ? "Switch to Browser agent" : "Switch to Assistant chat"}
-                        >
-                            <AutopilotSvg />
-                            {isCopilotMode ? "Assistant" : "Browser agent"}
-                        </button>
                     </div>
                     <div className="trust5-send-controls">
                         {initializedChat && (
