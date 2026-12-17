@@ -11,9 +11,11 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import providerOriginPermission from "./providerOriginPermission.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
+const { requestProviderOriginPermission } = providerOriginPermission;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 
 const defaults = {
@@ -289,6 +291,7 @@ export default function Options() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10_000);
         try {
+            await requestProviderOriginPermission(repo.apiBase);
             const requestOptions = { method: "GET", headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal };
             const [repoResponse, contentsResponse] = await Promise.all([
                 fetch(repo.apiBase, requestOptions),
@@ -322,6 +325,7 @@ export default function Options() {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10_000);
         try {
+            await requestProviderOriginPermission(target.toString());
             const response = await fetch(target.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal });
             safeHttpUrl(response.url || target.toString());
             if (!response.ok) throw new Error(`Spec request returned HTTP ${response.status}.`);
@@ -346,8 +350,11 @@ export default function Options() {
     const testModelProfile = async (profile) => {
         if (!profile.model?.trim()) { setProfileStatus((current) => ({ ...current, [profile.id]: "Enter or refresh a model before testing this connection." })); return; }
         setBusy(true);
-        setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Requesting Chrome permission for " + (profile.baseUrl || providerPresets[profile.provider]?.baseUrl || "the configured provider") + "…" }));
         try {
+            const providerUrl = profile.baseUrl || providerPresets[profile.provider]?.baseUrl || ({ anthropic: "https://api.anthropic.com", gemini: "https://generativelanguage.googleapis.com" }[profile.provider]);
+            if (providerUrl) await requestProviderOriginPermission(providerUrl);
+            setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
             const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
             await storageManager.setValue(C.ApiKeys, "modelProfiles", savedProfiles);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
@@ -388,6 +395,7 @@ export default function Options() {
         const failures = [];
         for (const baseUrl of [...new Set(candidates)]) {
             try {
+                await requestProviderOriginPermission(baseUrl);
                 const found = profile.provider === "ollama"
                     ? await listOllamaModels(baseUrl)
                     : await listCompatibleModels(baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
