@@ -98,21 +98,22 @@ async function probeFreeApiEndpoint(provider, apiKey = "", fetchImpl = fetch) {
     if (String(apiKey || "").trim()) headers.Authorization = "Bearer " + String(apiKey).trim();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
+    const startedAt = Date.now();
     try {
         const response = await fetchImpl(baseUrl + "/models", {
             method: "GET", headers, credentials: "omit", redirect: "error",
             cache: "no-store", signal: controller.signal,
         });
-        if (response.status === 401 || response.status === 403) return { status: "needs-key", httpStatus: response.status, models: [] };
-        if (response.status === 429) return { status: "rate-limited", httpStatus: 429, models: [] };
-        if (!response.ok) return { status: "unavailable", httpStatus: response.status, models: [] };
+        if (response.status === 401 || response.status === 403) return { status: "needs-key", httpStatus: response.status, models: [], latencyMs: Date.now() - startedAt };
+        if (response.status === 429) return { status: "rate-limited", httpStatus: 429, models: [], latencyMs: Date.now() - startedAt };
+        if (!response.ok) return { status: "unavailable", httpStatus: response.status, models: [], latencyMs: Date.now() - startedAt };
         const data = await response.json();
         const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
         const models = rows.map((m) => typeof m === "string" ? m : m?.id || m?.name).filter((m) => typeof m === "string").slice(0, 100);
-        return { status: "online", httpStatus: response.status, models };
+        return { status: "online", httpStatus: response.status, models, latencyMs: Date.now() - startedAt };
     } catch (error) {
-        if (error?.name === "AbortError") return { status: "timeout", httpStatus: 0, models: [] };
-        return { status: "network-error", httpStatus: 0, models: [], message: String(error?.message || error).slice(0, 180) };
+        if (error?.name === "AbortError") return { status: "timeout", httpStatus: 0, models: [], latencyMs: Date.now() - startedAt };
+        return { status: "network-error", httpStatus: 0, models: [], latencyMs: Date.now() - startedAt, message: String(error?.message || error).slice(0, 180) };
     } finally {
         clearTimeout(timeout);
     }
