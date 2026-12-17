@@ -24,6 +24,7 @@ function loadRouter(values = {}, keys = {}, mcpMock = {}) {
         if (id === "../work/mcpClient") return { listMcpTools: mcpMock.listMcpTools || (async () => ({ tools: [] })), callMcpTool: mcpMock.callMcpTool || (async () => ({})) };
         if (id === "./providerUtils.cjs") return require("../src/services/ai/providerUtils.cjs");
         if (id === "./openAiResponses.cjs") return require("../src/services/ai/openAiResponses.cjs");
+        if (id === "./providerCapabilities.cjs") return require("../src/services/ai/providerCapabilities.cjs");
         return require(id);
     };
     mod._compile(compiled, mod.filename);

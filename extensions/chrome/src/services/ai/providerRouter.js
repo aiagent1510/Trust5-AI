@@ -2,7 +2,9 @@ import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import openAiResponses from "./openAiResponses.cjs";
+import providerCapabilities from "./providerCapabilities.cjs";
 const { buildResponsesRequest, extractResponsesText, parseResponsesEvent } = openAiResponses;
+const { getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 import { listMcpTools, callMcpTool } from "../work/mcpClient";
 
 const { classifyFailoverError } = providerUtils;
@@ -52,8 +54,8 @@ function localConnectionError(label, url, cause) {
     return new Error(`Could not connect to ${label} at ${origin}: ${cause?.message || "connection failed"}`);
 }
 
-const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "lmstudio"]);
-const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode"]);
+const OPENAI_COMPATIBLE_PROVIDERS = new Set(getProvidersByFamily("openai-compatible"));
+const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(getKeyRequiredProviders().filter((provider) => OPENAI_COMPATIBLE_PROVIDERS.has(provider)));
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
 function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API", opencode: "OpenCode Zen", ovhcloud: "OVHcloud AI Endpoints", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
 

@@ -4,7 +4,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 
 ## Current build
 
-Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
+Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, reports the full dependency audit, gates high/critical production dependency vulnerabilities, builds the extension and packages the install ZIP on pushes to every branch.
 
 - Trust5-branded Chrome extension and settings page.
 - Provider router for local Ollama, OpenAI Chat Completions and Responses, Anthropic, Gemini, Z.ai, OVHcloud AI Endpoints and OpenAI-compatible chat-completions servers, including opt-in single-frame visual understanding.

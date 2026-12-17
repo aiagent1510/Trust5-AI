@@ -30,7 +30,7 @@ No third-party implementation was copied or vendored in this review: the project
 ### P0 — compatibility and correctness (in progress)
 
 1. **Partial:** OpenAI and custom OpenAI-compatible profiles now select Chat Completions (default) or OpenAI Responses, with separate payload/text/stream adapters. Anthropic Messages, Gemini and Ollama remain explicit provider adapters rather than a generic user-selectable protocol. Responses-mode MCP function calling is intentionally rejected with a clear diagnostic until its tool-event lifecycle is implemented.
-2. **Initial registry delivered:** provider profiles display implemented protocol, model listing, auth and streaming metadata; vision is explicitly model-dependent. Continue making capability metadata authoritative for validation rather than duplicating provider assumptions across UI/router.
+2. **Registry strengthened:** settings provider-family and key-required lists, plus the router's compatible-provider/auth sets, are now derived from shared capability metadata. Profile UI still distinguishes implemented adapter payloads from model-level feature guarantees. Keep new provider entries in this registry and test that UI/router derivations stay aligned.
 3. Deterministic mocked tests cover Chat Completions, OpenAI Responses, Anthropic, Gemini, Ollama and key compatible providers. Remaining: consolidate every adapter into contract tests, test provider-specific error shapes, and add an opt-in local-only live smoke-test harness. Never use production secrets in CI.
 4. **Hardened spec scanning:** requires user confirmation, makes a credential-free GET, refuses redirects, applies a 10-second timeout and 1 MB streaming response cap, and parses only OpenAPI JSON. It shows the exact detected routes and applies the endpoint only after a separate user action; Responses-only specs select Responses mode. Scoped public repository discovery is also implemented; GitHub-wide and recursive search remain out of scope.
 
@@ -49,7 +49,7 @@ No third-party implementation was copied or vendored in this review: the project
 
 ### P3 — distribution and assurance
 
-1. **Package/CI improvement delivered:** the packager verifies a root manifest before creating the install ZIP; CI now runs on every branch and uploads both unpacked output and the root-manifest ZIP. Remaining: least-privilege extension permissions, stronger reproducible-build verification, dependency/license/SBOM review, and a documented threat model.
+1. **Package/CI improvement delivered:** the packager verifies a root manifest before creating the install ZIP; CI runs on every branch, uploads unpacked output plus the root-manifest ZIP, and gates high/critical production dependency vulnerabilities. Remaining: least-privilege extension permissions, stronger reproducible-build verification, dependency/license/SBOM review, and a documented threat model.
 2. Windows/Chrome integration test matrix for Ollama, LM Studio ports, extension-origin CORS, model switching, streaming, vision and uninstall behavior.
 3. Offline evaluation suite with task success, citation accuracy, tool-approval compliance, injection resistance, latency and cost; publish failures and limitations with releases.
 

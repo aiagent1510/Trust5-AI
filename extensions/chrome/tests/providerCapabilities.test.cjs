@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { PROVIDER_CAPABILITIES, getProviderCapabilities } = require("../src/services/ai/providerCapabilities.cjs");
+const { PROVIDER_CAPABILITIES, getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = require("../src/services/ai/providerCapabilities.cjs");
 
 test("every supported profile provider advertises its implemented adapter protocol", () => {
     for (const provider of ["ollama", "lmstudio", "openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "anthropic", "gemini"]) {
@@ -12,6 +12,14 @@ test("every supported profile provider advertises its implemented adapter protoc
         assert.ok(capability.models);
     }
     assert.equal(Object.keys(PROVIDER_CAPABILITIES).length, 19);
+});
+
+test("provider families and auth requirements are derived from capability metadata", () => {
+    assert.ok(getProvidersByFamily("openai-compatible").includes("ovhcloud"));
+    assert.ok(getProvidersByFamily("openai-compatible").includes("lmstudio"));
+    assert.equal(getProvidersByFamily("openai-compatible").includes("anthropic"), false);
+    assert.ok(getKeyRequiredProviders().includes("anthropic"));
+    assert.equal(getKeyRequiredProviders().includes("ovhcloud"), false);
 });
 
 test("capability labels distinguish adapter payload from guaranteed model features", () => {
