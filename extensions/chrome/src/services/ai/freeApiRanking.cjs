@@ -26,7 +26,9 @@ function scoreFreeApiProvider(provider, check = {}, task = "chat", options = {})
     const latency = Number(check.latencyMs);
     const speed = Number.isFinite(latency) && latency > 0 ? Math.max(10, 100 - Math.min(90, latency / 20)) : 45;
     const keyReady = options.hasKey === true ? 100 : check.status === "needs-key" ? 35 : 60;
-    const score = Math.round(capability * 0.45 + health * 0.35 + speed * 0.10 + keyReady * 0.10);
+    const benchmark = options.benchmark;
+    const benchmarkScore = benchmark?.passed === true ? 100 : benchmark?.passed === false ? 0 : null;
+    const score = Math.round(capability * (benchmarkScore === null ? 0.45 : 0.30) + health * (benchmarkScore === null ? 0.35 : 0.25) + speed * 0.10 + keyReady * 0.10 + (benchmarkScore === null ? 0 : benchmarkScore * 0.25));
     return {
         score: Math.max(0, Math.min(100, score)),
         capabilityScore: Math.max(0, Math.min(100, capability)),
@@ -34,7 +36,9 @@ function scoreFreeApiProvider(provider, check = {}, task = "chat", options = {})
         latencyMs: Number.isFinite(latency) && latency > 0 ? latency : null,
         matches,
         task: selected.label,
-        confidence: matches.length ? "metadata match" : "unverified capability",
+        benchmarkPassed: benchmarkScore === 100,
+        benchmarkScore,
+        confidence: benchmarkScore !== null ? "live task benchmark" : matches.length ? "metadata match" : "unverified capability",
     };
 }
 
@@ -43,6 +47,7 @@ function rankFreeApiProviders(providers, checks = {}, task = "chat", options = {
         ...provider,
         ranking: scoreFreeApiProvider(provider, checks[provider.id] || {}, task, {
             hasKey: options.keys?.[provider.id] === true,
+            benchmark: options.benchmarks?.[provider.id]?.[task],
         }),
     })).sort((a, b) => b.ranking.score - a.ranking.score || a.name.localeCompare(b.name));
 }
