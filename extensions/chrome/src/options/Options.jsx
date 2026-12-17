@@ -248,11 +248,16 @@ export default function Options() {
         selectModelProfile(profile);
         setProfileStatus((current) => ({ ...current, [id]: "Added. Save settings to keep this model connection." }));
     };
-    const removeModelProfile = (id) => {
+    const removeModelProfile = async (id) => {
         const remaining = modelProfiles.filter((profile) => profile.id !== id);
+        const nextActive = activeProfileId === id ? remaining[0] : modelProfiles.find((profile) => profile.id === activeProfileId);
         setModelProfiles(remaining);
-        if (activeProfileId === id && remaining.length) selectModelProfile(remaining[0]);
-        else if (!remaining.length) setActiveProfileId("");
+        setActiveProfileId(nextActive?.id || "");
+        try {
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", remaining);
+            await storageManager.setValue(C.Preferences, "activeModelProfileId", nextActive?.id || "");
+            if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
+        } catch (error) { setStatus("Could not remove model profile: " + error.message); }
     };
     const testModelProfile = async (profile) => {
         if (!profile.model?.trim()) { setProfileStatus((current) => ({ ...current, [profile.id]: "Enter or refresh a model before testing this connection." })); return; }
@@ -270,7 +275,7 @@ export default function Options() {
         finally { setBusy(false); }
     };
     const uninstallOllamaModel = async (profile) => {
-        if (!profile.model?.trim() || !window.confirm(`Permanently delete ${profile.model} from this Ollama server? This removes its downloaded files.`)) return;
+        if (!profile.model?.trim() || !window.confirm(`Permanently delete ${profile.model} from this Ollama server? This removes its downloaded files and makes it unavailable to every profile using this model.`)) return;
         setBusy(true);
         setProfileStatus((current) => ({ ...current, [profile.id]: "Removing model from Ollama…" }));
         try {
