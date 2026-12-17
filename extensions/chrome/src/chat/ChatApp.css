@@ -34,3 +34,10 @@
 .trust5-chat-brand img { width: 178px; height: auto; max-height: 54px; object-fit: contain; }
 .trust5-chat-brand small { margin-left: 12px; color: #6f8275; font-size: 11px; }
 .trust5-chat-header { min-height: 64px; }
+
+/* Composer simplification: retain Arena's quiet one-button footer. */
+.chat-app .chat-box .trust5-plus-button{width:36px!important;min-width:36px!important;height:36px!important;padding:0!important;border:1px solid #dce9df!important;border-radius:11px!important;background:#f8fbf8!important;color:#355a45!important}
+.chat-app .chat-box .trust5-plus-button span:nth-child(2){display:none!important}
+.chat-app .chat-box .trust5-plus-button:hover:not(:disabled){background:#edf6ef!important;color:#08794c!important;border-color:#c9dfcf!important}
+.chat-app .chat-box .trust5-menu-agent-toggle{display:flex!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;height:auto!important;min-height:36px!important;padding:8px 10px!important;border:1px solid #dce9df!important;border-radius:8px!important;background:#f8fbf8!important;color:#355a45!important;text-align:left!important;font-size:12px!important}
+.chat-app .chat-box .trust5-menu-agent-toggle:hover:not(:disabled){background:#edf6ef!important;color:#08794c!important;border-color:#c9dfcf!important}
