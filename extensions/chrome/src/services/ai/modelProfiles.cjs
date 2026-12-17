@@ -29,8 +29,18 @@ const OPENAI_COMPATIBLE_PROVIDERS = Object.freeze(SUPPORTED_PROVIDERS.filter((pr
     PROVIDER_DEFINITIONS[provider].protocol === "openai-compatible"
 ));
 
+// Provider IDs have existed in more than one spelling across Trust5 builds.
+// Canonicalize them at the registry boundary so old profiles and autodiscovery
+// results cannot crash labels, settings, or routing.
+function normalizeProviderId(provider) {
+    const id = String(provider || "").trim().toLowerCase();
+    if (id === "lmstudio" || id === "lm_studio" || id === "lm studio") return "lm-studio";
+    return id;
+}
+
 function getProviderDefinition(provider) {
-    const definition = PROVIDER_DEFINITIONS[provider];
+    const canonical = normalizeProviderId(provider);
+    const definition = PROVIDER_DEFINITIONS[canonical];
     if (!definition) throw new Error("Unsupported Trust5 provider: " + provider);
     return definition;
 }
@@ -44,8 +54,9 @@ function providerRequiresApiKey(provider) {
     return getProviderDefinition(provider).requiresKey;
 }
 function getModelProfileDefaults(provider) {
-    const selected = getProviderDefinition(provider);
-    return { provider, model: selected.model, baseUrl: selected.baseUrl };
+    const canonical = normalizeProviderId(provider);
+    const selected = getProviderDefinition(canonical);
+    return { provider: canonical, model: selected.model, baseUrl: selected.baseUrl };
 }
 function createModelProfile(provider = "ollama", id = "profile-" + Date.now().toString(36), name) {
     const defaults = getModelProfileDefaults(provider);
@@ -59,7 +70,7 @@ function normalizeModelProfile(profile) {
     if (!profile || typeof profile !== "object") throw new Error("Model profile must be an object.");
     const id = String(profile.id || "").trim();
     const name = String(profile.name || "").trim();
-    const provider = String(profile.provider || "").trim().toLowerCase();
+    const provider = normalizeProviderId(profile.provider);
     if (!id) throw new Error("Every model profile needs an ID.");
     if (!name) throw new Error("Enter a name for this model profile.");
     const definition = getProviderDefinition(provider);
