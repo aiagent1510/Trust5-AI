@@ -114,6 +114,10 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 - The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
 - Do not paste credentials, private keys or confidential data into a provider unless you are comfortable with that provider processing it.
 
+## Roadmap
+
+See [the capability roadmap and GitHub adoption review](docs/POWERFUL_ASSISTANT_ROADMAP.md) for the feature inventory, research notes, compatibility boundaries, and phased plan for broader model/API support, durable workflows, and safety evaluation.
+
 ## Important implementation status
 
 This is an active development build, not a production release. The Knowledge Library supports hybrid lexical/vector retrieval with optional local Ollama embeddings and a keyword fallback; semantic scans are capped at 5,000 chunks. Browser-agent actions that can interact with page controls require approval, while passive page observation and scrolling remain automatic. The local companion executes queued text-generation tasks with Ollama and persists/retries them, but it does not perform browser, shell, email, or file-system actions. The chat supports a user-selected single screen frame for vision-capable providers; the frame is not continuously captured. Remaining work includes advanced spreadsheet formula/chart understanding, multi-step agent plans, real Windows/Chrome pairing validation, and end-to-end safety/evaluation tests. GPT-Live remains a separate voice conversation rather than shared chat/tool context. Browser storage, local model capacity, context windows and provider limits apply; Trust5 does not claim unlimited files or context.

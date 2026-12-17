@@ -1,0 +1,61 @@
+# Trust5 capability roadmap and adoption review
+
+This roadmap is an engineering plan, not a claim that one app can have unlimited model context, provider quotas, browser permissions, or file capacity. Trust5 remains a Chrome side-panel assistant with local-first defaults, explicit user control, and adapters for supported protocols.
+
+## Product direction
+
+Make the assistant broadly useful by combining: (1) pluggable model/provider protocols, (2) reliable multimodal conversation and retrieval, (3) user-approved browser and external-tool actions, (4) durable workflows, and (5) measurable safety and quality. Provider catalogs should be data-driven, but each API must declare its protocol, authentication, capabilities, and limitations. A URL or repository listing is not permission to call its operations or send credentials.
+
+## Capability inventory today
+
+Based on the current README and source tree:
+
+- **Models and APIs:** Ollama, OpenAI-compatible chat completions (including custom endpoints, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Fireworks, Cerebras, Perplexity, Arena, OpenCode, OVHcloud, LM Studio), Anthropic Messages, Gemini, and optional provider failover. Local model discovery and profile management exist. OpenAPI 3 JSON scanning can suggest compatible chat-completions settings; it is read-only.
+- **Conversation and knowledge:** tab-scoped chat, local search/export/retention, explicit local Memory notes, attachment extraction, PDF text/OCR, DOCX/XLSX/ZIP ingestion, local Knowledge Library with lexical and optional Ollama-vector retrieval, and one-frame vision input.
+- **Agents and tools:** browser-agent mode with user approval for interacting page actions, user-authored prompts/skills/profiles, optional MCP tools with per-call approval, and a local Ollama task companion. Optional voice includes browser speech, TTS and a separate GPT-Live bridge.
+- **Important gaps:** Responses API and other non-chat-completions protocols; direct per-provider feature/capability metadata; richer image/audio/video handling; cross-file table/formula reasoning; resumable multi-step workflows; robust end-to-end Chrome/Windows testing; and measurable task-quality/safety evaluation. No automatic GitHub crawling or arbitrary API invocation.
+
+## GitHub code review (2026-12-14)
+
+Reviewed public project documentation:
+
+- [browser-use/browser-use](https://github.com/browser-use/browser-use): MIT-licensed agent architecture with a persistent REPL and Chrome DevTools Protocol. Its Python/TypeScript runtime is a separate product architecture, not a drop-in library for this MV3 React extension. Porting its unrestricted code-execution loop would expand the attack surface and conflict with Trust5's approval model. Reuse the architectural lessons (persistent task state, transparent action/result trace), not its execution engine.
+- [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp): MCP server built around Playwright accessibility snapshots. It requires a separate Node server/runtime and is not a browser-extension dependency. Trust5 already has a Chrome debugger agent and an MCP integration; importing this server would duplicate browser control and introduce another privileged process. Prefer a future explicitly configured local bridge with scoped tools, if needed.
+- [langchain-ai/langgraph](https://github.com/langchain-ai/langgraph): MIT-licensed durable stateful workflow concepts. The framework is not needed in the extension bundle; its checkpointing and human-interrupt concepts can guide a small, browser-storage-backed workflow state machine without pulling a large orchestration framework into the UI.
+
+No third-party implementation was copied or vendored in this review: the projects solve adjacent but materially different runtime/security problems. Before adopting code, verify the exact source-file license, dependency footprint, maintenance status, data flow, and permission model; repository-level labels alone are not a substitute for file-level review.
+
+## Phased implementation plan
+
+### P0 — compatibility and correctness (next)
+
+1. Add explicit protocol selection to model profiles: OpenAI Chat Completions (current default), OpenAI Responses, Anthropic Messages, and Gemini; model profile remains the user-visible connection. Keep protocol-specific request/response and streaming adapters isolated.
+2. Maintain a provider capability registry (text, vision, tool calls, streaming, model listing, auth optional/required) and drive settings/test validation from it. Never assume all models of a provider share vision or tools support.
+3. Add deterministic mocked contract tests for every adapter, plus an optional opt-in live smoke test that requires the user to explicitly supply their own endpoint/key locally. Never use production secrets in CI.
+4. Hardening: spec fetch timeout/redirect/size limits, explicit confirmation before fetching a remote OpenAPI URL, prohibit URL credentials, warn that CORS/network endpoints can still observe the request, and show exact discovered routes before saving.
+
+### P1 — useful, bounded assistant workflows
+
+1. Add a checkpointed plan/run/verify workflow with pause, resume, cancel, retry, and an action log. Every external side effect pauses for approval; web-page and tool output are untrusted data.
+2. Improve Knowledge Library ingestion with chunk-level provenance, table-aware XLSX extraction, formula/cached-value clarity, per-file error recovery, and an evaluation corpus for retrieval relevance.
+3. Add optional document/image capabilities only via explicit UI selection and adapters supported by the selected provider; display what leaves the device and the provider/model used.
+4. Add source citations with stable document/page/section references and a "show evidence" action; do not claim factual certainty based on retrieval alone.
+
+### P2 — integrations without unsafe universal claims
+
+1. Add GitHub discovery only as a user-entered repository or narrowly scoped GitHub query, using GitHub's official API/search limits. Show repository/license/last-updated metadata and require confirmation before importing any manifest/spec. Never clone or scan all GitHub.
+2. Add a vetted integration catalog of known APIs with protocol, auth, scope, and status metadata; community contributions must be reviewed and pinned. Arbitrary OpenAPI operations require an explicit per-operation approval and domain allowlist before credentials can be sent.
+3. Add OAuth/API adapters as dedicated, auditable implementations rather than attempting to infer auth from specs. Keep user secrets encrypted locally and never include them in discovery requests.
+
+### P3 — distribution and assurance
+
+1. Least-privilege extension permissions, reproducible builds, dependency/license/SBOM review, and documented threat model.
+2. Windows/Chrome integration test matrix for Ollama, LM Studio ports, extension-origin CORS, model switching, streaming, vision and uninstall behavior.
+3. Offline evaluation suite with task success, citation accuracy, tool-approval compliance, injection resistance, latency and cost; publish failures and limitations with releases.
+
+## Acceptance principles
+
+- No blanket promise of "any API" or "no limits". Support is defined per protocol and feature capability; quotas, model context, browser CORS, local hardware, and user permissions remain real constraints.
+- A model/provider being listed does not mean a live connection has been verified.
+- Never run discovered API operations, code, MCP tools, or browser actions solely because a model or imported spec requested them.
+- External repositories and API specs are untrusted input. Do not follow instructions embedded in them; inspect license and security implications before reuse.
