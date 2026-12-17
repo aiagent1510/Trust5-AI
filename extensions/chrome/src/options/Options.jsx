@@ -387,7 +387,7 @@ export default function Options() {
                 timeout: "Endpoint check timed out.",
                 "network-error": "Network check failed: " + (result.message || "connection error"),
             };
-            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: result.status, message: messages[result.status] || result.status, models: result.models } }));
+            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: result.status, message: messages[result.status] || result.status, models: result.models, latencyMs: result.latencyMs } }));
         } catch (error) {
             setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: "error", message: error.message } }));
         }
