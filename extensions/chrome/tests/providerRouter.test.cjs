@@ -90,15 +90,87 @@ test("OpenAI Responses profile streams output_text delta events", async () => {
     } finally { global.fetch = original; }
 });
 
-test("Responses mode rejects configured MCP model calls before contacting MCP servers", async () => {
+test("Responses MCP function call pauses for per-call approval, executes once, and sends result in next request", async () => {
     const original = global.fetch;
-    let mcpDiscoveryCalls = 0;
-    global.fetch = async () => { throw new Error("Responses mode must reject before provider fetch"); };
+    const profile = { id: "responses-mcp-profile", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+    const server = { id: "mcp1", name: "Test MCP", url: "https://mcp.example/mcp", allowModelUse: true };
+    const values = { provider: "openai", activeModelProfileId: profile.id, mcpServers: [server] };
+    const requests = [];
+    let toolRuns = 0;
+    let approvals = 0;
+    global.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        requests.push({ url: String(url), body });
+        if (requests.length === 1) return new Response('data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"resp-call-1","name":"mcp_mcp1_lookup","arguments":"{\\"query\\":\\"safe\\"}"}}\n\n');
+        return new Response('data: {"type":"response.output_text.delta","delta":"Approved result used"}\n\ndata: {"type":"response.completed"}\n\n');
+    };
     try {
-        const profile = { id: "responses-mcp-profile", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
-        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id, mcpServers: [{ id: "mcp1", allowModelUse: true }] }, { modelProfiles: [profile], openai: "key" }, { listMcpTools: async () => { mcpDiscoveryCalls += 1; return { tools: [] }; } });
-        await assert.rejects(router.chatCompletionStream([{ role: "user", content: "run tool" }]), /MCP model tool calls are not yet supported/);
-        assert.equal(mcpDiscoveryCalls, 0);
+        const router = loadRouter(values, { modelProfiles: [profile], openai: "key" }, {
+            listMcpTools: async () => ({ tools: [{ name: "lookup", description: "Read a record", inputSchema: { type: "object", properties: { query: { type: "string" } } } }] }),
+            callMcpTool: async (_server, name, args) => { toolRuns += 1; assert.equal(name, "lookup"); assert.deepEqual(args, { query: "safe" }); return { data: "ok" }; },
+        });
+        const result = await router.chatCompletionStream([{ role: "user", content: "use lookup" }], () => {}, {
+            onMcpToolApproval: async (details) => { approvals += 1; assert.equal(details.serverId, "mcp1"); assert.equal(details.toolName, "lookup"); assert.deepEqual(details.arguments, { query: "safe" }); return true; },
+        });
+        assert.equal(result, "Approved result used");
+        assert.equal(approvals, 1);
+        assert.equal(toolRuns, 1);
+        assert.equal(requests.length, 2);
+        assert.equal(requests[0].url, "https://api.openai.com/v1/responses");
+        assert.equal(requests[0].body.tools[0].name, "mcp_mcp1_lookup");
+        assert.ok(requests[1].body.input.some((item) => item.type === "function_call" && item.call_id === "resp-call-1"));
+        assert.ok(requests[1].body.input.some((item) => item.type === "function_call_output" && item.call_id === "resp-call-1" && /untrusted data/.test(item.output)));
+    } finally { global.fetch = original; }
+});
+
+test("Responses MCP denial does not invoke the tool and continues with a denial result", async () => {
+    const original = global.fetch;
+    const profile = { id: "responses-mcp-deny", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+    let toolRuns = 0;
+    let requestCount = 0;
+    let followupBody;
+    global.fetch = async (_url, options) => {
+        requestCount += 1;
+        if (requestCount === 2) followupBody = JSON.parse(options.body);
+        return requestCount === 1
+            ? new Response('data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"deny-call","name":"mcp_s1_check","arguments":"{}"}}\n\n')
+            : new Response('data: {"type":"response.output_text.delta","delta":"No tool was run"}\n\ndata: {"type":"response.completed"}\n\n');
+    };
+    try {
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id, mcpServers: [{ id: "s1", name: "Server", url: "https://mcp.example/mcp", allowModelUse: true }] }, { modelProfiles: [profile], openai: "key" }, {
+            listMcpTools: async () => ({ tools: [{ name: "check", inputSchema: { type: "object", properties: {} } }] }),
+            callMcpTool: async () => { toolRuns += 1; return {}; },
+        });
+        const result = await router.chatCompletionStream([{ role: "user", content: "check it" }], () => {}, { onMcpToolApproval: async () => false });
+        assert.equal(result, "No tool was run");
+        assert.equal(toolRuns, 0);
+        assert.equal(requestCount, 2);
+        assert.ok(followupBody.input.some((item) => item.type === "function_call_output" && /user denied/.test(item.output)));
+    } finally { global.fetch = original; }
+});
+
+test("Responses MCP cancellation while approval is pending prevents execution and follow-up requests", async () => {
+    const original = global.fetch;
+    const profile = { id: "responses-mcp-cancel", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+    let calls = 0;
+    let toolRuns = 0;
+    global.fetch = async () => {
+        calls += 1;
+        return new Response('data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"cancel-call","name":"mcp_s1_check","arguments":"{}"}}\n\n');
+    };
+    try {
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id, mcpServers: [{ id: "s1", name: "Server", url: "https://mcp.example/mcp", allowModelUse: true }] }, { modelProfiles: [profile], openai: "key" }, {
+            listMcpTools: async () => ({ tools: [{ name: "check", inputSchema: { type: "object", properties: {} } }] }),
+            callMcpTool: async () => { toolRuns += 1; return {}; },
+        });
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 20);
+        await assert.rejects(router.chatCompletionStream([{ role: "user", content: "check" }], () => {}, {
+            signal: controller.signal,
+            onMcpToolApproval: ({ signal }) => new Promise((resolve) => signal.addEventListener("abort", () => resolve(false), { once: true })),
+        }), /cancelled/i);
+        assert.equal(calls, 1);
+        assert.equal(toolRuns, 0);
     } finally { global.fetch = original; }
 });
 

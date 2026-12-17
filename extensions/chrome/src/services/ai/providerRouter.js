@@ -397,6 +397,7 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
     let buffer = "";
     let complete = "";
     const toolCallParts = new Map();
+    const responsesToolCalls = new Map();
 
     const emit = (chunk) => {
         if (!chunk) return;
@@ -422,6 +423,10 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
         if (protocol === "responses") {
             const parsed = parseResponsesEvent(event);
             emit(parsed.text);
+            if (parsed.toolCall) {
+                if (responsesToolCalls.size >= 10) throw new Error("The Responses API returned too many MCP function calls.");
+                responsesToolCalls.set(parsed.toolCall.id || "responses-call-" + responsesToolCalls.size, parsed.toolCall);
+            }
         } else if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
@@ -453,7 +458,9 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
         if (done) break;
     }
     if (buffer.trim()) parseLine(buffer);
-    const toolCalls = [...toolCallParts.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => call);
+    const toolCalls = protocol === "responses"
+        ? [...responsesToolCalls.values()]
+        : [...toolCallParts.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => call);
     return toolCalls.length ? { content: complete, toolCalls } : complete;
 }
 
@@ -494,8 +501,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         if (key) headers.Authorization = "Bearer " + key;
         const model = modelOverride || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
         if (protocol === "responses") {
-            if (tools.length) throw new Error("MCP model tool calls are not yet supported for the OpenAI Responses protocol. Choose Chat Completions or disable MCP model access for this connection.");
-            body = buildResponsesRequest({ model, messages: history, maxTokens, temperature, stream: true });
+            body = buildResponsesRequest({ model, messages: history, maxTokens, temperature, stream: true, tools });
         } else {
             body = { model, messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true, ...(tools.length ? { tools, tool_choice: "auto" } : {}) };
         }
@@ -559,12 +565,6 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
     let history = normalizeMessages(messages, systemPrompt);
     const activeEndpoint = settings.compatibleEndpoints?.[primary];
-    if (OPENAI_COMPATIBLE_PROVIDERS.has(primary) && activeEndpoint?.protocol === "responses") {
-        const configuredServers = await storageManager.getValue(StorageCategoryEnum.UserData, "mcpServers");
-        if ((Array.isArray(configuredServers) ? configuredServers : []).some((server) => server?.allowModelUse === true)) {
-            throw new Error("MCP model tool calls are not yet supported for the OpenAI Responses protocol. Choose Chat Completions or disable MCP model access for this connection.");
-        }
-    }
     const mcp = await loadModelMcpTools(primary);
     const mcpDefinitions = mcp.definitions;
     if (mcpDefinitions.length) {
@@ -622,6 +622,9 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                     const limitMessage = "I stopped after three approved MCP tool calls for this turn. Ask me to continue if you want more.";
                     onChunk(limitMessage); accumulated += limitMessage;
                     return accumulated;
+                }
+                if (request.protocol === "responses" && result.toolCalls.some((call) => !call.id || !call.function?.name)) {
+                    throw new Error("The Responses API returned a function call without a valid call ID or name; it was not executed.");
                 }
                 const assistantToolCalls = result.toolCalls.map((call) => ({ id: call.id || "call_" + crypto.randomUUID(), type: "function", function: { name: call.function?.name || "", arguments: call.function?.arguments || "{}" } }));
                 history = [...history, { role: "assistant", content: result.content || null, tool_calls: assistantToolCalls }];

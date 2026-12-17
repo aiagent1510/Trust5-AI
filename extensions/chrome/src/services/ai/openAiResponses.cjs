@@ -11,18 +11,25 @@ function responseContent(message) {
     return content;
 }
 
-function buildResponsesRequest({ model, messages, maxTokens, temperature, stream = false }) {
+function buildResponsesRequest({ model, messages, maxTokens, temperature, stream = false, tools = [] }) {
     const system = messages.find((message) => message.role === "system")?.content || "";
     const input = [];
     for (const message of messages) {
         if (message.role === "system") continue;
-        if (message.role === "tool" || (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length)) {
-            throw new Error("OpenAI Responses tool-call history is not supported by this adapter yet. Disable model-requested MCP tools for this connection.");
+        if (message.role === "tool") {
+            if (!message.tool_call_id) throw new Error("OpenAI Responses tool results require a matching call ID.");
+            input.push({ type: "function_call_output", call_id: String(message.tool_call_id), output: String(message.content || "") });
+        } else if (message.role === "assistant" && Array.isArray(message.tool_calls)) {
+            for (const call of message.tool_calls) {
+                if (call?.type !== "function" || !call.id || !call.function?.name) throw new Error("OpenAI Responses function-call history is malformed.");
+                input.push({ type: "function_call", call_id: String(call.id), name: String(call.function.name), arguments: String(call.function.arguments || "{}") });
+            }
+            if (message.content) input.push({ role: "assistant", content: String(message.content) });
+        } else if (["user", "assistant"].includes(message.role)) {
+            input.push(message.role === "assistant"
+                ? { role: "assistant", content: String(message.content || "") }
+                : { role: "user", content: responseContent(message) });
         }
-        if (!["user", "assistant"].includes(message.role)) continue;
-        input.push(message.role === "assistant"
-            ? { role: "assistant", content: String(message.content || "") }
-            : { role: "user", content: responseContent(message) });
     }
     return {
         model,
@@ -31,6 +38,11 @@ function buildResponsesRequest({ model, messages, maxTokens, temperature, stream
         max_output_tokens: maxTokens,
         temperature,
         stream: Boolean(stream),
+        ...(tools.length ? { tools: tools.map((tool) => ({
+            type: "function", name: tool.function.name,
+            description: tool.function.description || "",
+            parameters: tool.function.parameters || { type: "object", properties: {} },
+        })), tool_choice: "auto" } : {}),
     };
 }
 
@@ -44,6 +56,10 @@ function extractResponsesText(response) {
 
 function parseResponsesEvent(event) {
     if (event?.type === "response.output_text.delta" && typeof event.delta === "string") return { text: event.delta };
+    if (event?.type === "response.output_item.done" && event.item?.type === "function_call") {
+        return { text: "", toolCall: { id: event.item.call_id, type: "function", function: { name: event.item.name, arguments: event.item.arguments || "{}" } } };
+    }
+    if (event?.type === "response.function_call_arguments.done") return { text: "", argumentsDone: true };
     if (event?.type === "response.failed") throw new Error(event.response?.error?.message || "OpenAI Responses request failed.");
     if (event?.type === "error") throw new Error(event.message || event.error?.message || "OpenAI Responses stream error.");
     return { text: "" };
