@@ -51,6 +51,7 @@ export const STORAGE_SCHEMA = {
         arena: { description: "Arena API key", defaultValue: "", sensitive: true },
         elevenlabs: { description: "ElevenLabs API key", defaultValue: "", sensitive: true },
         companion_token: { description: "Pairing token for the Windows Companion", defaultValue: "", sensitive: true },
+        mcpServerTokens: { description: "Credentials for configured MCP servers", defaultValue: {}, sensitive: true },
     },
 
     [StorageCategoryEnum.Preferences]: {
@@ -114,6 +115,10 @@ export const STORAGE_SCHEMA = {
             defaultValue: [],
             sensitive: false,
         },
+        pinnedWorkflows: { description: "User-saved reusable workflows", defaultValue: [], sensitive: false },
+        userSkills: { description: "User-authored assistant skills", defaultValue: [], sensitive: false },
+        userAgents: { description: "User-authored assistant profiles", defaultValue: [], sensitive: false },
+        mcpServers: { description: "Configured MCP tool servers", defaultValue: [], sensitive: false },
     },
 };
 
