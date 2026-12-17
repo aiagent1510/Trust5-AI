@@ -95,6 +95,35 @@ function resolveWorkbookSheets(archive) {
     });
 }
 
+function xmlBlocks(xml, name) {
+    const pattern = new RegExp(`<(?:(?:[\\w.-]+):)?${name}\\b[^>]*>([\\s\\S]*?)<\\/(?:(?:[\\w.-]+):)?${name}\\s*>`, "gi");
+    return [...String(xml || "").matchAll(pattern)].map((match) => match[1]);
+}
+
+function decodeXmlText(value) {
+    return String(value || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+}
+
+export function extractChartSummaries(archive) {
+    return Object.entries(archive || {}).filter(([name]) => /^xl\/charts\/chart\d+\.xml$/i.test(name)).sort(([a], [b]) => a.localeCompare(b)).map(([name, bytes], chartIndex) => {
+        const xml = strFromU8(bytes);
+        const titleBlock = xmlBlocks(xml, "title")[0] || "";
+        const title = xmlBlocks(titleBlock, "t").map(decodeXmlText).join(" ").trim() || `Chart ${chartIndex + 1}`;
+        const series = xmlBlocks(xml, "ser").map((ser, seriesIndex) => {
+            const title = xmlBlocks(ser, "tx")[0] || "";
+            const seriesName = xmlBlocks(title, "v").map(decodeXmlText).join(" ").trim() || `Series ${seriesIndex + 1}`;
+            const category = xmlBlocks(ser, "cat")[0] || xmlBlocks(ser, "xVal")[0] || "";
+            const values = xmlBlocks(ser, "val")[0] || xmlBlocks(ser, "yVal")[0] || "";
+            const categoryFormula = xmlBlocks(category, "f").map(decodeXmlText).join(", ");
+            const valueFormula = xmlBlocks(values, "f").map(decodeXmlText).join(", ");
+            const categoryValues = xmlBlocks(category, "v").map(decodeXmlText).filter(Boolean);
+            const dataValues = xmlBlocks(values, "v").map(decodeXmlText).filter(Boolean);
+            return `Series ${seriesIndex + 1}: ${seriesName}${categoryFormula ? `; categories from ${categoryFormula}` : ""}${categoryValues.length ? `; categories: ${categoryValues.slice(0, 40).join(", ")}` : ""}${valueFormula ? `; values from ${valueFormula}` : ""}${dataValues.length ? `; values: ${dataValues.slice(0, 40).join(", ")}` : ""}`;
+        });
+        return `[Embedded chart: ${title} (${name})]\n${series.length ? series.join("\n") : "Chart layout found; no cached series data was available."}`;
+    });
+}
+
 function extractXlsx(bytes) {
     const archive = unzipSync(bytes);
     const sharedStrings = [];
@@ -106,7 +135,7 @@ function extractXlsx(bytes) {
     }
     const sheets = resolveWorkbookSheets(archive).filter((sheet) => archive[sheet.path]);
     if (!sheets.length) throw new Error("No worksheets were found in this Excel workbook.");
-    return sheets.map((sheet) => {
+    const sheetTexts = sheets.map((sheet) => {
         const doc = xmlDocument(archive[sheet.path]);
         const rows = Array.from(doc.getElementsByTagName("row")).map((row) => {
             const cells = Array.from(row.getElementsByTagName("c")).map((cell) => {
@@ -126,6 +155,7 @@ function extractXlsx(bytes) {
         }).filter(Boolean);
         return "[Worksheet: " + sheet.name + "]\n" + rows.join("\n");
     }).join("\n\n");
+    return [sheetTexts, ...extractChartSummaries(archive)].filter(Boolean).join("\n\n");
 }
 
 async function extractPdf(bytes) {
