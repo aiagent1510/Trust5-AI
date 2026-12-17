@@ -658,3 +658,37 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     }
     throw lastError || new Error("No eligible AI provider is available. Check your failover settings and configured API keys.");
 }
+
+
+// Compatibility helpers retained for the full settings workspace.
+export async function listCompatibleModels(baseUrl, apiKeyOverride = "", providerName = "OpenAI-compatible") {
+    return listProviderModels({
+        id: "settings-discovery",
+        name: String(providerName || "OpenAI-compatible"),
+        provider: "openai-compatible",
+        baseUrl: String(baseUrl || "http://localhost:1234/v1"),
+        model: "custom-model",
+    }, apiKeyOverride);
+}
+
+export async function deleteOllamaModel(baseUrl, modelName) {
+    const name = String(modelName || "").trim();
+    if (!name) throw new Error("Select an Ollama model to delete.");
+    const url = trimSlash(baseUrl || DEFAULTS.ollamaBaseUrl) + "/api/delete";
+    let response;
+    try {
+        response = await fetch(url, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+    } catch (error) {
+        throw new Error("Cannot reach Ollama to delete the model: " + error.message);
+    }
+    if (!response.ok) {
+        const detail = await response.text();
+        if (response.status === 403) throw ollama403Help();
+        throw new Error("Ollama model deletion failed (" + response.status + "): " + detail.slice(0, 500));
+    }
+    return true;
+}
