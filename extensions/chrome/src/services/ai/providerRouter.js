@@ -152,12 +152,17 @@ export async function getProviderSettings() {
     // The selected profile is authoritative for every assistant chat request.
     // Legacy provider/model preferences remain available only when no valid profile is selected.
     const selectedProfile = resolveActiveModelProfile(profiles, activeId);
+    const rawSelectedProfile = Array.isArray(profiles) ? profiles.find((item) => item && String(item.id) === String(activeId)) : null;
     const applied = applyModelProfile(settings, selectedProfile);
     // Profile-scoped keys live in the encrypted ApiKeys store, never in
     // modelProfiles preferences. This lets multiple custom/free providers
     // keep independent credentials while preserving legacy provider keys.
     const activeProfileApiKey = selectedProfile ? await apiKey("profile:" + selectedProfile.id) : "";
-    return { ...applied, activeProfileApiKey: String(activeProfileApiKey || "") };
+    return {
+        ...applied,
+        activeProfileApiKey: String(activeProfileApiKey || ""),
+        activeProfileUsesScopedKey: Boolean(rawSelectedProfile?.freeApiSlug),
+    };
 }
 
 export async function listOllamaModels(baseUrl) {
@@ -342,7 +347,9 @@ export async function chatCompletion(messages, overrides = {}) {
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const key = settings.activeProfileApiKey || (keyName ? await apiKey(keyName) : "");
+        const key = settings.activeProfileUsesScopedKey
+            ? settings.activeProfileApiKey
+            : settings.activeProfileApiKey || (keyName ? await apiKey(keyName) : "");
         if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
