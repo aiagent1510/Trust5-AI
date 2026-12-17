@@ -10,12 +10,15 @@ test("cross-platform artifact comparer accepts byte-identical clean-build ZIPs",
     try {
         for (const platform of ["linux", "windows"]) {
             const dir = path.join(root, platform);
-            fs.mkdirSync(dir);
+            fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
             fs.writeFileSync(path.join(dir, "extension.zip"), "stable archive bytes");
+            fs.writeFileSync(path.join(dir, "dist", "manifest.json"), "stable manifest");
+            fs.writeFileSync(path.join(dir, "dist", "bundle.js"), "stable bundle");
         }
         const report = compareBuildArtifacts(root);
         assert.equal(report.identical, true);
         assert.equal(report.files.length, 2);
+        assert.deepEqual(report.fileDifferences, []);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -29,6 +32,13 @@ test("cross-platform artifact comparer fails when a platform build differs or is
         fs.writeFileSync(path.join(linux, "extension.zip"), "linux");
         assert.throws(() => compareBuildArtifacts(root), /at least two/);
         fs.writeFileSync(path.join(windows, "extension.zip"), "windows");
-        assert.equal(compareBuildArtifacts(root).identical, false);
+        fs.mkdirSync(path.join(linux, "dist"));
+        fs.mkdirSync(path.join(windows, "dist"));
+        for (const platform of [linux, windows]) fs.writeFileSync(path.join(platform, "dist", "manifest.json"), "same");
+        fs.writeFileSync(path.join(linux, "dist", "bundle.js"), "linux bundle");
+        fs.writeFileSync(path.join(windows, "dist", "bundle.js"), "windows bundle");
+        const report = compareBuildArtifacts(root);
+        assert.equal(report.identical, false);
+        assert.deepEqual(report.fileDifferences.map((item) => item.file), ["bundle.js"]);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

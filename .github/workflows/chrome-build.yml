@@ -40,7 +40,7 @@ jobs:
         working-directory: extensions/chrome
         run: npm run package:zip
       - name: Upload unpacked extension and install ZIP
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: trust5-chrome-extension
           path: |

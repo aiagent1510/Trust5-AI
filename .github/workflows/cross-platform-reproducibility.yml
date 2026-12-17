@@ -14,6 +14,8 @@ jobs:
   clean-build:
     name: Clean extension build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      TZ: UTC
     strategy:
       fail-fast: false
       matrix:
@@ -35,10 +37,12 @@ jobs:
         working-directory: extensions/chrome
         run: npm run package:zip
       - name: Upload platform ZIP
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: trust5-clean-build-${{ matrix.os }}
-          path: artifacts/Trust5-Chrome-Extension-Test.zip
+          path: |
+            extensions/chrome/dist/
+            artifacts/Trust5-Chrome-Extension-Test.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -51,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v6
         with:
           pattern: trust5-clean-build-*
           path: downloads
