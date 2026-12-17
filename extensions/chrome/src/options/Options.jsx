@@ -215,6 +215,7 @@ export default function Options() {
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
                 }
                 setSettings(loaded);
+                setFreeApiBenchmarks(prefs.freeApiBenchmarkHistory && typeof prefs.freeApiBenchmarkHistory === "object" ? prefs.freeApiBenchmarkHistory : {});
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
                 for (const field of keyFields) {
@@ -404,6 +405,9 @@ export default function Options() {
         try {
             const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
             setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+            const history = await storageManager.getValue(C.Preferences, "freeApiBenchmarkHistory") || {};
+            history[entry.id] = { ...(history[entry.id] || {}), [freeApiTask]: result };
+            await storageManager.setValue(C.Preferences, "freeApiBenchmarkHistory", history);
             setFreeApiStatus(entry.name + ": " + (result.passed ? "task benchmark passed" : result.message || result.status) + (result.latencyMs ? " · " + result.latencyMs + " ms" : ""));
             if (freeApiAutoSelect && result.passed) {
                 const refreshed = { ...freeApiBenchmarks, [entry.id]: { ...(freeApiBenchmarks[entry.id] || {}), [freeApiTask]: result } };
@@ -439,6 +443,7 @@ export default function Options() {
                 if (result.passed) passed += 1;
             }
             setFreeApiBenchmarks(refreshed);
+            await storageManager.setValue(C.Preferences, "freeApiBenchmarkHistory", refreshed);
             setFreeApiStatus("Finished " + candidates.length + " real " + freeApiTasks[freeApiTask].label + " probes; " + passed + " passed. Scores now include benchmark evidence.");
             if (freeApiAutoSelect) {
                 const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => candidates.some((item) => item.id === candidate.id) && candidate.ranking.benchmarkPassed);
