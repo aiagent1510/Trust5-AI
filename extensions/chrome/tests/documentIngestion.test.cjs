@@ -5,14 +5,15 @@ const path = require("node:path");
 const Module = require("node:module");
 const babel = require("@babel/core");
 
-function loadIngestion(pdfPages) {
+function loadIngestion(pdfPages, ocrText = "") {
     const source = fs.readFileSync(path.join(__dirname, "../src/services/files/documentIngestion.js"), "utf8");
     const compiled = babel.transformSync(source, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
     const mod = new Module(path.join(__dirname, "documentIngestion.generated.cjs"), module);
     mod.filename = path.join(__dirname, "documentIngestion.generated.cjs"); mod.paths = module.paths;
     mod.require = (id) => {
         if (id === "fflate") return { unzipSync: () => ({}), strFromU8: () => "" };
-        if (id === "pdfjs-dist/legacy/build/pdf.mjs") return { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: pdfPages.length, getPage: async (page) => ({ getTextContent: async () => ({ items: pdfPages[page - 1] }), cleanup() {} }) }) }) };
+        if (id === "pdfjs-dist/legacy/build/pdf.mjs") return { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: pdfPages.length, getPage: async (page) => ({ getTextContent: async () => ({ items: pdfPages[page - 1] }), getViewport: () => ({ width: 600, height: 800 }), render: async () => ({ promise: Promise.resolve() }), cleanup() {} }), destroy: async () => {} }) }) };
+        if (id === "tesseract.js") return { OEM: { LSTM_ONLY: 1 }, createWorker: async (_language, _oem, options) => ({ options, recognize: async () => ({ data: { text: ocrText } }), terminate: async () => {} }) };
         return require(id);
     };
     mod._compile(compiled, mod.filename);
@@ -24,13 +25,25 @@ function pdfFile(itemsByPage) {
 }
 
 test("PDF ingestion extracts selectable text page by page and preserves line breaks", async () => {
-    const extract = loadIngestion([[{ str: "First line", hasEOL: true }, { str: "Second line" }], [{ str: "Page two" }]]);
-    const result = await extract(pdfFile());
-    assert.match(result, /\[PDF page 1\]\nFirst line\nSecond line/);
-    assert.match(result, /\[PDF page 2\]\nPage two/);
+    const originalChrome = global.chrome;
+    const originalDocument = global.document;
+    global.chrome = { runtime: { getURL: (asset) => "chrome-extension://trust5/" + asset } };
+    global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({}) }) };
+    try {
+        const extract = loadIngestion([[{ str: "First line", hasEOL: true }, { str: "Second line" }], [{ str: "This is the second page text with enough words." }]]);
+        const result = await extract(pdfFile());
+        assert.match(result, /\[PDF page 1\]\nFirst line\nSecond line/);
+        assert.match(result, /\[PDF page 2\]\nThis is the second page text/);
+    } finally { global.chrome = originalChrome; global.document = originalDocument; }
 });
 
-test("PDF ingestion gives a clear message for scanned PDFs with no text layer", async () => {
-    const extract = loadIngestion([[]]);
-    await assert.rejects(extract(pdfFile()), /no selectable text.*scanned image.*OCR is not available/i);
+test("scanned PDF pages are OCRed locally and returned with page labels", async () => {
+    const originalChrome = global.chrome;
+    const originalDocument = global.document;
+    global.chrome = { runtime: { getURL: (asset) => "chrome-extension://trust5/" + asset } };
+    global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ({}) }) };
+    try {
+        const extract = loadIngestion([[]], "Text recognized offline");
+        assert.equal(await extract(pdfFile()), "[PDF page 1]\nText recognized offline");
+    } finally { global.chrome = originalChrome; global.document = originalDocument; }
 });

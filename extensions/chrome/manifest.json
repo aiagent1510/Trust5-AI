@@ -1,6 +1,9 @@
 {
     "manifest_version": 3,
     "name": "Trust5 AI Assistant",
+    "content_security_policy": {
+        "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'"
+    },
     "description": "Your private AI assistant with local and online model support",
     "version": "0.1.0",
     "icons": {

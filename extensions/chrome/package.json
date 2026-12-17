@@ -12,11 +12,13 @@
     "license": "Apache-2.0",
     "dependencies": {
         "@anthropic-ai/sdk": "^0.40.1",
+        "@tesseract.js-data/eng": "^1.0.0",
         "fflate": "^0.8.4",
         "pdfjs-dist": "^6.5.438",
         "react": "^18.0.0",
         "react-dom": "^18.0.0",
-        "retry": "^0.13.1"
+        "retry": "^0.13.1",
+        "tesseract.js": "^6.0.1"
     },
     "devDependencies": {
         "@babel/core": "^7.26.0",

@@ -39,6 +39,12 @@ module.exports = {
                 { from: "src/options.html", to: "options.html" },
                 { from: "images", to: "images" },
                 { from: "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", to: "pdf.worker.mjs" },
+                { from: "node_modules/tesseract.js/dist/worker.min.js", to: "tesseract/worker.min.js" },
+                { from: "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js", to: "tesseract/tesseract-core-simd-lstm.wasm.js" },
+                { from: "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", to: "tesseract/lang-data/eng.traineddata.gz" },
+                { from: "node_modules/tesseract.js/LICENSE.md", to: "tesseract/licenses/tesseract.js-LICENSE.md" },
+                { from: "node_modules/tesseract.js-core/LICENSE", to: "tesseract/licenses/tesseract.js-core-LICENSE" },
+                { from: "node_modules/@tesseract.js-data/eng/README.md", to: "tesseract/licenses/eng-data-README.md" },
                 {
                     from: "manifest.json",
                     to: "manifest.json",

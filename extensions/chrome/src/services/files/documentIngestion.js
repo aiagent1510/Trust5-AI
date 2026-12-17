@@ -1,5 +1,6 @@
 import { unzipSync, strFromU8 } from "fflate";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import { createWorker, OEM } from "tesseract.js";
 
 const TEXT_EXTENSIONS = new Set([
     "txt", "md", "markdown", "csv", "tsv", "json", "xml", "html", "htm",
@@ -135,23 +136,60 @@ async function extractPdf(bytes) {
     const pdf = await loadingTask.promise;
     const pages = [];
     let totalCharacters = 0;
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-        const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        let line = "";
-        const lines = [];
-        for (const item of content.items || []) {
-            if (typeof item.str !== "string") continue;
-            line += item.str;
-            if (item.hasEOL) { if (line.trim()) lines.push(line.trim()); line = ""; }
+    let ocrPages = 0;
+    let ocrWorker = null;
+    const maxOcrPages = 100;
+    try {
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            const page = await pdf.getPage(pageNumber);
+            const content = await page.getTextContent();
+            let line = "";
+            const lines = [];
+            for (const item of content.items || []) {
+                if (typeof item.str !== "string") continue;
+                line += item.str;
+                if (item.hasEOL) { if (line.trim()) lines.push(line.trim()); line = ""; }
+            }
+            if (line.trim()) lines.push(line.trim());
+            let text = lines.join("\n");
+            // OCR short/empty text layers: these pages are commonly scans or image-only forms.
+            if (text.replace(/\s/g, "").length < 24) {
+                if (ocrPages >= maxOcrPages) throw new Error(`This PDF needs OCR on more than ${maxOcrPages} pages. Split it into smaller PDFs and retry.`);
+                if (!ocrWorker) {
+                    if (typeof document === "undefined" || typeof chrome === "undefined" || !chrome.runtime?.getURL) throw new Error("Local OCR requires the Trust5 Chrome extension page.");
+                    ocrWorker = await createWorker("eng", OEM.LSTM_ONLY, {
+                        workerPath: chrome.runtime.getURL("tesseract/worker.min.js"),
+                        corePath: chrome.runtime.getURL("tesseract/tesseract-core-simd-lstm.wasm.js"),
+                        langPath: chrome.runtime.getURL("tesseract/lang-data"),
+                        workerBlobURL: false,
+                        gzip: true,
+                        cacheMethod: "none",
+                        logger: () => {},
+                    });
+                }
+                const viewport = page.getViewport({ scale: 1 });
+                const scale = Math.min(2, 2200 / Math.max(viewport.width, viewport.height, 1));
+                const renderViewport = page.getViewport({ scale: Math.max(0.5, scale) });
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.ceil(renderViewport.width);
+                canvas.height = Math.ceil(renderViewport.height);
+                const context = canvas.getContext("2d", { willReadFrequently: true });
+                if (!context) throw new Error("Could not create a canvas for local PDF OCR.");
+                await page.render({ canvasContext: context, viewport: renderViewport }).promise;
+                const recognized = await ocrWorker.recognize(canvas);
+                text = String(recognized?.data?.text || "").trim() || text;
+                canvas.width = 0; canvas.height = 0;
+                ocrPages += 1;
+            }
+            totalCharacters += text.replace(/\s/g, "").length;
+            if (text) pages.push("[PDF page " + pageNumber + "]\n" + text);
+            page.cleanup?.();
         }
-        if (line.trim()) lines.push(line.trim());
-        const text = lines.join("\n");
-        totalCharacters += text.length;
-        if (text) pages.push("[PDF page " + pageNumber + "]\n" + text);
-        page.cleanup?.();
+    } finally {
+        if (ocrWorker) await ocrWorker.terminate();
+        await pdf.destroy?.();
     }
-    if (!totalCharacters) throw new Error("This PDF has no selectable text. It may be a scanned image; OCR is not available for scanned PDFs yet.");
+    if (!totalCharacters) throw new Error("No readable text was extracted from this PDF. For scanned pages, local English OCR ran but could not recognize text.");
     return pages.join("\n\n");
 }
 
