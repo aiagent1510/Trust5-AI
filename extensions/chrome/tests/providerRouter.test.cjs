@@ -66,6 +66,15 @@ test("Ollama 403 explains how to allow this extension origin without opening Oll
     } finally { global.fetch = originalFetch; global.chrome = originalChrome; }
 });
 
+test("LM Studio connection failures include endpoint, server-start and origin diagnostics", async () => {
+    const original = global.fetch;
+    global.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    try {
+        const router = loadRouter();
+        await assert.rejects(router.listCompatibleModels("http://127.0.0.1:1234/v1", "", "LM Studio"), /Could not reach LM Studio at http:\/\/127\.0\.0\.1:1234.*Local Server.*port 1234.*Failed to fetch/s);
+    } finally { global.fetch = original; }
+});
+
 test("Ollama model removal uses the documented delete endpoint and selected model name", async () => {
     const original = global.fetch;
     let request;

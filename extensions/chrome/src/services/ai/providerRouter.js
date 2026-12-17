@@ -40,8 +40,14 @@ function ollamaForbiddenError() {
     return new Error(`Ollama is rejecting the Trust5 browser extension origin (HTTP 403). Allow this exact origin in OLLAMA_ORIGINS: ${origin}. Windows: in PowerShell, preserve your existing user entries with $old=[Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS','User'); $new=(($old -split ',') + '${origin}' | Where-Object { $_ } | Select-Object -Unique) -join ','; [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS',$new,'User'). Fully quit and restart Ollama (and Trust5). Diagnostic: open ${trimSlash(DEFAULTS.ollamaBaseUrl)}/api/tags in a browser tab; if that works but Trust5 gets 403, the extension origin is not allowed. Keep Ollama bound to localhost.`);
 }
 
-function assertOllamaResponse(response) {
-    if (response.status === 403) throw ollamaForbiddenError();
+function localConnectionError(label, url, cause) {
+    let origin = "the configured local server";
+    try { origin = new URL(url).origin; } catch (_) { /* retain generic endpoint */ }
+    if (/LM Studio/i.test(label)) {
+        return new Error(`Could not reach LM Studio at ${origin}. In LM Studio, open Developer → Local Server, start the server, load a model, and confirm its OpenAI-compatible endpoint is on port 1234. If the server is running, check that Chrome extension requests are allowed by its local-server security/CORS settings. Browser diagnostic: open ${origin}/v1/models; this checks the server endpoint, but a successful browser-tab request alone does not prove extension-origin access. Original error: ${cause?.message || "connection failed"}`);
+    }
+    if (/Ollama/i.test(label)) return new Error(`Could not reach Ollama at ${origin}. Confirm Ollama is running and listening on this address; for HTTP 403, allow the exact Trust5 extension origin in OLLAMA_ORIGINS and restart Ollama. Original error: ${cause?.message || "connection failed"}`);
+    return new Error(`Could not connect to ${label} at ${origin}: ${cause?.message || "connection failed"}`);
 }
 
 const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "lmstudio"]);
@@ -69,9 +75,7 @@ async function requestJson(url, options, label) {
     try {
         response = await fetch(url, options);
     } catch (error) {
-        if (label === "Ollama") {
-            throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
-        }
+        if (/Ollama|LM Studio/i.test(label)) throw localConnectionError(label, url, error);
         throw new Error("Could not connect to " + label + ": " + error.message);
     }
     const raw = await response.text();
@@ -581,7 +585,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                     });
                 } catch (error) {
                     if (error?.name === "AbortError") throw error;
-                    if (provider === "ollama") throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
+                    if (provider === "ollama" || provider === "lmstudio" || (provider === "openai-compatible" && /localhost|127\.0\.0\.1|\[::1\]/i.test(request.url))) throw localConnectionError(provider === "ollama" ? "Ollama" : provider === "lmstudio" ? "LM Studio" : "Local OpenAI-compatible server", request.url, error);
                     throw new Error("Could not connect to " + provider + ": " + error.message);
                 }
                 const result = await consumeProviderStream(response, provider, (chunk) => {

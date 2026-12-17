@@ -288,15 +288,33 @@ export default function Options() {
     };
     const refreshProfileModels = async (profile) => {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Checking " + (providerPresets[profile.provider]?.label || profile.provider) + "…" }));
-        try {
-            const found = profile.provider === "ollama"
-                ? await listOllamaModels(profile.baseUrl)
-                : await listCompatibleModels(profile.baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
-            if (!found.length) throw new Error("The server responded but returned no models.");
-            setProfileModels((current) => ({ ...current, [profile.id]: found }));
-            updateModelProfile(profile.id, { model: found[0].name });
-            setProfileStatus((current) => ({ ...current, [profile.id]: "Connected · " + found.length + " model(s) found. Selected " + found[0].name }));
-        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not discover models: " + error.message })); }
+        const candidates = [profile.baseUrl].filter(Boolean);
+        if (["ollama", "lmstudio", "openai-compatible"].includes(profile.provider)) {
+            try {
+                const configured = new URL(profile.baseUrl || (profile.provider === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1"));
+                if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(configured.hostname)) {
+                    const port = configured.port || (profile.provider === "ollama" ? "11434" : "1234");
+                    for (const host of ["localhost", "127.0.0.1"]) {
+                        const candidate = new URL(configured.toString()); candidate.hostname = host; candidate.port = port;
+                        if (!candidates.includes(candidate.toString().replace(/\/$/, ""))) candidates.push(candidate.toString().replace(/\/$/, ""));
+                    }
+                }
+            } catch (_) { /* the request below returns a clear invalid endpoint error */ }
+        }
+        const failures = [];
+        for (const baseUrl of [...new Set(candidates)]) {
+            try {
+                const found = profile.provider === "ollama"
+                    ? await listOllamaModels(baseUrl)
+                    : await listCompatibleModels(baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
+                if (!found.length) { failures.push(baseUrl + ": server responded but returned no loaded models"); continue; }
+                setProfileModels((current) => ({ ...current, [profile.id]: found }));
+                updateModelProfile(profile.id, { baseUrl, model: found[0].name });
+                setProfileStatus((current) => ({ ...current, [profile.id]: "Connected at " + baseUrl + " · " + found.length + " model(s) found. Selected " + found[0].name }));
+                return;
+            } catch (error) { failures.push(baseUrl + ": " + error.message); }
+        }
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Model discovery failed. " + failures.join(" | ") }));
     };
 
     const updateCompatibleEndpoint = (key, value) => setSettings((current) => {
@@ -688,7 +706,7 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
-                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{providerPresets[profile.provider]?.label || profile.provider}{profile.model ? " · " + profile.model : " · model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
+                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
                             <div className="trust5-profile-fields">
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
