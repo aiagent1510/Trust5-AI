@@ -2,6 +2,30 @@
 
 Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 project. This repository is the independent Trust5 development fork; the upstream project and the live Trust5 website are not modified by work here.
 
+## Live Free API Finder
+
+Trust5 can refresh a live catalogue of free-tier LLM API providers from the public
+[free-llm-api-hub dataset](https://github.com/pacocartones/free-llm-api-hub).
+The catalogue includes source verification dates, model IDs, rate-limit notes,
+signup links, card requirements and commercial-use caveats. Trust5 filters this
+to text providers that declare OpenAI-compatible inference endpoints.
+
+The finder can check whether a provider's `/models` endpoint is online, requires
+a key, is rate-limited, or is unavailable. An endpoint check is not proof that
+chat completions or tool calling work: after adding a provider, enter your own
+key from its official signup page, refresh its models, and run Trust5's
+connection test. Model capability tests remain separate.
+
+**Trust5 does not harvest API keys from GitHub.** Public repositories are used
+only as metadata sources; exposed credentials in commits, gists or issue
+threads are not collected, tested or added. Keys are supplied by the user and
+stored in the encrypted API-key store. Free quotas are provider-controlled and
+may change or prohibit certain uses. Read the linked provider terms before
+using a free tier, especially for commercial or UK/EU-facing services.
+
+The dataset is MIT-licensed; Trust5 consumes its published JSON feed at runtime
+and does not bundle its provider records. Source: [pacocartones/free-llm-api-hub](https://github.com/pacocartones/free-llm-api-hub).
+
 ## Current build
 
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
