@@ -1,5 +1,7 @@
 .user-message {
     display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     justify-content: flex-end;
     margin-bottom: 8px;
 }
@@ -18,6 +20,7 @@
 }
 
 .user-shared-frame{display:block;max-width:min(100%,420px);max-height:280px;object-fit:contain;margin-top:8px;border-radius:9px;border:1px solid rgba(0,0,0,.18)}
+.trust5-knowledge-evidence{max-width:86%;margin-top:5px;color:#b9c7d3;font-size:11px;text-align:left}.trust5-knowledge-evidence summary{cursor:pointer}.trust5-knowledge-evidence ul{margin:7px 0;padding:8px 12px;max-height:260px;overflow:auto;background:#17212b;border:1px solid #344250;border-radius:9px;list-style:none}.trust5-knowledge-evidence li+li{border-top:1px solid #344250;margin-top:8px;padding-top:8px}.trust5-knowledge-evidence strong{color:#d6e3ed}.trust5-knowledge-evidence p{max-height:110px;overflow:auto;margin:5px 0 0;white-space:pre-wrap;color:#aebbc8}
 
 .sidekick-message {
     display: flex;

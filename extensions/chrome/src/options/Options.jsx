@@ -10,8 +10,10 @@ import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../s
 import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
+import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities } = providerCapabilities;
+const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 
 const defaults = {
@@ -135,6 +137,7 @@ export default function Options() {
     const [profileStatus, setProfileStatus] = useState({});
     const [profileModels, setProfileModels] = useState({});
     const [discoveredSpecs, setDiscoveredSpecs] = useState({});
+    const [githubCandidates, setGithubCandidates] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -276,6 +279,39 @@ export default function Options() {
             if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
         } catch (error) { setStatus("Could not remove model profile: " + error.message); }
     };
+    const discoverGitHubSpecs = async (profile) => {
+        let repo;
+        try { repo = parsePublicGitHubRepoUrl(profile.githubRepoUrl); }
+        catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: error.message })); return; }
+        if (!window.confirm(`Trust5 will query the public GitHub API for repository metadata and root files at ${repo.htmlUrl}. No GitHub token or provider key will be sent. GitHub will see these requests. Trust5 will only list candidate OpenAPI JSON files and will not download or execute them yet. Continue?`)) return;
+        setBusy(true);
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Checking this public GitHub repository…" }));
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10_000);
+        try {
+            const requestOptions = { method: "GET", headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal };
+            const [repoResponse, contentsResponse] = await Promise.all([
+                fetch(repo.apiBase, requestOptions),
+                fetch(repo.apiBase + "/contents", requestOptions),
+            ]);
+            if (!repoResponse.ok) throw new Error(`GitHub repository metadata request returned HTTP ${repoResponse.status}${repoResponse.status === 403 ? " (check public API rate limits)" : ""}.`);
+            if (!contentsResponse.ok) throw new Error(`GitHub root listing returned HTTP ${contentsResponse.status}${contentsResponse.status === 403 ? " (check public API rate limits)" : ""}.`);
+            const [metadataText, contentsText] = await Promise.all([readResponseTextLimited(repoResponse, 1_000_000), readResponseTextLimited(contentsResponse, 1_000_000)]);
+            const metadata = JSON.parse(metadataText);
+            const contents = JSON.parse(contentsText);
+            const candidates = findOpenApiSpecCandidates(contents);
+            setGithubCandidates((current) => ({ ...current, [profile.id]: { repoUrl: repo.htmlUrl, license: metadata.license?.spdx_id || metadata.license?.name || "Not declared", updatedAt: metadata.pushed_at || "Unknown", candidates } }));
+            setProfileStatus((current) => ({ ...current, [profile.id]: candidates.length ? `Found ${candidates.length} candidate OpenAPI JSON file(s) at the repository root. Select one to place its raw URL in the spec field; it will only be fetched after the separate scan confirmation.` : "No recognized OpenAPI JSON files found at this repository root. Trust5 did not recursively crawl the repository." }));
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "GitHub discovery failed: " + (error.name === "AbortError" ? "request timed out after 10 seconds." : error.message) })); }
+        finally { clearTimeout(timeoutId); setBusy(false); }
+    };
+
+    const chooseGitHubSpec = (profile, candidate) => {
+        if (!candidate || !githubCandidates[profile.id]) return;
+        updateModelProfile(profile.id, { openApiSpecUrl: candidate.downloadUrl });
+        setProfileStatus((current) => ({ ...current, [profile.id]: `Selected ${candidate.path}. Press Scan API spec to fetch and review its contents.` }));
+    };
+
     const scanOpenApiSpec = async (profile) => {
         let target;
         try { target = safeHttpUrl(profile.openApiSpecUrl); }
@@ -822,12 +858,16 @@ export default function Options() {
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
                                 {profile.provider !== "anthropic" && profile.provider !== "gemini" && <label>Server / API URL<input value={profile.baseUrl || ""} onChange={(e) => updateModelProfile(profile.id, { baseUrl: e.target.value })} placeholder={providerPresets[profile.provider]?.baseUrl || "https://your-compatible-server/v1"} /></label>}
                                 {["openai", "openai-compatible"].includes(profile.provider) && <label>API protocol<select value={profile.protocol || "chat-completions"} onChange={(e) => updateModelProfile(profile.id, { protocol: e.target.value })}><option value="chat-completions">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option></select><small>Responses mode calls /responses. MCP model tool calls are not available in this mode yet.</small></label>}
-                                {compatibleProviderNames.has(profile.provider) && <label>OpenAPI JSON spec URL · optional<input value={profile.openApiSpecUrl || ""} onChange={(e) => updateModelProfile(profile.id, { openApiSpecUrl: e.target.value })} placeholder="https://provider.example/openapi.json" /></label>}
+                                {compatibleProviderNames.has(profile.provider) && <>
+                                    <label>OpenAPI JSON spec URL · optional<input value={profile.openApiSpecUrl || ""} onChange={(e) => updateModelProfile(profile.id, { openApiSpecUrl: e.target.value })} placeholder="https://provider.example/openapi.json" /></label>
+                                    <label>Public GitHub repository · optional<input value={profile.githubRepoUrl || ""} onChange={(e) => updateModelProfile(profile.id, { githubRepoUrl: e.target.value })} placeholder="https://github.com/owner/repository" /></label>
+                                </>}
                                 <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
                                 {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {profile.protocol === "responses" ? "OpenAI Responses" : caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools && profile.protocol !== "responses" ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
                                 {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
                             </div>
-                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
+                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <><button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button><button type="button" className="secondary" onClick={() => discoverGitHubSpecs(profile)} disabled={busy || !profile.githubRepoUrl?.trim()}>Discover GitHub spec</button></>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
+                            {githubCandidates[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Public GitHub repository reviewed: {githubCandidates[profile.id].repoUrl}</strong><span>License: {githubCandidates[profile.id].license} · Last pushed: {githubCandidates[profile.id].updatedAt}</span>{githubCandidates[profile.id].candidates.length ? githubCandidates[profile.id].candidates.map((candidate) => <button key={candidate.downloadUrl} type="button" className="secondary" onClick={() => chooseGitHubSpec(profile, candidate)}>Select spec: {candidate.path}</button>) : <span>No recognized root-level OpenAPI JSON files. Nested repositories are not crawled.</span>}</div>}
                             {discoveredSpecs[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Detected: {discoveredSpecs[profile.id].title}</strong><span>POST {discoveredSpecs[profile.id].chatPath} · base URL: {discoveredSpecs[profile.id].baseUrl} · GET /models: {discoveredSpecs[profile.id].modelDiscovery ? "documented" : "not found"}</span><button type="button" className="secondary" onClick={() => applyDiscoveredSpec(profile)}>Use endpoint</button></div>}
                         </article>)}
                         <div className="trust5-add-model-row"><select aria-label="Provider for new model connection" value={newProfileProvider} onChange={(e) => setNewProfileProvider(e.target.value)}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select><button type="button" onClick={addModelProfile}>＋ Add model</button></div>

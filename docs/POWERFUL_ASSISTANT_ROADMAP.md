@@ -37,13 +37,13 @@ No third-party implementation was copied or vendored in this review: the project
 ### P1 — useful, bounded assistant workflows
 
 1. Add a checkpointed plan/run/verify workflow with pause, resume, cancel, retry, and an action log. Every external side effect pauses for approval; web-page and tool output are untrusted data.
-2. **Partial:** Knowledge chunks now retain character offsets, retrieval results expose stable file/chunk/range references, and retrieved excerpts are explicitly labeled untrusted data. Remaining: surface citations as clickable evidence in chat, add table-aware retrieval and formula/cached-value clarity, per-file error recovery, and an evaluation corpus for retrieval relevance.
+2. **Partial:** Knowledge chunks retain character offsets and prefer row/page boundaries; retrieval exposes stable file/chunk/range references, retrieved excerpts are labeled untrusted, and chat shows a collapsible evidence panel with the exact excerpts sent. Remaining: clickable source navigation into original documents, stronger table-aware retrieval and formula/cached-value clarity, per-file error recovery, and an evaluation corpus for retrieval relevance.
 3. Add optional document/image capabilities only via explicit UI selection and adapters supported by the selected provider; display what leaves the device and the provider/model used.
 4. Add source citations with stable document/page/section references and a "show evidence" action; do not claim factual certainty based on retrieval alone.
 
 ### P2 — integrations without unsafe universal claims
 
-1. Add GitHub discovery only as a user-entered repository or narrowly scoped GitHub query, using GitHub's official API/search limits. Show repository/license/last-updated metadata and require confirmation before importing any manifest/spec. Never clone or scan all GitHub.
+1. **Initial scoped discovery delivered:** user enters one public GitHub repository root; Trust5 requests only repository metadata and the root contents listing, displays license/last-pushed metadata, and lists recognized root-level OpenAPI JSON filenames. Confirmation precedes requests; no GitHub token is sent, no recursive crawl/global search occurs, and a chosen spec is only fetched after a separate scan confirmation. Remaining: user-scoped search queries via official GitHub search APIs, rate-limit handling/metadata tests, and more robust candidate discovery without recursive crawling.
 2. Add a vetted integration catalog of known APIs with protocol, auth, scope, and status metadata; community contributions must be reviewed and pinned. Arbitrary OpenAPI operations require an explicit per-operation approval and domain allowlist before credentials can be sent.
 3. Add OAuth/API adapters as dedicated, auditable implementations rather than attempting to infer auth from specs. Keep user secrets encrypted locally and never include them in discovery requests.
 
