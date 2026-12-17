@@ -16,6 +16,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
+- Local conversation search by message text, JSON export by conversation or all saved threads, and explicit retention pruning controls; legacy undated conversations are kept unless manually cleared.
 - Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
@@ -109,7 +110,7 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library supports hybrid lexical/vector retrieval with optional local Ollama embeddings and a keyword fallback; semantic scans are capped at 5,000 chunks. Browser-agent actions that can interact with page controls require approval, while passive page observation and scrolling remain automatic. The local companion executes queued text-generation tasks with Ollama and persists/retries them, but it does not perform browser, shell, email, or file-system actions. The chat supports a user-selected single screen frame for vision-capable providers; the frame is not continuously captured. Remaining work includes OCR for scanned PDFs, advanced spreadsheet formula/chart understanding, conversation search/export and retention controls, multi-step agent plans, real Windows/Chrome pairing validation, and end-to-end safety/evaluation tests. GPT-Live remains a separate voice conversation rather than shared chat/tool context. Browser storage, local model capacity, context windows and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library supports hybrid lexical/vector retrieval with optional local Ollama embeddings and a keyword fallback; semantic scans are capped at 5,000 chunks. Browser-agent actions that can interact with page controls require approval, while passive page observation and scrolling remain automatic. The local companion executes queued text-generation tasks with Ollama and persists/retries them, but it does not perform browser, shell, email, or file-system actions. The chat supports a user-selected single screen frame for vision-capable providers; the frame is not continuously captured. Remaining work includes OCR for scanned PDFs, advanced spreadsheet formula/chart understanding, multi-step agent plans, real Windows/Chrome pairing validation, and end-to-end safety/evaluation tests. GPT-Live remains a separate voice conversation rather than shared chat/tool context. Browser storage, local model capacity, context windows and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 

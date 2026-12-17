@@ -76,6 +76,7 @@ export const STORAGE_SCHEMA = {
         },
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
         activeModelProfileId: { description: "Active saved provider/model profile ID", defaultValue: "", sensitive: false },
+        chatRetentionDays: { description: "Manual chat retention selection; pruning requires explicit user action", defaultValue: 0, sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
         allowCloudFallback: { description: "Allow local Ollama prompts to be sent to configured cloud backup providers", defaultValue: false, sensitive: false },

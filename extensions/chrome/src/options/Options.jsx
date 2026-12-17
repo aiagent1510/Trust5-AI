@@ -8,6 +8,7 @@ import { listMemories, addMemory, updateMemory, deleteMemory } from "../services
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
 import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../services/work/mcpClient";
 import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
+import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 
 const defaults = {
     provider: "ollama",
@@ -37,6 +38,7 @@ const defaults = {
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
     growthInsightsEnabled: false,
+    chatRetentionDays: 0,
     companionBaseUrl: "http://127.0.0.1:3216",
     sitePermissionMode: "any",
     allowedSites: []
@@ -117,6 +119,8 @@ export default function Options() {
     const [promptName, setPromptName] = useState("");
     const [promptText, setPromptText] = useState("");
     const [historyCount, setHistoryCount] = useState(0);
+    const [historyQuery, setHistoryQuery] = useState("");
+    const [historyResults, setHistoryResults] = useState([]);
     const [siteDraft, setSiteDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [modelProfiles, setModelProfiles] = useState([]);
@@ -540,6 +544,43 @@ export default function Options() {
         } catch (error) { setStatus("Could not clear chat history: " + error.message); }
     };
 
+    const searchChatHistory = async () => {
+        try {
+            const local = await chrome.storage.local.get(null);
+            const results = summarizeChatHistory(local, historyQuery);
+            setHistoryCount(Object.keys(local).filter((key) => key.startsWith("trust5.chat.")).length);
+            setHistoryResults(results);
+            setStatus(`Found ${results.length} matching local conversation${results.length === 1 ? "" : "s"}.`);
+        } catch (error) { setStatus("Chat history search failed: " + error.message); }
+    };
+
+    const exportChatHistory = async (onlyKey = "") => {
+        try {
+            const local = await chrome.storage.local.get(null);
+            const chats = summarizeChatHistory(local).filter((chat) => !onlyKey || chat.key === onlyKey).map(({ tabId, title, updatedAt, messageCount, messages }) => ({ tabId, title, updatedAt: updatedAt ? new Date(updatedAt).toISOString() : null, messageCount, messages }));
+            const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), chats }, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a"); anchor.href = url; anchor.download = onlyKey ? "trust5-chat-export.json" : "trust5-chat-history.json"; anchor.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setStatus(`Exported ${chats.length} local conversation${chats.length === 1 ? "" : "s"}.`);
+        } catch (error) { setStatus("Chat history export failed: " + error.message); }
+    };
+
+    const pruneChatHistory = async () => {
+        const days = Number(settings.chatRetentionDays);
+        if (!days) { setStatus("Choose a retention period before pruning history."); return; }
+        try {
+            const local = await chrome.storage.local.get(null);
+            const keys = getChatKeysOlderThan(local, days);
+            if (!keys.length) { setStatus(`No dated chats are older than ${days} days.`); return; }
+            if (!window.confirm(`Delete ${keys.length} chat thread(s) older than ${days} days? This cannot be undone. Chats without timestamps are kept.`)) return;
+            await chrome.storage.local.remove(keys);
+            setHistoryCount(Object.keys(local).filter((key) => key.startsWith("trust5.chat.") && !keys.includes(key)).length);
+            setHistoryResults([]);
+            setStatus(`Deleted ${keys.length} old chat thread(s).`);
+        } catch (error) { setStatus("Could not prune chat history: " + error.message); }
+    };
+
     const removeKey = async (key) => {
         setBusy(true);
         try {
@@ -888,7 +929,12 @@ export default function Options() {
                 </section>
                 <section id="history" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Chat history & data</h2><p>Chat transcripts are stored in this Chrome profile and are not synced by Trust5.</p></div></div>
-                    <div className="trust5-feature-row"><div><strong>{historyCount} saved chat {historyCount === 1 ? "thread" : "threads"}</strong><p>Local conversation data may include text and user-attached images.</p></div><button type="button" className="danger" onClick={clearChatHistory} disabled={!historyCount}>Clear history</button></div>
+                    <div className="trust5-feature-row"><div><strong>{historyCount} saved chat {historyCount === 1 ? "thread" : "threads"}</strong><p>Search, export, or prune local conversations. Messages and user-attached images stay in this Chrome profile unless you export them.</p></div><button type="button" className="danger" onClick={clearChatHistory} disabled={!historyCount}>Clear history</button></div>
+                    <div className="trust5-history-tools"><label htmlFor="trust5-history-search">Search conversations</label><div className="trust5-inline"><input id="trust5-history-search" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") searchChatHistory(); }} placeholder="Search your local chat text" /><button type="button" className="secondary" onClick={searchChatHistory}>Search</button><button type="button" className="secondary" onClick={() => exportChatHistory()} disabled={!historyCount}>Export all JSON</button></div>
+                        {historyResults.length > 0 && <div className="trust5-feature-list">{historyResults.map((chat) => <article className="trust5-history-result" key={chat.key}><div><strong>{chat.title}</strong><p>{chat.snippet}</p><small>{chat.messageCount} messages{chat.updatedAt ? " · " + new Date(chat.updatedAt).toLocaleString() : " · legacy/undated"}</small></div><button type="button" className="secondary" onClick={() => exportChatHistory(chat.key)}>Export</button></article>)}</div>}
+                        {historyQuery && historyResults.length === 0 && <p className="trust5-footnote">No matching conversations yet. Press Search to check local history.</p>}
+                    </div>
+                    <div className="trust5-history-retention"><div><label htmlFor="trust5-chat-retention">Retention period</label><select id="trust5-chat-retention" value={settings.chatRetentionDays} onChange={(event) => update("chatRetentionDays", Number(event.target.value))}><option value={0}>Keep until I delete them</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>180 days</option><option value={365}>365 days</option></select><p className="trust5-footnote">Retention is manual: it only deletes when you press Prune old chats. Chats without timestamps are preserved.</p></div><button type="button" className="secondary" onClick={pruneChatHistory} disabled={!settings.chatRetentionDays}>Prune old chats now</button></div>
                 </section>
                 <section id="smart-checks" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Smart checks</h2><p>Check setup and local model availability without sending a chat prompt to a cloud provider.</p></div></div>
