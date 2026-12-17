@@ -91,3 +91,31 @@ export async function searchMemories(query, options = {}) {
         .sort((a, b) => b.score - a.score || String(b.createdAt).localeCompare(String(a.createdAt)))
         .slice(0, limit);
 }
+
+
+export async function updateMemory(memoryId, content, label = "") {
+    const cleanContent = String(content || "").trim().slice(0, MAX_MEMORY_LENGTH);
+    if (!cleanContent) throw new Error("Enter a memory note before saving.");
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(STORE, "readwrite");
+        const store = tx.objectStore(STORE);
+        const existing = await new Promise((resolve, reject) => {
+            const request = store.get(memoryId);
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error || new Error("Could not read the memory note."));
+        });
+        if (!existing) throw new Error("That memory note no longer exists.");
+        const updated = {
+            ...existing,
+            label: String(label || "").trim().slice(0, 120) || "Saved note",
+            content: cleanContent,
+            updatedAt: new Date().toISOString(),
+        };
+        store.put(updated);
+        await transactionDone(tx);
+        return updated;
+    } finally {
+        db.close();
+    }
+}
