@@ -147,3 +147,11 @@ This is an active development build, not a production release. The Knowledge Lib
 ## Licence
 
 The upstream project is licensed under Apache License 2.0. The original `LICENSE` and attribution are retained. Trust5 changes are maintained in this fork.
+
+### Task-aware free-provider ranking and benchmarks
+
+The Chrome provider settings include task-specific ranking for general chat, coding, vision and browser-agent compatibility. Directory descriptions provide an initial estimate; endpoint probes add reachability and latency evidence. Use **Benchmark top 8** to run a small, deterministic OpenAI-compatible request against up to eight configured providers for the selected task. The vision probe sends a synthetic blue-circle image, and the browser probe requests a harmless function call named `trust5_probe`; neither performs browser actions. These are compatibility smoke tests, not comprehensive quality or security evaluations.
+
+**Auto-select best passing provider** is opt-in. When enabled, Trust5 may switch the active model profile after a task benchmark, but only among providers already added and configured by the user and only when a provider passes the selected task probe. The user can leave this setting off and select a provider manually. Benchmark requests consume provider quota and send the synthetic prompt/image to that provider. Never put private customer data into a benchmark.
+
+The benchmark only supports HTTPS endpoints (or localhost for local development), uses the profile's own key from encrypted API-key storage, and never reads credentials from public repositories. A successful benchmark confirms only the narrow probe that was run; model quality, policy compliance, tool safety, context length and service uptime still require separate evaluation.
