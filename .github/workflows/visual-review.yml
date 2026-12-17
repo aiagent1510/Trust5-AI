@@ -1,0 +1,51 @@
+name: Trust5 visual comparison
+
+on:
+  push:
+    branches: ["trust5/platform-next"]
+  workflow_dispatch:
+
+jobs:
+  capture:
+    name: Capture ${{ matrix.label }} interface
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: platform-next
+            ref: trust5/platform-next
+          - label: arena-reference
+            ref: arena/7c0ab763-trust5-ai
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Install extension dependencies
+        working-directory: extensions/chrome
+        run: npm ci
+      - name: Build extension
+        working-directory: extensions/chrome
+        run: npm run build
+      - name: Install browser capture tools
+        working-directory: extensions/chrome
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Capture extension screens
+        working-directory: extensions/chrome
+        env:
+          VISUAL_OUT_DIR: ${{ github.workspace }}/visual-review/${{ matrix.label }}
+        run: xvfb-run -a node tools/visual-review.cjs
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-visual-${{ matrix.label }}
+          path: visual-review/${{ matrix.label }}/
+          if-no-files-found: error
+          retention-days: 14
