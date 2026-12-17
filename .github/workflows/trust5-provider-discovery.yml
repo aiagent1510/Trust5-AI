@@ -1,0 +1,40 @@
+name: Trust5 provider discovery CI
+on:
+  push:
+    branches:
+      - trust5/zai-free-api-platform
+  pull_request:
+    branches:
+      - main
+      - trust5/platform-next
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extensions/chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - run: npm ci
+      - name: Run automated regression tests
+        run: npm test
+      - name: Build Chrome extension
+        run: npm run build
+      - name: Package installable extension
+        run: |
+          cd dist
+          zip -qr ../../Trust5-Free-API-Finder.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trust5-Free-API-Finder
+          path: Trust5-Free-API-Finder.zip
+          if-no-files-found: error
+          retention-days: 14
