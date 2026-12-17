@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import ChatApp from "./chat/ChatApp";
+import ChatErrorBoundary from "./chat/ChatErrorBoundary";
 import CopilotManager from "./copilot/copilotManager";
 
 const EXTENSION_URL_PATTERN = "chrome-extension://";
@@ -25,7 +26,7 @@ function isSidebarContext() {
 function initializeSidebar() {
     console.log("[Index] In sidebar context, initializing chat");
     const root = createRoot(document.getElementById("root"));
-    root.render(<ChatApp />);
+    root.render(<ChatErrorBoundary><ChatApp /></ChatErrorBoundary>);
 }
 
 /**
@@ -37,6 +38,14 @@ function initializeContentScript() {
     const copilotManager = new CopilotManager();
     copilotManager.init();
 }
+
+// Keep asynchronous failures visible in the extension service console for diagnosis.
+window.addEventListener("error", (event) => {
+    console.error("[Trust5] Uncaught sidebar error:", event.error || event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+    console.error("[Trust5] Unhandled sidebar promise rejection:", event.reason);
+});
 
 // index.js main logic
 if (isSidebarContext()) {
