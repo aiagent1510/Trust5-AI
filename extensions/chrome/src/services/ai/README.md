@@ -28,3 +28,7 @@ Set the base URL to the server's API root ending in `/v1`, for example `http://l
 ## Limits
 
 Model context windows, local RAM/VRAM, API quotas, provider file limits, and browser storage limits still apply. Trust5 does not claim unlimited context or unlimited file sizes. Large-file ingestion, indexed knowledge bases, streaming, and tab-isolated project memory are planned follow-on modules and must be tested independently before being described as production-ready.
+
+## LM Studio
+
+Start LM Studio's Developer > Local Server, load the model you want Trust5 to use, and enable CORS for browser-extension requests. Use `http://localhost:1234/v1` for the same PC, or `http://<private-LAN-IP>:1234/v1` for another trusted PC. Trust5 discovers the model IDs exposed by `GET /v1/models` and sends chat/test requests to `POST /v1/chat/completions`; authentication is optional unless enabled in LM Studio. Vision requests use OpenAI-compatible image URL content blocks and require a loaded vision-capable model. Keep the server restricted to your private network; do not expose port 1234 to the public internet.
