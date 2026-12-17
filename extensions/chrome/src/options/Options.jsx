@@ -293,8 +293,8 @@ export default function Options() {
             try {
                 const configured = new URL(profile.baseUrl || (profile.provider === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1"));
                 if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(configured.hostname)) {
-                    const port = configured.port || (profile.provider === "ollama" ? "11434" : "1234");
-                    for (const host of ["localhost", "127.0.0.1"]) {
+                    const ports = profile.provider === "ollama" ? [configured.port || "11434", "11434"] : [configured.port || "1234", "1234", "1235"];
+                    for (const host of ["localhost", "127.0.0.1"]) for (const port of [...new Set(ports)]) {
                         const candidate = new URL(configured.toString()); candidate.hostname = host; candidate.port = port;
                         if (!candidates.includes(candidate.toString().replace(/\/$/, ""))) candidates.push(candidate.toString().replace(/\/$/, ""));
                     }
@@ -599,24 +599,36 @@ export default function Options() {
             }))];
             const probes = await Promise.all(ollamaBases.map(async (baseUrl) => ({ baseUrl, result: await Promise.allSettled([listOllamaModels(baseUrl)]) })));
             const detectedOllama = probes.find((probe) => probe.result[0].status === "fulfilled" && probe.result[0].value.length > 0);
-            const lmstudio = await Promise.allSettled([listCompatibleModels("http://127.0.0.1:1234/v1", "", "LM Studio")]);
-            const studioModels = lmstudio[0].status === "fulfilled" ? lmstudio[0].value : [];
+            const activateDetectedLocalProfile = async (provider, baseUrl, model) => {
+                const existing = modelProfiles.find((profile) => profile.id === activeProfileId && profile.provider === provider) || modelProfiles.find((profile) => profile.provider === provider);
+                const preset = providerPresets[provider];
+                const keyName = provider === "lmstudio" ? "openai_compatible" : provider;
+                const profile = { ...(existing || {}), id: existing?.id || crypto.randomUUID(), provider, name: existing?.name || preset.label, baseUrl, model, apiKey: existing?.apiKey || keys[keyName] || "" };
+                setModelProfiles((current) => existing ? current.map((item) => item.id === existing.id ? profile : item) : [...current, profile]);
+                await selectModelProfile(profile);
+            };
+            const lmStudioEndpoints = ["http://localhost:1234/v1", "http://127.0.0.1:1234/v1", "http://localhost:1235/v1", "http://127.0.0.1:1235/v1"];
+            const lmstudio = await Promise.all(lmStudioEndpoints.map(async (baseUrl) => ({ baseUrl, result: await Promise.allSettled([listCompatibleModels(baseUrl, "", "LM Studio")]) })));
+            const detectedStudio = lmstudio.find((probe) => probe.result[0].status === "fulfilled" && probe.result[0].value.length > 0);
+            const studioModels = detectedStudio?.result[0].value || [];
             if (detectedOllama) {
                 const ollamaModels = detectedOllama.result[0].value;
                 const currentModelExists = settings.provider === "ollama" && ollamaModels.some((item) => item.name === settings.model);
                 const selectedModel = currentModelExists ? settings.model : ollamaModels[0].name;
+                await activateDetectedLocalProfile("ollama", detectedOllama.baseUrl, selectedModel);
                 setSettings((current) => ({ ...current, provider: "ollama", ollamaBaseUrl: detectedOllama.baseUrl, model: selectedModel }));
                 setModels(ollamaModels);
                 setLocalScanStatus("Ollama found at " + detectedOllama.baseUrl + " · " + ollamaModels.length + " model(s). Selected " + selectedModel + ". Click Save settings to keep this configuration.");
             } else if (studioModels.length) {
-                const endpoint = "http://127.0.0.1:1234/v1";
+                const endpoint = detectedStudio.baseUrl;
+                await activateDetectedLocalProfile("lmstudio", endpoint, studioModels[0].name);
                 setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: endpoint, model: studioModels[0].name } } }));
                 setModels(studioModels);
                 setLocalScanStatus("LM Studio found at " + endpoint + " · " + studioModels.length + " model(s). Selected " + studioModels[0].name + ". Click Save settings to keep this configuration.");
             } else {
                 const ollamaFailures = probes.map((probe) => probe.result[0].status === "rejected" ? probe.baseUrl + ": " + probe.result[0].reason.message : probe.baseUrl + ": endpoint answered but listed no models");
-                const studioFailure = lmstudio[0].status === "rejected" ? lmstudio[0].reason.message : "endpoint answered but listed no models";
-                setLocalScanStatus("No local models detected. Ollama — " + [...new Set(ollamaFailures)].join("; ") + ". LM Studio — " + studioFailure + ". If Ollama is running, allow this extension's origin in OLLAMA_ORIGINS, then restart Ollama and scan again.");
+                const studioFailures = lmstudio.map((probe) => probe.result[0].status === "rejected" ? probe.baseUrl + ": " + probe.result[0].reason.message : probe.baseUrl + ": endpoint answered but listed no loaded models");
+                setLocalScanStatus("No local models detected. Ollama — " + [...new Set(ollamaFailures)].join("; ") + ". LM Studio — " + [...new Set(studioFailures)].join("; ") + ". Start the local server in each app and confirm its port. Ollama may require its extension origin in OLLAMA_ORIGINS, followed by a restart.");
             }
         } catch (error) {
             setLocalScanStatus("Local scan failed: " + error.message);
