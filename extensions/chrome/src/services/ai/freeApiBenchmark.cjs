@@ -4,7 +4,7 @@ const TASK_PROMPTS = Object.freeze({
     chat: "Reply with exactly: TRUST5_CHAT_OK",
     coding: "Write a JavaScript function named add that returns the sum of two numbers. Return only a short code block.",
     vision: "Describe the contents of the supplied test image in one short sentence. If you cannot inspect images, say IMAGE_UNSUPPORTED.",
-    browser: "Call the supplied function trust5_probe with {\\"status\\":\\"ok\\"}. Do not answer in prose.",
+    browser: "Call the supplied function trust5_probe with status set to ok. Do not answer in prose.",
 });
 
 const TEST_IMAGE = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiBmaWxsPSJ3aGl0ZSIvPjxjaXJjbGUgY3g9IjMyIiBjeT0iMzIiIHI9IjE4IiBmaWxsPSIjMDA4OGZmIi8+PC9zdmc+";
