@@ -129,7 +129,7 @@ export const STORAGE_SCHEMA = {
  * @returns {boolean} - Whether the key is valid
  */
 export function isValidStorageKey(category, key) {
-    if (category === StorageCategoryEnum.ApiKeys && /^profile:[0-9a-f-]{36}$/i.test(String(key || ""))) return true;
+    if (category === StorageCategoryEnum.ApiKeys && /^profile:[a-z0-9-]{1,100}$/i.test(String(key || ""))) return true;
     return STORAGE_SCHEMA[category] !== undefined && STORAGE_SCHEMA[category][key] !== undefined;
 }
 
@@ -140,7 +140,7 @@ export function isValidStorageKey(category, key) {
  * @returns {any} - Default value
  */
 export function getDefaultValueForKey(category, key) {
-    if (category === StorageCategoryEnum.ApiKeys && /^profile:[0-9a-f-]{36}$/i.test(String(key || ""))) return "";
+    if (category === StorageCategoryEnum.ApiKeys && /^profile:[a-z0-9-]{1,100}$/i.test(String(key || ""))) return "";
     if (!isValidStorageKey(category, key)) {
         throw new Error(`Invalid storage key: ${category}.${key}`);
     }
@@ -155,7 +155,7 @@ export function getDefaultValueForKey(category, key) {
  * @returns {boolean} - Whether the key contains sensitive data
  */
 export function isSensitiveKey(category, key) {
-    if (category === StorageCategoryEnum.ApiKeys && /^profile:[0-9a-f-]{36}$/i.test(String(key || ""))) return true;
+    if (category === StorageCategoryEnum.ApiKeys && /^profile:[a-z0-9-]{1,100}$/i.test(String(key || ""))) return true;
     if (!isValidStorageKey(category, key)) {
         throw new Error(`Invalid storage key: ${category}.${key}`);
     }
