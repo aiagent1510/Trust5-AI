@@ -108,7 +108,7 @@ test("mainstream OpenAI-compatible cloud providers route to their configured API
         ["deepseek", "https://api.deepseek.com/v1"], ["mistral", "https://api.mistral.ai/v1"],
         ["xai", "https://api.x.ai/v1"], ["together", "https://api.together.xyz/v1"],
         ["fireworks", "https://api.fireworks.ai/inference/v1"], ["cerebras", "https://api.cerebras.ai/v1"],
-        ["perplexity", "https://api.perplexity.ai"], ["arena", "https://api.arena.ai/v1"], ["opencode", "https://opencode.ai/zen/v1"], ["lmstudio", "http://127.0.0.1:1234/v1"],
+        ["perplexity", "https://api.perplexity.ai"], ["arena", "https://api.arena.ai/v1"], ["opencode", "https://opencode.ai/zen/v1"], ["ovhcloud", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"], ["lmstudio", "http://127.0.0.1:1234/v1"],
     ];
     try {
         for (const [provider, base] of providers) {
@@ -120,6 +120,21 @@ test("mainstream OpenAI-compatible cloud providers route to their configured API
             assert.equal(request.body.model, "test-model");
             if (provider !== "lmstudio") assert.equal(request.headers.Authorization, "Bearer test-key");
         }
+    } finally { global.fetch = original; }
+});
+
+test("OVHcloud endpoint supports keyless access and sends a key header when supplied", async () => {
+    const original = global.fetch;
+    const requests = [];
+    global.fetch = async (_url, options) => { requests.push(options.headers); return jsonResponse({ choices: [{ message: { content: "ok" } }] }); };
+    try {
+        const base = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1";
+        const routerWithoutKey = loadRouter({ provider: "ovhcloud", compatibleEndpoints: { ovhcloud: { baseUrl: base, model: "qwen3-vl-30b-a3b" } } }, {});
+        assert.equal(await routerWithoutKey.chatCompletion([{ role: "user", content: "hello" }]), "ok");
+        assert.equal(requests[0].Authorization, undefined);
+        const routerWithKey = loadRouter({ provider: "ovhcloud", compatibleEndpoints: { ovhcloud: { baseUrl: base, model: "qwen3-vl-30b-a3b" } } }, { ovhcloud: "ovh-key" });
+        assert.equal(await routerWithKey.chatCompletion([{ role: "user", content: "hello" }]), "ok");
+        assert.equal(requests[1].Authorization, "Bearer ovh-key");
     } finally { global.fetch = original; }
 });
 
@@ -148,6 +163,7 @@ test("image frames are converted to each provider's native vision payload", asyn
     const cases = [
         ["ollama", {}, (body) => assert.deepEqual(body.messages.at(-1).images, ["QUJD"])],
         ["openai", { openai: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].image_url.url, "data:image/jpeg;base64,QUJD")],
+        ["ovhcloud", { ovhcloud: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].image_url.url, "data:image/jpeg;base64,QUJD")],
         ["zai", { zai: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].image_url.url, "data:image/jpeg;base64,QUJD")],
         ["anthropic", { anthropic: "key" }, (body) => assert.equal(body.messages.at(-1).content[1].source.data, "QUJD")],
         ["gemini", { gemini: "key" }, (body) => assert.equal(body.contents.at(-1).parts[1].inlineData.data, "QUJD")],

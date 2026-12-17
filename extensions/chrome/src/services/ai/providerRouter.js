@@ -50,10 +50,10 @@ function localConnectionError(label, url, cause) {
     return new Error(`Could not connect to ${label} at ${origin}: ${cause?.message || "connection failed"}`);
 }
 
-const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "lmstudio"]);
+const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "lmstudio"]);
 const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(["openai", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode"]);
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
-function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API", opencode: "OpenCode Zen", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
+function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API", opencode: "OpenCode Zen", ovhcloud: "OVHcloud AI Endpoints", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
 
 async function preference(key) {
     const value = await storageManager.getValue(PREF, key);

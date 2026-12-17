@@ -43,6 +43,7 @@ export const STORAGE_SCHEMA = {
         perplexity: { description: "Perplexity API key", defaultValue: "", sensitive: true },
         arena: { description: "Arena API key", defaultValue: "", sensitive: true },
         opencode: { description: "OpenCode Zen API key", defaultValue: "", sensitive: true },
+        ovhcloud: { description: "OVHcloud AI Endpoints API key", defaultValue: "", sensitive: true },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",

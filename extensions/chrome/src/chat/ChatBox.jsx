@@ -8,6 +8,8 @@ import storageManager from "../services/storage/storageManager";
 import ApiKeyPopup from "./ApiKeyPopup";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import { getProviderSettings } from "../services/ai/providerRouter";
+import providerReadiness from "../services/ai/providerReadiness.cjs";
+const { hasProviderCredential } = providerReadiness;
 import { startListening, stopListening } from "../services/voice/voiceManager";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
 import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
@@ -69,13 +71,9 @@ const ChatBox = ({
         try {
             const settings = await getProviderSettings();
             const provider = settings.provider;
-            if (["ollama", "openai-compatible", "lmstudio"].includes(provider)) {
-                setHasApiKeys(true);
-                return;
-            }
             const keyName = ["openai", "gemini", "zai", "anthropic", "openai-compatible", "lmstudio"].includes(provider) ? ({ openai: "openai", gemini: "gemini", zai: "zai", anthropic: "anthropic", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[provider] : provider;
             const key = await storageManager.getValue(StorageCategoryEnum.ApiKeys, keyName);
-            setHasApiKeys(!!key);
+            setHasApiKeys(hasProviderCredential(settings, key));
         } catch (error) {
             console.error("[ChatBox] Error checking API keys:", error);
             setHasApiKeys(false);
@@ -215,12 +213,13 @@ const ChatBox = ({
             checkApiKeys();
         };
 
-        // Add focus event listener
+        // Recheck when settings or encrypted model profiles change, and when returning from Settings.
         window.addEventListener("focus", handleFocus);
+        chrome.storage.onChanged.addListener(handleFocus);
 
-        // Cleanup
         return () => {
             window.removeEventListener("focus", handleFocus);
+            chrome.storage.onChanged.removeListener(handleFocus);
         };
     }, []);
 

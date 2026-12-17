@@ -53,5 +53,7 @@ test("all settings read by provider availability and model routing exist in the 
     }
     assert.equal(mod.exports.isValidStorageKey("api-keys", "modelProfiles"), true);
     assert.equal(mod.exports.isSensitiveKey("api-keys", "modelProfiles"), true);
+    assert.equal(mod.exports.isValidStorageKey("api-keys", "ovhcloud"), true);
+    assert.equal(mod.exports.isSensitiveKey("api-keys", "ovhcloud"), true);
     assert.equal(mod.exports.isValidStorageKey("user-data", "userAgents"), true);
 });
