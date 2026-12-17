@@ -16,6 +16,8 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - API keys stored in the extension's existing encrypted local-storage category.
 - Separate ordinary assistant chat and browser-agent mode.
 - Assistant conversations persisted separately by browser tab.
+- User-authored named assistant profiles with per-turn role instructions, selectable in chat and stored locally; they share Trust5 safety controls and do not receive separate tools or approval privileges.
+- Reusable user-authored skills and prompt templates, selected explicitly for each use; neither can grant tool permissions.
 - Local conversation search by message text, JSON export by conversation or all saved threads, and explicit retention pruning controls; legacy undated conversations are kept unless manually cleared.
 - Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
