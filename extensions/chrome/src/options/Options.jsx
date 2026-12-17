@@ -977,7 +977,7 @@ export default function Options() {
                                         {entry.rateLimits && <small>Limits: {entry.rateLimits}</small>}
                                         {entry.models.length > 0 && <small>Models: {entry.models.slice(0, 4).join(", ")}{entry.models.length > 4 ? " +" + (entry.models.length - 4) + " more" : ""}</small>}
                                         {entry.lastVerified && <small>Last checked against provider sources: {entry.lastVerified}</small>}
-                                        {entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
+                                        {entry.bestFor && <small>Best for: {entry.bestFor}</small>}{entry.cardRequired === true && <small className="trust5-free-api-note">Payment card required for signup.</small>}{entry.phoneRequired === true && <small className="trust5-free-api-note">Phone verification required.</small>}{entry.commercialOkCondition && <small className="trust5-free-api-note">Commercial-use terms: {entry.commercialOkCondition}</small>}{entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
                                         <small className="trust5-free-api-url">{entry.baseUrl}</small>
                                         {check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
                                     </div>
