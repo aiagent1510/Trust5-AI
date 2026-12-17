@@ -24,6 +24,9 @@ test("provider registry includes core models and ten discoverable OpenAI-compati
     assert.equal(getModelProfileDefaults("anthropic").model, "claude-sonnet-5-5");
     assert.equal(getModelProfileDefaults("openai-compatible").model, "custom-model");
     assert.equal(getModelProfileDefaults("lm-studio").baseUrl, "http://localhost:1234/v1");
+    assert.equal(getModelProfileDefaults("lmstudio").provider, "lm-studio");
+    assert.equal(getProviderLabel("lmstudio"), getProviderLabel("lm-studio"));
+    assert.equal(normalizeModelProfile({ id: "lm-alias", name: "LM Studio alias", provider: "lmstudio", model: "local-model" }).provider, "lm-studio");
     assert.equal(createModelProfile("lm-studio", "lm1").name, "Local LM Studio");
     assert.equal(getModelProfileDefaults("ovhcloud").baseUrl, "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1");
     assert.equal(getModelProfileDefaults("ovhcloud").model, "qwen3-vl-30b-a3b");
