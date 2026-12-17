@@ -49,7 +49,7 @@ No third-party implementation was copied or vendored in this review: the project
 
 ### P3 — distribution and assurance
 
-1. Least-privilege extension permissions, reproducible builds, dependency/license/SBOM review, and documented threat model.
+1. **Package/CI improvement delivered:** the packager verifies a root manifest before creating the install ZIP; CI now runs on every branch and uploads both unpacked output and the root-manifest ZIP. Remaining: least-privilege extension permissions, stronger reproducible-build verification, dependency/license/SBOM review, and a documented threat model.
 2. Windows/Chrome integration test matrix for Ollama, LM Studio ports, extension-origin CORS, model switching, streaming, vision and uninstall behavior.
 3. Offline evaluation suite with task success, citation accuracy, tool-approval compliance, injection resistance, latency and cost; publish failures and limitations with releases.
 

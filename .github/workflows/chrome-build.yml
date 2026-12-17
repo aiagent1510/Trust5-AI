@@ -2,7 +2,7 @@ name: Chrome extension build
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,12 +30,14 @@ jobs:
       - name: Run regression tests
         working-directory: extensions/chrome
         run: npm test
-      - name: Build extension
+      - name: Build and package extension
         working-directory: extensions/chrome
-        run: npm run build
-      - name: Upload unpacked extension
+        run: npm run package:zip
+      - name: Upload unpacked extension and install ZIP
         uses: actions/upload-artifact@v5
         with:
           name: trust5-chrome-extension
-          path: extensions/chrome/dist/
+          path: |
+            extensions/chrome/dist/
+            artifacts/Trust5-Chrome-Extension-Test.zip
           if-no-files-found: error

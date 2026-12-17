@@ -38,9 +38,10 @@ Requirements: Node.js 18 or newer and Google Chrome.
 cd extensions/chrome
 npm ci
 npm run build
+npm run package:zip
 ```
 
-The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. Download the newest successful `trust5-chrome-extension` artifact from [GitHub Actions](https://github.com/aiagent1510/Trust5-AI/actions). Open a successful Chrome extension build, expand **Artifacts**, and download the ZIP.
+The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. `npm run package:zip` creates `artifacts/Trust5-Chrome-Extension-Test.zip` with `manifest.json` at the archive root; extract it and select the extracted folder to load in Chrome. The GitHub Actions artifact contains the unpacked folder and this install ZIP. Download the newest successful `trust5-chrome-extension` artifact from [GitHub Actions](https://github.com/aiagent1510/Trust5-AI/actions). Open a successful Chrome extension build, expand **Artifacts**, and download the ZIP.
 
 To update after pulling changes, run the build again and press Reload on the extension card.
 
