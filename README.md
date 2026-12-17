@@ -19,7 +19,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Local conversation search by message text, JSON export by conversation or all saved threads, and explicit retention pruning controls; legacy undated conversations are kept unless manually cleared.
 - Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
-- One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives.
+- One-off attachment extraction for text/code, page-labeled selectable PDF text, DOCX, XLSX and ZIP archives; scanned-image PDF OCR is not yet included.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
 - Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use.

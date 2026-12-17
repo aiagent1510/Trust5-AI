@@ -127,6 +127,34 @@ function extractXlsx(bytes) {
     }).join("\n\n");
 }
 
+async function extractPdf(bytes) {
+    if (typeof chrome !== "undefined" && chrome.runtime?.getURL && pdfjsLib.GlobalWorkerOptions) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdf.worker.mjs");
+    }
+    const loadingTask = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true });
+    const pdf = await loadingTask.promise;
+    const pages = [];
+    let totalCharacters = 0;
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+        let line = "";
+        const lines = [];
+        for (const item of content.items || []) {
+            if (typeof item.str !== "string") continue;
+            line += item.str;
+            if (item.hasEOL) { if (line.trim()) lines.push(line.trim()); line = ""; }
+        }
+        if (line.trim()) lines.push(line.trim());
+        const text = lines.join("\n");
+        totalCharacters += text.length;
+        if (text) pages.push("[PDF page " + pageNumber + "]\n" + text);
+        page.cleanup?.();
+    }
+    if (!totalCharacters) throw new Error("This PDF has no selectable text. It may be a scanned image; OCR is not available for scanned PDFs yet.");
+    return pages.join("\n\n");
+}
+
 async function extractBytes(name, bytes) {
     const extension = extensionOf(name);
     if (extension === "pdf") return extractPdf(bytes);
