@@ -21,7 +21,7 @@ function normalizeFreeApiDirectory(dataset, options = {}) {
     const seen = new Set();
     const providers = [];
     for (const item of dataset.providers.slice(0, 1000)) {
-        if (!item || typeof item !== "object" || item.is_text_llm !== true || item.openai_compatible !== true) continue;
+        if (!item || typeof item !== "object" || item.is_text_llm !== true || item.openai_compatible !== true || item.retired === true || item.available === false || String(item.status || "").toLowerCase() === "retired") continue;
         const slug = String(item.slug || "").trim().toLowerCase();
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || RETIRED_PROVIDER_SLUGS.has(slug) || seen.has(slug)) continue;
         const baseUrl = safeHttpsUrl(item.openai_base_url);
