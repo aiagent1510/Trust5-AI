@@ -446,12 +446,26 @@ const ChatApp = () => {
         setIsOperating(true);
         isOperatingRef.current = true;
 
-        if (isAssistantMode) {
-            await sendAssistantRequest(text, history, imageAttachment, requestTabId);
-        } else {
+        try {
+            if (isAssistantMode) {
+                await sendAssistantRequest(text, history, imageAttachment, requestTabId);
+            } else {
+                currentRequestId.current = "";
+                currentRequestTabId.current = requestTabId;
+                chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: requestTabId });
+            }
+        } catch (error) {
+            console.error("[Trust5] Could not start the chat request:", error);
+            const failed = [...messagesRef.current, {
+                type: "sidekick",
+                content: "Trust5 couldn't start that request: " + (error && error.message ? error.message : "Unexpected extension error.") + "\n\nYour message is still in this conversation. Please try again."
+            }];
+            messagesRef.current = failed;
+            setMessages(failed);
+            setIsOperating(false);
+            isOperatingRef.current = false;
             currentRequestId.current = "";
-            currentRequestTabId.current = requestTabId;
-            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: requestTabId });
+            currentRequestTabId.current = null;
         }
     };
 
