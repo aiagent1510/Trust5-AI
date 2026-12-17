@@ -430,21 +430,17 @@ export default function Options() {
         }
         setFreeApiBusy(true);
         let passed = 0;
+        const refreshed = { ...freeApiBenchmarks };
         try {
             for (const entry of candidates) {
                 const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
                 const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
-                setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+                refreshed[entry.id] = { ...(refreshed[entry.id] || {}), [freeApiTask]: result };
                 if (result.passed) passed += 1;
             }
+            setFreeApiBenchmarks(refreshed);
             setFreeApiStatus("Finished " + candidates.length + " real " + freeApiTasks[freeApiTask].label + " probes; " + passed + " passed. Scores now include benchmark evidence.");
             if (freeApiAutoSelect) {
-                const refreshed = { ...freeApiBenchmarks };
-                for (const entry of candidates) {
-                    const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
-                    const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
-                    refreshed[entry.id] = { ...(refreshed[entry.id] || {}), [freeApiTask]: result };
-                }
                 const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => candidates.some((item) => item.id === candidate.id) && candidate.ranking.benchmarkPassed);
                 const bestProfile = modelProfiles.find((item) => item.freeApiSlug === best?.id);
                 if (bestProfile) selectModelProfile(bestProfile);
