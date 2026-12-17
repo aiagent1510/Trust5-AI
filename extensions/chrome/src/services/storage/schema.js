@@ -75,6 +75,7 @@ export const STORAGE_SCHEMA = {
         modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
         modelProfileFavorites: { description: "Favourite model profile IDs for the model picker", defaultValue: [], sensitive: false },
         modelProfileCapabilities: { description: "Cached capability metadata for model profiles", defaultValue: {}, sensitive: false },
+        freeApiBenchmarkHistory: { description: "Recent task benchmark results for discovered API providers", defaultValue: {}, sensitive: false },
         activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
