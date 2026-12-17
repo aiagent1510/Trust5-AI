@@ -23,6 +23,7 @@ function loadRouter(values = {}, keys = {}, mcpMock = {}) {
         if (id === "../storage/enums") return { StorageCategoryEnum: { Preferences: "preferences", ApiKeys: "keys", UserData: "user-data" } };
         if (id === "../work/mcpClient") return { listMcpTools: mcpMock.listMcpTools || (async () => ({ tools: [] })), callMcpTool: mcpMock.callMcpTool || (async () => ({})) };
         if (id === "./providerUtils.cjs") return require("../src/services/ai/providerUtils.cjs");
+        if (id === "./openAiResponses.cjs") return require("../src/services/ai/openAiResponses.cjs");
         return require(id);
     };
     mod._compile(compiled, mod.filename);
@@ -54,6 +55,51 @@ for (const [provider, keys, values, expectedModel, expectedUrl] of [
         } finally { global.fetch = previousFetch; }
     });
 }
+
+test("OpenAI Responses profile routes non-streaming requests to /responses and extracts text", async () => {
+    const original = global.fetch;
+    let request;
+    const profile = { id: "responses-profile", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+    global.fetch = async (url, options) => { request = { url: String(url), body: JSON.parse(options.body) }; return jsonResponse({ output_text: "Responses answer" }); };
+    try {
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id }, { modelProfiles: [profile], openai: "test-key" });
+        assert.equal(await router.chatCompletion([{ role: "user", content: "hello" }]), "Responses answer");
+        assert.equal(request.url, "https://api.openai.com/v1/responses");
+        assert.equal(request.body.model, "gpt-responses-test");
+        assert.equal(request.body.input[0].role, "user");
+        assert.equal(request.body.stream, false);
+    } finally { global.fetch = original; }
+});
+
+test("OpenAI Responses profile streams output_text delta events", async () => {
+    const original = global.fetch;
+    let request;
+    const profile = { id: "responses-stream-profile", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+    global.fetch = async (url, options) => {
+        request = { url: String(url), body: JSON.parse(options.body) };
+        return new Response('event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Hello"}\n\nevent: response.completed\ndata: {"type":"response.completed"}\n\n');
+    };
+    try {
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id }, { modelProfiles: [profile], openai: "test-key" });
+        let result = "";
+        assert.equal(await router.chatCompletionStream([{ role: "user", content: "hello" }], (chunk) => { result += chunk; }), "Hello");
+        assert.equal(result, "Hello");
+        assert.equal(request.url, "https://api.openai.com/v1/responses");
+        assert.equal(request.body.stream, true);
+    } finally { global.fetch = original; }
+});
+
+test("Responses mode rejects configured MCP model calls before contacting MCP servers", async () => {
+    const original = global.fetch;
+    let mcpDiscoveryCalls = 0;
+    global.fetch = async () => { throw new Error("Responses mode must reject before provider fetch"); };
+    try {
+        const profile = { id: "responses-mcp-profile", provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-responses-test", protocol: "responses", apiKey: "" };
+        const router = loadRouter({ provider: "openai", activeModelProfileId: profile.id, mcpServers: [{ id: "mcp1", allowModelUse: true }] }, { modelProfiles: [profile], openai: "key" }, { listMcpTools: async () => { mcpDiscoveryCalls += 1; return { tools: [] }; } });
+        await assert.rejects(router.chatCompletionStream([{ role: "user", content: "run tool" }]), /MCP model tool calls are not yet supported/);
+        assert.equal(mcpDiscoveryCalls, 0);
+    } finally { global.fetch = original; }
+});
 
 test("Ollama 403 explains how to allow this extension origin without opening Ollama publicly", async () => {
     const originalFetch = global.fetch;

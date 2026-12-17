@@ -1,6 +1,8 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
+import openAiResponses from "./openAiResponses.cjs";
+const { buildResponsesRequest, extractResponsesText, parseResponsesEvent } = openAiResponses;
 import { listMcpTools, callMcpTool } from "../work/mcpClient";
 
 const { classifyFailoverError } = providerUtils;
@@ -187,7 +189,7 @@ export async function getProviderSettings() {
             settings[settings.provider === "anthropic" ? "anthropicModel" : "geminiModel"] = activeProfile.model || settings[settings.provider === "anthropic" ? "anthropicModel" : "geminiModel"];
         } else {
             const previous = settings.compatibleEndpoints?.[settings.provider] || {};
-            settings.compatibleEndpoints = { ...settings.compatibleEndpoints, [settings.provider]: { baseUrl: activeProfile.baseUrl || previous.baseUrl || settings.openaiBaseUrl, model: activeProfile.model || previous.model || settings.openaiModel } };
+            settings.compatibleEndpoints = { ...settings.compatibleEndpoints, [settings.provider]: { baseUrl: activeProfile.baseUrl || previous.baseUrl || settings.openaiBaseUrl, model: activeProfile.model || previous.model || settings.openaiModel, protocol: activeProfile.protocol || previous.protocol || "chat-completions" } };
             settings.openaiBaseUrl = activeProfile.baseUrl || settings.openaiBaseUrl;
             settings.openaiModel = activeProfile.model || settings.openaiModel;
         }
@@ -264,15 +266,16 @@ export async function chatCompletion(messages, overrides = {}) {
         const endpointProfile = settings.compatibleEndpoints?.[provider];
         const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
         const model = overrides.model || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
-        const data = await requestJson(trimSlash(baseUrl) + "/chat/completions", {
+        const protocol = endpointProfile?.protocol === "responses" ? "responses" : "chat-completions";
+        const requestBody = protocol === "responses"
+            ? buildResponsesRequest({ model, messages: history, maxTokens, temperature })
+            : { model, messages: openAiMessages(history), temperature, max_tokens: maxTokens };
+        const data = await requestJson(trimSlash(baseUrl) + (protocol === "responses" ? "/responses" : "/chat/completions"), {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(key ? { Authorization: "Bearer " + key } : {}),
-            },
-            body: JSON.stringify({ model, messages: openAiMessages(history), temperature, max_tokens: maxTokens }),
+            headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+            body: JSON.stringify(requestBody),
         }, compatibleLabel(provider));
-        return data.choices?.[0]?.message?.content || "";
+        return protocol === "responses" ? extractResponsesText(data) : data.choices?.[0]?.message?.content || "";
     }
 
     if (provider === "anthropic") {
@@ -375,7 +378,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 }
 
 
-async function consumeProviderStream(response, provider, onChunk, label) {
+async function consumeProviderStream(response, provider, onChunk, label, protocol = "chat-completions") {
     if (provider === "ollama" && response.status === 403) throw ollamaForbiddenError();
     if (!response.ok) {
         const raw = await response.text();
@@ -414,7 +417,10 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!payload || payload === "[DONE]") return;
         let event;
         try { event = JSON.parse(payload); } catch (_) { throw new Error("Malformed " + label + " streaming response."); }
-        if (provider === "anthropic") {
+        if (protocol === "responses") {
+            const parsed = parseResponsesEvent(event);
+            emit(parsed.text);
+        } else if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
         } else if (provider === "gemini") {
@@ -481,9 +487,17 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         if (KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) && !key) throw new Error("No " + compatibleLabel(provider) + " API key is configured.");
         const endpointProfile = settings.compatibleEndpoints?.[provider];
         const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
-        url = trimSlash(baseUrl) + "/chat/completions";
+        const protocol = endpointProfile?.protocol === "responses" ? "responses" : "chat-completions";
+        url = trimSlash(baseUrl) + (protocol === "responses" ? "/responses" : "/chat/completions");
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: modelOverride || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel), messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true, ...(tools.length ? { tools, tool_choice: "auto" } : {}) };
+        const model = modelOverride || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
+        if (protocol === "responses") {
+            if (tools.length) throw new Error("MCP model tool calls are not yet supported for the OpenAI Responses protocol. Choose Chat Completions or disable MCP model access for this connection.");
+            body = buildResponsesRequest({ model, messages: history, maxTokens, temperature, stream: true });
+        } else {
+            body = { model, messages: openAiMessages(history), temperature, max_tokens: maxTokens, stream: true, ...(tools.length ? { tools, tool_choice: "auto" } : {}) };
+        }
+        return { url, headers, body, protocol };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");
@@ -542,6 +556,13 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     const primary = overrides.provider || settings.provider;
     const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
     let history = normalizeMessages(messages, systemPrompt);
+    const activeEndpoint = settings.compatibleEndpoints?.[primary];
+    if (OPENAI_COMPATIBLE_PROVIDERS.has(primary) && activeEndpoint?.protocol === "responses") {
+        const configuredServers = await storageManager.getValue(StorageCategoryEnum.UserData, "mcpServers");
+        if ((Array.isArray(configuredServers) ? configuredServers : []).some((server) => server?.allowModelUse === true)) {
+            throw new Error("MCP model tool calls are not yet supported for the OpenAI Responses protocol. Choose Chat Completions or disable MCP model access for this connection.");
+        }
+    }
     const mcp = await loadModelMcpTools(primary);
     const mcpDefinitions = mcp.definitions;
     if (mcpDefinitions.length) {
@@ -590,7 +611,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                 }
                 const result = await consumeProviderStream(response, provider, (chunk) => {
                     emitted = true; accumulated += chunk; onChunk(chunk);
-                }, provider);
+                }, provider, request.protocol || "chat-completions");
                 if (!result || typeof result !== "object" || !Array.isArray(result.toolCalls) || !result.toolCalls.length) {
                     providerCooldowns.delete(provider);
                     return accumulated;

@@ -10,7 +10,7 @@ import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../s
 import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
-const { safeHttpUrl, discoverOpenAiCompatibleApi } = openApiDiscovery;
+const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities } = providerCapabilities;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 
@@ -134,6 +134,7 @@ export default function Options() {
     const [newProfileProvider, setNewProfileProvider] = useState("ollama");
     const [profileStatus, setProfileStatus] = useState({});
     const [profileModels, setProfileModels] = useState({});
+    const [discoveredSpecs, setDiscoveredSpecs] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -242,7 +243,7 @@ export default function Options() {
     const updateModelProfile = (id, patch) => setModelProfiles((current) => current.map((profile) => profile.id === id ? { ...profile, ...patch } : profile));
     const selectModelProfile = async (profile) => {
         setActiveProfileId(profile.id);
-        setSettings((current) => ({ ...current, provider: profile.provider, ...(profile.provider === "ollama" ? { model: profile.model, ollamaBaseUrl: profile.baseUrl } : profile.provider === "zai" ? { zaiModel: profile.model, zaiBaseUrl: profile.baseUrl } : profile.provider === "anthropic" ? { anthropicModel: profile.model } : profile.provider === "gemini" ? { geminiModel: profile.model } : { openaiModel: profile.model, openaiBaseUrl: profile.baseUrl, compatibleEndpoints: { ...current.compatibleEndpoints, [profile.provider]: { baseUrl: profile.baseUrl, model: profile.model } } }) }));
+        setSettings((current) => ({ ...current, provider: profile.provider, ...(profile.provider === "ollama" ? { model: profile.model, ollamaBaseUrl: profile.baseUrl } : profile.provider === "zai" ? { zaiModel: profile.model, zaiBaseUrl: profile.baseUrl } : profile.provider === "anthropic" ? { anthropicModel: profile.model } : profile.provider === "gemini" ? { geminiModel: profile.model } : { openaiModel: profile.model, openaiBaseUrl: profile.baseUrl, compatibleEndpoints: { ...current.compatibleEndpoints, [profile.provider]: { baseUrl: profile.baseUrl, model: profile.model, protocol: profile.protocol || "chat-completions" } } }) }));
         try {
             const updatedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
             await storageManager.setValue(C.ApiKeys, "modelProfiles", updatedProfiles);
@@ -258,7 +259,7 @@ export default function Options() {
         const endpoint = provider === "ollama" ? settings.ollamaBaseUrl : provider === "zai" ? settings.zaiBaseUrl : settings.compatibleEndpoints?.[provider]?.baseUrl || preset.baseUrl || "";
         const model = provider === "ollama" ? settings.model : provider === "zai" ? settings.zaiModel : provider === "anthropic" ? settings.anthropicModel : provider === "gemini" ? settings.geminiModel : settings.compatibleEndpoints?.[provider]?.model || preset.model || "";
         const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
-        const profile = { id, provider, name: preset.label, baseUrl: endpoint, model, apiKey: keys[keyName] || "" };
+        const profile = { id, provider, name: preset.label, baseUrl: endpoint, model, apiKey: keys[keyName] || "", protocol: "chat-completions" };
         setModelProfiles((current) => [...current, profile]);
         setNewProfileProvider(provider);
         selectModelProfile(profile);
@@ -279,23 +280,31 @@ export default function Options() {
         let target;
         try { target = safeHttpUrl(profile.openApiSpecUrl); }
         catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: error.message })); return; }
+        if (!window.confirm(`Trust5 will make a read-only GET request to ${target.origin} to fetch this OpenAPI JSON. The host and any network intermediaries can observe the request. Trust5 will not attach your provider API key or execute operations from the spec. Continue?`)) return;
         setBusy(true);
         setProfileStatus((current) => ({ ...current, [profile.id]: "Reading the user-provided OpenAPI spec…" }));
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10_000);
         try {
-            const response = await fetch(target.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "omit", redirect: "follow", cache: "no-store" });
+            const response = await fetch(target.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal });
             safeHttpUrl(response.url || target.toString());
             if (!response.ok) throw new Error(`Spec request returned HTTP ${response.status}.`);
-            const length = Number(response.headers.get("content-length") || 0);
-            if (length > 1_000_000) throw new Error("OpenAPI specs larger than 1 MB are not accepted.");
-            const text = await response.text();
-            if (text.length > 1_000_000) throw new Error("OpenAPI specs larger than 1 MB are not accepted.");
+            const text = await readResponseTextLimited(response, 1_000_000);
             let spec;
             try { spec = JSON.parse(text); } catch (_) { throw new Error("Only JSON OpenAPI specs are supported. If the URL is a YAML spec, use the documented JSON URL instead."); }
             const discovered = discoverOpenAiCompatibleApi(spec, response.url || target.toString());
-            updateModelProfile(profile.id, { baseUrl: discovered.baseUrl, name: profile.name || discovered.title, openApiSpecUrl: target.toString() });
-            setProfileStatus((current) => ({ ...current, [profile.id]: `${discovered.title}${discovered.version ? ` · v${discovered.version}` : ""} recognized. Chat endpoint: ${discovered.baseUrl}/chat/completions. ${discovered.modelDiscovery ? "Model discovery endpoint is documented; press Refresh models." : "No /models listing was documented; enter the model ID."}` }));
-        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "OpenAPI scan failed: " + error.message })); }
-        finally { setBusy(false); }
+            setDiscoveredSpecs((current) => ({ ...current, [profile.id]: { ...discovered, specUrl: target.toString() } }));
+            setProfileStatus((current) => ({ ...current, [profile.id]: `${discovered.title}${discovered.version ? ` · v${discovered.version}` : ""} recognized. Review the detected endpoint below; it will not be applied until you choose Use endpoint.` }));
+        } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "OpenAPI scan failed: " + (error.name === "AbortError" ? "request timed out after 10 seconds." : error.message) })); }
+        finally { clearTimeout(timeoutId); setBusy(false); }
+    };
+
+    const applyDiscoveredSpec = (profile) => {
+        const found = discoveredSpecs[profile.id];
+        if (!found) return;
+        updateModelProfile(profile.id, { baseUrl: found.baseUrl, name: profile.name || found.title, openApiSpecUrl: found.specUrl });
+        setDiscoveredSpecs((current) => { const next = { ...current }; delete next[profile.id]; return next; });
+        setProfileStatus((current) => ({ ...current, [profile.id]: `Applied ${found.baseUrl}/chat/completions. Save settings to retain this connection; press Refresh models to query its model list.` }));
     };
 
     const testModelProfile = async (profile) => {
@@ -812,12 +821,14 @@ export default function Options() {
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
                                 {profile.provider !== "anthropic" && profile.provider !== "gemini" && <label>Server / API URL<input value={profile.baseUrl || ""} onChange={(e) => updateModelProfile(profile.id, { baseUrl: e.target.value })} placeholder={providerPresets[profile.provider]?.baseUrl || "https://your-compatible-server/v1"} /></label>}
+                                {["openai", "openai-compatible"].includes(profile.provider) && <label>API protocol<select value={profile.protocol || "chat-completions"} onChange={(e) => updateModelProfile(profile.id, { protocol: e.target.value })}><option value="chat-completions">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option></select><small>Responses mode calls /responses. MCP model tool calls are not available in this mode yet.</small></label>}
                                 {compatibleProviderNames.has(profile.provider) && <label>OpenAPI JSON spec URL · optional<input value={profile.openApiSpecUrl || ""} onChange={(e) => updateModelProfile(profile.id, { openApiSpecUrl: e.target.value })} placeholder="https://provider.example/openapi.json" /></label>}
                                 <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
-                                {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
+                                {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {profile.protocol === "responses" ? "OpenAI Responses" : caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools && profile.protocol !== "responses" ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
                                 {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
                             </div>
                             <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
+                            {discoveredSpecs[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Detected: {discoveredSpecs[profile.id].title}</strong><span>POST {discoveredSpecs[profile.id].chatPath} · base URL: {discoveredSpecs[profile.id].baseUrl} · GET /models: {discoveredSpecs[profile.id].modelDiscovery ? "documented" : "not found"}</span><button type="button" className="secondary" onClick={() => applyDiscoveredSpec(profile)}>Use endpoint</button></div>}
                         </article>)}
                         <div className="trust5-add-model-row"><select aria-label="Provider for new model connection" value={newProfileProvider} onChange={(e) => setNewProfileProvider(e.target.value)}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select><button type="button" onClick={addModelProfile}>＋ Add model</button></div>
                         {!modelProfiles.length && <p className="trust5-footnote">Add a model connection, then select its circle to make it active. Delete removes only the saved connection, not a model installed on your computer.</p>}

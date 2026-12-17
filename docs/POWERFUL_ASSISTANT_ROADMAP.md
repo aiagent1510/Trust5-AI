@@ -13,7 +13,7 @@ Based on the current README and source tree:
 - **Models and APIs:** Ollama, OpenAI-compatible chat completions (including custom endpoints, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, Fireworks, Cerebras, Perplexity, Arena, OpenCode, OVHcloud, LM Studio), Anthropic Messages, Gemini, and optional provider failover. Local model discovery and profile management exist. OpenAPI 3 JSON scanning can suggest compatible chat-completions settings; it is read-only.
 - **Conversation and knowledge:** tab-scoped chat, local search/export/retention, explicit local Memory notes, attachment extraction, PDF text/OCR, DOCX/XLSX/ZIP ingestion, local Knowledge Library with lexical and optional Ollama-vector retrieval, and one-frame vision input.
 - **Agents and tools:** browser-agent mode with user approval for interacting page actions, user-authored prompts/skills/profiles, optional MCP tools with per-call approval, and a local Ollama task companion. Optional voice includes browser speech, TTS and a separate GPT-Live bridge.
-- **Important gaps:** Responses API and other non-chat-completions protocols; direct per-provider feature/capability metadata; richer image/audio/video handling; cross-file table/formula reasoning; resumable multi-step workflows; robust end-to-end Chrome/Windows testing; and measurable task-quality/safety evaluation. No automatic GitHub crawling or arbitrary API invocation.
+- **Important gaps:** other non-chat-completions protocols beyond the new OpenAI Responses adapter; profile protocol selection is currently limited to OpenAI and custom OpenAI-compatible profiles; richer image/audio/video handling; cross-file table/formula reasoning; resumable multi-step workflows; robust end-to-end Chrome/Windows testing; and measurable task-quality/safety evaluation. No automatic GitHub crawling or arbitrary API invocation.
 
 ## GitHub code review (2026-12-14)
 
@@ -27,17 +27,17 @@ No third-party implementation was copied or vendored in this review: the project
 
 ## Phased implementation plan
 
-### P0 — compatibility and correctness (next)
+### P0 — compatibility and correctness (in progress)
 
-1. Add explicit protocol selection to model profiles: OpenAI Chat Completions (current default), OpenAI Responses, Anthropic Messages, and Gemini; model profile remains the user-visible connection. Keep protocol-specific request/response and streaming adapters isolated.
-2. Maintain a provider capability registry (text, vision, tool calls, streaming, model listing, auth optional/required) and drive settings/test validation from it. Never assume all models of a provider share vision or tools support.
-3. Add deterministic mocked contract tests for every adapter, plus an optional opt-in live smoke test that requires the user to explicitly supply their own endpoint/key locally. Never use production secrets in CI.
-4. Hardening: spec fetch timeout/redirect/size limits, explicit confirmation before fetching a remote OpenAPI URL, prohibit URL credentials, warn that CORS/network endpoints can still observe the request, and show exact discovered routes before saving.
+1. **Partial:** OpenAI and custom OpenAI-compatible profiles now select Chat Completions (default) or OpenAI Responses, with separate payload/text/stream adapters. Anthropic Messages, Gemini and Ollama remain explicit provider adapters rather than a generic user-selectable protocol. Responses-mode MCP function calling is intentionally rejected with a clear diagnostic until its tool-event lifecycle is implemented.
+2. **Initial registry delivered:** provider profiles display implemented protocol, model listing, auth and streaming metadata; vision is explicitly model-dependent. Continue making capability metadata authoritative for validation rather than duplicating provider assumptions across UI/router.
+3. Deterministic mocked tests cover Chat Completions, OpenAI Responses, Anthropic, Gemini, Ollama and key compatible providers. Remaining: consolidate every adapter into contract tests, test provider-specific error shapes, and add an opt-in local-only live smoke-test harness. Never use production secrets in CI.
+4. **Hardened spec scanning:** requires user confirmation, makes a credential-free GET, refuses redirects, applies a 10-second timeout and 1 MB streaming response cap, and parses only OpenAPI JSON. It shows the exact detected routes and applies the endpoint only after a separate user action. GitHub repository discovery remains outstanding.
 
 ### P1 — useful, bounded assistant workflows
 
 1. Add a checkpointed plan/run/verify workflow with pause, resume, cancel, retry, and an action log. Every external side effect pauses for approval; web-page and tool output are untrusted data.
-2. Improve Knowledge Library ingestion with chunk-level provenance, table-aware XLSX extraction, formula/cached-value clarity, per-file error recovery, and an evaluation corpus for retrieval relevance.
+2. **Partial:** Knowledge chunks now retain character offsets, retrieval results expose stable file/chunk/range references, and retrieved excerpts are explicitly labeled untrusted data. Remaining: surface citations as clickable evidence in chat, add table-aware retrieval and formula/cached-value clarity, per-file error recovery, and an evaluation corpus for retrieval relevance.
 3. Add optional document/image capabilities only via explicit UI selection and adapters supported by the selected provider; display what leaves the device and the provider/model used.
 4. Add source citations with stable document/page/section references and a "show evidence" action; do not claim factual certainty based on retrieval alone.
 

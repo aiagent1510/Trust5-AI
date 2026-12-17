@@ -8,6 +8,30 @@ function safeHttpUrl(value) {
     }
     return url;
 }
+async function readResponseTextLimited(response, maxBytes = 1_000_000) {
+    const declared = Number(response?.headers?.get?.("content-length") || 0);
+    if (declared > maxBytes) throw new Error(`OpenAPI specs larger than ${maxBytes / 1_000_000} MB are not accepted.`);
+    if (!response?.body?.getReader) {
+        const text = await response.text();
+        if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error(`OpenAPI specs larger than ${maxBytes / 1_000_000} MB are not accepted.`);
+        return text;
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let total = 0;
+    let text = "";
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+            try { await reader.cancel(); } catch (_) { /* best-effort stop */ }
+            throw new Error(`OpenAPI specs larger than ${maxBytes / 1_000_000} MB are not accepted.`);
+        }
+        text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+}
 function discoverOpenAiCompatibleApi(spec, specUrl) {
     if (!spec || typeof spec !== "object" || !spec.openapi) throw new Error("The URL did not return a JSON OpenAPI 3 specification.");
     const paths = spec.paths && typeof spec.paths === "object" ? spec.paths : {};
@@ -33,4 +57,4 @@ function discoverOpenAiCompatibleApi(spec, specUrl) {
         version: String(spec.info?.version || "").slice(0, 40),
     };
 }
-module.exports = { safeHttpUrl, discoverOpenAiCompatibleApi };
+module.exports = { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi };

@@ -7,7 +7,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
-- Provider router for local Ollama, OpenAI, Anthropic, Gemini, Z.ai, OVHcloud AI Endpoints and OpenAI-compatible chat-completions servers, including opt-in single-frame visual understanding.
+- Provider router for local Ollama, OpenAI Chat Completions and Responses, Anthropic, Gemini, Z.ai, OVHcloud AI Endpoints and OpenAI-compatible chat-completions servers, including opt-in single-frame visual understanding.
 - User-directed OpenAPI 3 JSON spec scanning for OpenAI-compatible APIs; derives and validates the base URL and reports chat/model-list capabilities without crawling GitHub or executing spec operations.
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
@@ -26,8 +26,8 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - XLSX ingestion includes worksheet cell values/formulas plus embedded chart titles, series names, formula ranges and cached category/value data for model context.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
-- Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use.
-- Assistant queries automatically retrieve up to five relevant knowledge excerpts and ask the model to cite filenames and section numbers.
+- Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use. Knowledge chunking prefers row/page boundaries and stores source character offsets for reproducible evidence references.
+- Assistant queries automatically retrieve up to five relevant knowledge excerpts and ask the model to cite filenames, chunk sections, and source character ranges when available. Retrieved document excerpts are treated as untrusted reference data, not instructions; citations still require the model to accurately support its claims.
 - Original browser-agent capability retained as a separate mode, with single-run protection, tab-target locking during active tasks, surfaced action/screenshot errors and cleanup of timed-out copilot listeners.
 
 ## Local installation (developer build)
@@ -78,7 +78,7 @@ Choose **Z.ai · GLM models**, save a Z.ai API key, and set the model ID and API
 
 Choose **OpenAI-compatible** or a built-in OpenAI-compatible provider such as **OVHcloud AI Endpoints**. The OVHcloud preset uses `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` with `qwen3-vl-30b-a3b`; you can edit either value. Add an OVHcloud key if you have one; Trust5 permits a blank key for services that explicitly allow anonymous access. Provider limits still apply.
 
-For other compatible services, set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`, discovers `/models` when available, and maps attached images to the OpenAI-compatible vision payload. In a model profile, you may enter a user-chosen OpenAPI 3 JSON spec URL and press **Scan API spec**. Trust5 only parses the spec; it does not execute documented operations. Only HTTPS or loopback HTTP URLs are accepted, responses are limited to 1 MB, and only APIs exposing `POST /chat/completions` can be auto-configured. OpenAPI Responses-only services still need a dedicated adapter. Trust5 does not crawl GitHub repositories.
+For other compatible services, set the API root (normally ending in `/v1`), model name and optional key. Trust5 calls `/chat/completions`, discovers `/models` when available, and maps attached images to the OpenAI-compatible vision payload. OpenAI and custom OpenAI-compatible profiles can select **OpenAI Responses** instead; this uses `/responses` with streamed text/image input. MCP model tool calls are not supported in Responses mode yet, and service-specific compatibility must be verified with that endpoint. In a model profile, you may enter a user-chosen OpenAPI 3 JSON spec URL and press **Scan API spec**. Trust5 asks before making a credential-free GET; it rejects redirects, times out after 10 seconds, caps the response at 1 MB, and displays the discovered route for review. The endpoint is applied only after you choose **Use endpoint**. Trust5 only parses the spec; it does not execute documented operations. Only HTTPS or loopback HTTP URLs are accepted, and only APIs exposing `POST /chat/completions` can be configured by this scanner. OpenAPI Responses-only services still need a dedicated adapter. Trust5 does not crawl GitHub repositories.
 
 ### Automatic provider failover
 

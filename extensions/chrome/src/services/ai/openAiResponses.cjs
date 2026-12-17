@@ -1,0 +1,52 @@
+"use strict";
+
+function responseContent(message) {
+    const content = [];
+    if (message.content) content.push({ type: "input_text", text: String(message.content) });
+    for (const image of message.images || []) {
+        if (image && /^image\/(png|jpeg|webp)$/.test(image.mimeType || "") && typeof image.data === "string") {
+            content.push({ type: "input_image", image_url: `data:${image.mimeType};base64,${image.data}` });
+        }
+    }
+    return content;
+}
+
+function buildResponsesRequest({ model, messages, maxTokens, temperature, stream = false }) {
+    const system = messages.find((message) => message.role === "system")?.content || "";
+    const input = [];
+    for (const message of messages) {
+        if (message.role === "system") continue;
+        if (message.role === "tool" || (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length)) {
+            throw new Error("OpenAI Responses tool-call history is not supported by this adapter yet. Disable model-requested MCP tools for this connection.");
+        }
+        if (!["user", "assistant"].includes(message.role)) continue;
+        input.push(message.role === "assistant"
+            ? { role: "assistant", content: String(message.content || "") }
+            : { role: "user", content: responseContent(message) });
+    }
+    return {
+        model,
+        ...(system ? { instructions: system } : {}),
+        input,
+        max_output_tokens: maxTokens,
+        temperature,
+        stream: Boolean(stream),
+    };
+}
+
+function extractResponsesText(response) {
+    if (typeof response?.output_text === "string") return response.output_text;
+    return (Array.isArray(response?.output) ? response.output : [])
+        .flatMap((item) => Array.isArray(item?.content) ? item.content : [])
+        .filter((item) => item?.type === "output_text" && typeof item.text === "string")
+        .map((item) => item.text).join("");
+}
+
+function parseResponsesEvent(event) {
+    if (event?.type === "response.output_text.delta" && typeof event.delta === "string") return { text: event.delta };
+    if (event?.type === "response.failed") throw new Error(event.response?.error?.message || "OpenAI Responses request failed.");
+    if (event?.type === "error") throw new Error(event.message || event.error?.message || "OpenAI Responses stream error.");
+    return { text: "" };
+}
+
+module.exports = { buildResponsesRequest, extractResponsesText, parseResponsesEvent };

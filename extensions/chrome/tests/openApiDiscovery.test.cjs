@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { safeHttpUrl, discoverOpenAiCompatibleApi } = require("../src/services/ai/openApiDiscovery.cjs");
+const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = require("../src/services/ai/openApiDiscovery.cjs");
 
 test("OpenAPI discovery derives an OpenAI chat base URL and capabilities", () => {
     const spec = {
@@ -23,4 +23,13 @@ test("OpenAPI scan rejects unsafe URL schemes, embedded credentials and unsuppor
     assert.throws(() => safeHttpUrl("https://user:secret@example.test/openapi.json"), /URL credentials/);
     assert.equal(safeHttpUrl("http://127.0.0.1:4321/openapi.json").hostname, "127.0.0.1");
     assert.throws(() => discoverOpenAiCompatibleApi({ openapi: "3.0.0", paths: { "/v1/responses": { post: {} } } }, "https://api.example.test/spec.json"), /Responses API but not \/chat\/completions/);
+});
+
+test("OpenAPI spec reader enforces declared and streaming byte limits", async () => {
+    const normal = new Response('{"ok":true}', { headers: { "content-length": "11" } });
+    assert.equal(await readResponseTextLimited(normal, 20), '{"ok":true}');
+    const tooLarge = new Response("x".repeat(24));
+    await assert.rejects(readResponseTextLimited(tooLarge, 10), /larger than/);
+    const declaredTooLarge = new Response("{}", { headers: { "content-length": "99" } });
+    await assert.rejects(readResponseTextLimited(declaredTooLarge, 10), /larger than/);
 });

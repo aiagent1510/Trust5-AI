@@ -3,7 +3,7 @@
 The provider router supports:
 
 - Ollama's local `/api/chat` endpoint (no cloud key required).
-- OpenAI Chat Completions.
+- OpenAI Chat Completions and the opt-in OpenAI Responses adapter for OpenAI/custom compatible profiles.
 - OpenAI-compatible endpoints for OpenRouter, Groq, DeepSeek, Mistral, xAI/Grok, Together AI, Fireworks AI, Cerebras, Perplexity, LM Studio, and custom compatible servers.
 - Z.ai's OpenAI-compatible chat-completions API, configurable by base URL and model.
 
