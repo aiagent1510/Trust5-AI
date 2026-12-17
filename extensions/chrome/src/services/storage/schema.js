@@ -47,6 +47,10 @@ export const STORAGE_SCHEMA = {
         fireworks: { description: "Fireworks AI API key", defaultValue: "", sensitive: true },
         cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
         ovhcloud: { description: "Optional OVHcloud AI Endpoints API key", defaultValue: "", sensitive: true },
+        perplexity: { description: "Perplexity API key", defaultValue: "", sensitive: true },
+        arena: { description: "Arena API key", defaultValue: "", sensitive: true },
+        elevenlabs: { description: "ElevenLabs API key", defaultValue: "", sensitive: true },
+        companion_token: { description: "Pairing token for the Windows Companion", defaultValue: "", sensitive: true },
     },
 
     [StorageCategoryEnum.Preferences]: {
