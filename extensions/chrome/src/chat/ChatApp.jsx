@@ -385,9 +385,16 @@ const ChatApp = () => {
     const handleSendMessage = async (text, attachments = []) => {
         console.log("[Trust5] Handling user message (content omitted for privacy).");
         const requestId = isAssistantMode ? crypto.randomUUID() : null;
+        const safeAttachments = Array.isArray(attachments) ? attachments.slice(0, 2).map((image) => ({ mimeType: image.mimeType, data: image.data })) : [];
+        const attachmentBytes = safeAttachments.reduce((total, image) => total + (typeof image.data === "string" ? Math.ceil(image.data.length * 3 / 4) : MAX_IMAGE_TOTAL_BYTES), 0);
+        const validBase64 = (value) => typeof value === "string" && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value) && !/=/.test(value.slice(0, -2)) && (() => { try { return btoa(atob(value)) === value; } catch (_) { return false; } })();
+        if (safeAttachments.some((image) => !["image/png", "image/jpeg", "image/webp"].includes(image.mimeType) || !validBase64(image.data)) || attachmentBytes > MAX_IMAGE_TOTAL_BYTES) {
+            setMessages((prev) => [...prev, { type: "action", content: "Image attachments must be valid PNG, JPEG, or WebP images totaling no more than 4 MB. Remove an image and try again." }]);
+            return;
+        }
         if (requestId) activeChatRef.current = { requestId, tabId: activeTabId, sent: false };
         const userMessageId = crypto.randomUUID();
-        setMessages((prev) => [...prev, { id: userMessageId, type: "user", content: text, images: attachments, createdAt: new Date().toISOString() }]);
+        setMessages((prev) => [...prev, { id: userMessageId, type: "user", content: text, images: safeAttachments, createdAt: new Date().toISOString() }]);
         if (!initializedChat) setInitializedChat(true);
         setIsOperating(true);
 
@@ -423,13 +430,13 @@ const ChatApp = () => {
             }
             if (activeChatRef.current?.requestId !== requestId) return;
             if (retrievedReferences.length) {
-                const visibleSources = retrievedReferences.map((item) => ({ sourceRef: item.sourceRef, content: item.content }));
+                const visibleSources = retrievedReferences.map((item) => ({ sourceRef: item.sourceRef, content: item.content, documentId: item.documentId, chunkIndex: item.chunkIndex, startChar: item.startChar, endChar: item.endChar }));
                 setMessages((prev) => prev.map((item) => item.id === userMessageId ? { ...item, knowledgeSources: visibleSources } : item));
             }
             const conversation = [
                 ...messages.filter((item) => item.type === "user" || item.type === "sidekick")
                     .map((item) => ({ role: item.type === "user" ? "user" : "assistant", content: item.content })),
-                { role: "user", content: enrichedText, ...(attachments.length ? { images: attachments } : {}) },
+                { role: "user", content: enrichedText, ...(safeAttachments.length ? { images: safeAttachments } : {}) },
             ];
             const requestTabId = activeChatRef.current.tabId;
             activeChatRef.current.sent = true;
@@ -588,6 +595,7 @@ const ChatApp = () => {
                     onReset={handleReset}
                     initializedChat={initializedChat}
                     isCopilotMode={isAssistantMode}
+                    providerLabel={activeProviderLabel}
                     onToggleCopilot={handleToggleCopilot}
                     onTaskResult={(task) => {
                         setMessages((prev) => prev.some((item) => item.taskId === task.id) ? prev : [

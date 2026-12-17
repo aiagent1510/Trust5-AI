@@ -16,12 +16,17 @@ import { addMemory, listMemories, deleteMemory } from "../services/memory/memory
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask } from "../services/work/companionClient";
+import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
+const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
+const MAX_IMAGE_TOTAL_BYTES = 4_000_000;
+const MAX_IMAGE_DIMENSION = 8192;
 
 const ChatBox = ({
     isOperating,
     onSendMessage,
     onStopOperation,
     initializedChat,
+    providerLabel = "selected model",
     onReset,
     isCopilotMode,
     onToggleCopilot,
@@ -55,6 +60,7 @@ const ChatBox = ({
     const [companionError, setCompanionError] = useState("");
     const [taskBusy, setTaskBusy] = useState(false);
     const [screenFrame, setScreenFrame] = useState(null);
+    const [imageAttachments, setImageAttachments] = useState([]);
     const [toolsOpen, setToolsOpen] = useState(false);
     const [savedPrompts, setSavedPrompts] = useState([]);
     const [slashMatches, setSlashMatches] = useState([]);
@@ -277,8 +283,27 @@ const ChatBox = ({
             return;
         }
         const extracted = [];
+        let imageCount = imageAttachments.length + (screenFrame ? 1 : 0);
         for (const file of files) {
             try {
+                if (String(file.type || "").startsWith("image/") || /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(file.name)) {
+                    const imageError = getImageAttachmentError(file, imageCount);
+                    if (imageError) throw new Error(imageError);
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    const signatureValid = file.type === "image/png" ? bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 : file.type === "image/jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff : bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+                    if (!signatureValid) throw new Error("The file contents do not match a supported PNG, JPEG, or WebP image.");
+                    const bitmap = await createImageBitmap(new Blob([bytes], { type: file.type }));
+                    const dimensionsValid = bitmap.width > 0 && bitmap.height > 0 && bitmap.width <= MAX_IMAGE_DIMENSION && bitmap.height <= MAX_IMAGE_DIMENSION && bitmap.width * bitmap.height <= 25_000_000;
+                    bitmap.close();
+                    if (!dimensionsValid) throw new Error("Images must be no larger than 8192 pixels per side or 25 megapixels total.");
+                    let binary = "";
+                    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+                    const data = btoa(binary);
+                    const image = { id: crypto.randomUUID(), name: file.name, mimeType: file.type, data, preview: `data:${file.type};base64,${data}` };
+                    setImageAttachments((current) => [...current, image]);
+                    imageCount += 1;
+                    continue;
+                }
                 const text = await extractDocumentFile(file);
                 if (text.trim()) {
                     const note = text.length > 120000 ? "\n[Large document: the selected model's context limit may prevent considering every part at once.]" : "";
@@ -302,6 +327,10 @@ const ChatBox = ({
     };
 
     const captureScreenFrame = async () => {
+        if (imageAttachments.length >= MAX_IMAGES_PER_MESSAGE) {
+            window.alert("A message can include at most two images. Remove an attachment before capturing a screen frame.");
+            return;
+        }
         if (!navigator.mediaDevices?.getDisplayMedia) {
             window.alert("Screen sharing is not available in this browser context.");
             return;
@@ -411,15 +440,17 @@ const ChatBox = ({
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if ((inputValue.trim() || screenFrame) && !isOperating && hasApiKeys) {
+        if ((inputValue.trim() || screenFrame || imageAttachments.length) && !isOperating && hasApiKeys) {
             const submitted = inputValue.trim();
             if (submitted && promptHistoryRef.current.at(-1) !== submitted) promptHistoryRef.current = [...promptHistoryRef.current, submitted].slice(-100);
             historyPointerRef.current = -1;
             historyDraftRef.current = "";
             setSlashMatches([]);
-            onSendMessage(submitted || "Describe this shared screen frame.", screenFrame ? [{ mimeType: screenFrame.mimeType, data: screenFrame.data }] : []);
+            const images = [...imageAttachments.map(({ mimeType, data }) => ({ mimeType, data })), ...(screenFrame ? [{ mimeType: screenFrame.mimeType, data: screenFrame.data }] : [])].slice(0, 2);
+            onSendMessage(submitted || "Describe the selected image.", images);
             setInputValue("");
             setScreenFrame(null);
+            setImageAttachments([]);
         }
     };
 
@@ -463,6 +494,8 @@ const ChatBox = ({
     };
 
     const handleReset = () => {
+        setScreenFrame(null);
+        setImageAttachments([]);
         onReset();
     };
 
@@ -498,7 +531,10 @@ const ChatBox = ({
                 {liveVoiceCaptions.assistant && <p><strong>Trust5</strong>{liveVoiceCaptions.assistant}</p>}
             </div>}
 
-            {screenFrame && <div className="trust5-screen-frame-preview" role="status"><img src={screenFrame.preview} alt="User-selected screen frame preview" /><div><strong>One frame captured</strong><small>Sent to the selected AI provider only when you send. The frame is kept in local chat history until that chat is cleared.</small></div><button type="button" onClick={() => setScreenFrame(null)}>Remove</button></div>}
+            {(imageAttachments.length > 0 || screenFrame) && <div className="trust5-image-attachment-list" role="status">
+                {imageAttachments.map((image) => <div className="trust5-screen-frame-preview" key={image.id}><img src={image.preview} alt={"Preview of " + image.name} /><div><strong>{image.name}</strong><small>Selected image · sent to {providerLabel} only when you send; it may leave this device. Vision support and cost vary by model. Local chat history keeps it until cleared.</small></div><button type="button" onClick={() => setImageAttachments((current) => current.filter((item) => item.id !== image.id))}>Remove</button></div>)}
+                {screenFrame && <div className="trust5-screen-frame-preview"><img src={screenFrame.preview} alt="User-selected screen frame preview" /><div><strong>Screen frame</strong><small>Sent to {providerLabel} only when you send; it may leave this device. Vision support and cost vary by model. Local chat history keeps it until cleared.</small></div><button type="button" onClick={() => setScreenFrame(null)}>Remove</button></div>}
+            </div>}
             {slashMatches.length > 0 && <div className="trust5-slash-menu" role="listbox" aria-label="Saved prompt shortcuts">{slashMatches.map((prompt, index) => <button key={prompt.id} type="button" role="option" aria-selected={index === slashActiveIndex} onMouseDown={(event) => event.preventDefault()} onClick={() => useSavedPrompt(prompt)}><strong>/{prompt.name}</strong><small>{prompt.prompt.slice(0, 120)}</small></button>)}</div>}
 
             <form onSubmit={handleSubmit}>
@@ -514,7 +550,7 @@ const ChatBox = ({
                         rows="1"
                     />
                 </div>
-                <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip" onChange={handleFiles} />
+                <input ref={fileInputRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.css,.py,.sql,.log,.yaml,.yml,.toml,.ini,.sh,.ps1,.pdf,.docx,.xlsx,.zip,image/png,image/jpeg,image/webp" onChange={handleFiles} />
                 <div className="buttons-container trust5-composer-actions">
                     <div className="trust5-composer-tools" ref={toolsMenuRef}>
                         <button type="button" className="trust5-tools-toggle" aria-expanded={toolsOpen} aria-haspopup="true" aria-label={toolsOpen ? "Close chat tools" : "Open chat tools"} title="Attachments and tools" onClick={() => setToolsOpen((open) => !open)}>
@@ -552,7 +588,7 @@ const ChatBox = ({
                             type="submit"
                             className="send-button"
                             disabled={
-                                (!inputValue.trim() && !screenFrame) || hasApiKeys === false
+                                (!inputValue.trim() && !screenFrame && !imageAttachments.length) || hasApiKeys === false
                             }
                         >
                             <SendSvg />

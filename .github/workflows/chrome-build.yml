@@ -28,6 +28,9 @@ jobs:
       - name: Gate high/critical production dependency vulnerabilities
         working-directory: extensions/chrome
         run: npm audit --omit=dev --audit-level=high
+      - name: Generate production SBOM and verify declared licenses
+        working-directory: extensions/chrome
+        run: npm run sbom:prod
       - name: Check optional live voice server syntax
         run: node --check tools/live-voice-server/server.mjs
       - name: Run regression tests
@@ -43,4 +46,5 @@ jobs:
           path: |
             extensions/chrome/dist/
             artifacts/Trust5-Chrome-Extension-Test.zip
+            artifacts/Trust5-Chrome-Extension-SBOM.spdx.json
           if-no-files-found: error

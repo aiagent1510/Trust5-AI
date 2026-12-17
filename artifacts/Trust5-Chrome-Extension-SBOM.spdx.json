@@ -1,0 +1,1583 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "trust5-ai-assistant@0.1.0",
+  "documentNamespace": "http://spdx.org/spdxdocs/trust5-ai-assistant-0.1.0-967b27eb-ab7b-49c3-9c3f-b674a80d3051",
+  "creationInfo": {
+    "created": "2026-12-17T19:43:11.709Z",
+    "creators": [
+      "Tool: npm/cli-10.9.8"
+    ]
+  },
+  "documentDescribes": [
+    "SPDXRef-Package-trust5-ai-assistant-0.1.0"
+  ],
+  "packages": [
+    {
+      "name": "trust5-ai-assistant",
+      "SPDXID": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "versionInfo": "0.1.0",
+      "packageFileName": "",
+      "description": "Trust5 AI assistant for Chrome with local and online model support",
+      "primaryPackagePurpose": "LIBRARY",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/trust5-ai-assistant@0.1.0"
+        }
+      ]
+    },
+    {
+      "name": "@anthropic-ai/sdk",
+      "SPDXID": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "versionInfo": "0.40.1",
+      "packageFileName": "node_modules/@anthropic-ai/sdk",
+      "description": "The official TypeScript library for the Anthropic API",
+      "downloadLocation": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-0.40.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/anthropics/anthropic-sdk-typescript#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40anthropic-ai/sdk@0.40.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "0c93169bc95310cf4b93f31214bf95fae805ee328e9f4336523bdbe5f37caf69d8d786876c63d9d64eac8232feb6927756e38624d1bee11f378c4a4eb983eff3"
+        }
+      ]
+    },
+    {
+      "name": "@napi-rs/canvas",
+      "SPDXID": "SPDXRef-Package-napi-rs.canvas-1.2.1",
+      "versionInfo": "1.2.1",
+      "packageFileName": "node_modules/@napi-rs/canvas",
+      "description": "Canvas for Node.js with skia backend",
+      "downloadLocation": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-1.2.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/Brooooooklyn/canvas#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40napi-rs/canvas@1.2.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "75314960a8b8784f58afd1652e2ee137f43ed795559a99c0d47aca913cc642e5a2570e4c5812f6ade2d701a5d4304366ccac6d96a602b42a75348790ab1fae10"
+        }
+      ]
+    },
+    {
+      "name": "@napi-rs/canvas-linux-x64-gnu",
+      "SPDXID": "SPDXRef-Package-napi-rs.canvas-linux-x64-gnu-1.2.1",
+      "versionInfo": "1.2.1",
+      "packageFileName": "node_modules/@napi-rs/canvas-linux-x64-gnu",
+      "description": "Canvas for Node.js with skia backend",
+      "downloadLocation": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.2.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/Brooooooklyn/canvas#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40napi-rs/canvas-linux-x64-gnu@1.2.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "d7fef2f18c79f3d3dc404f17baf73464b47012c8c0d45a277d5f995944b8b3ea7023a01ae62f951d4840bfea51d7af7603e9888ee687e45a47f3df8214ad0d9e"
+        }
+      ]
+    },
+    {
+      "name": "@tesseract.js-data/eng",
+      "SPDXID": "SPDXRef-Package-tesseract.js-data.eng-1.0.0",
+      "versionInfo": "1.0.0",
+      "packageFileName": "node_modules/@tesseract.js-data/eng",
+      "description": "traineddata for tesseract.js",
+      "downloadLocation": "https://registry.npmjs.org/@tesseract.js-data/eng/-/eng-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/naptha/tessdata",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40tesseract.js-data/eng@1.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "99b4ee9a6e8a40f507cb34cf41a17739b5d89f1d12aaa7d5da769ba855500700fa2a5ecf84648b4b33a57c54d6cb43f7063821692280d96f46075f4993e65c4e"
+        }
+      ]
+    },
+    {
+      "name": "@types/node-fetch",
+      "SPDXID": "SPDXRef-Package-types.node-fetch-2.6.12",
+      "versionInfo": "2.6.12",
+      "packageFileName": "node_modules/@types/node-fetch",
+      "description": "TypeScript definitions for node-fetch",
+      "downloadLocation": "https://registry.npmjs.org/@types/node-fetch/-/node-fetch-2.6.12.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node-fetch",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40types/node-fetch@2.6.12"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f279de456282837accb45ebd9cb4099ce61471b69f61e1528ea930de30912ecaa45859476a842baf99979a87c518ec770ca9fb51f981332a2ff324af2d156574"
+        }
+      ]
+    },
+    {
+      "name": "abort-controller",
+      "SPDXID": "SPDXRef-Package-abort-controller-3.0.0",
+      "versionInfo": "3.0.0",
+      "packageFileName": "node_modules/abort-controller",
+      "description": "An implementation of WHATWG AbortController interface.",
+      "downloadLocation": "https://registry.npmjs.org/abort-controller/-/abort-controller-3.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/mysticatea/abort-controller#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/abort-controller@3.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "87c950f2d69c6589d1def3504e089b8feb4e0c7239ffe974e80bb63dcae2bff1a67add1e6a3e13c161f8d6c3bdc271c3890b048f5f6ad1daf375675e007b707a"
+        }
+      ]
+    },
+    {
+      "name": "agentkeepalive",
+      "SPDXID": "SPDXRef-Package-agentkeepalive-4.6.0",
+      "versionInfo": "4.6.0",
+      "packageFileName": "node_modules/agentkeepalive",
+      "description": "Missing keepalive http.Agent",
+      "downloadLocation": "https://registry.npmjs.org/agentkeepalive/-/agentkeepalive-4.6.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/node-modules/agentkeepalive#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/agentkeepalive@4.6.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "9236bc8fb3e39a770e36a693b01f1f43ec04da6494d8327d0f85caa09e4f15621d44c6ba48b48dd5f7f898eaf88c26df452b3147891e222c92254d0df53e6121"
+        }
+      ]
+    },
+    {
+      "name": "asynckit",
+      "SPDXID": "SPDXRef-Package-asynckit-0.4.0",
+      "versionInfo": "0.4.0",
+      "packageFileName": "node_modules/asynckit",
+      "description": "Minimal async jobs utility library, with streams support",
+      "downloadLocation": "https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/alexindigo/asynckit#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/asynckit@0.4.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "39e8bd387e2d461d18a94dc6c615fbf5d33f9b0560bdb64969235a464f9bb21923d12e5c7c772061a92b7818eb1f06ad5ca6f3f88a087582f1aca8a6d8c8d6d1"
+        }
+      ]
+    },
+    {
+      "name": "bmp-js",
+      "SPDXID": "SPDXRef-Package-bmp-js-0.1.0",
+      "versionInfo": "0.1.0",
+      "packageFileName": "node_modules/bmp-js",
+      "description": "A pure javascript BMP encoder and decoder",
+      "downloadLocation": "https://registry.npmjs.org/bmp-js/-/bmp-js-0.1.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/shaozilee/bmp-js#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/bmp-js@0.1.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "bc7752d7d0a763787088d7646aa93ddc3be354b7db11c23c9b2b38523b96ae55f585a0e6ae8a3ca38c42ce1e300fa0c657a1f1442c9abb084746a3137c446d8f"
+        }
+      ]
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "SPDXID": "SPDXRef-Package-call-bind-apply-helpers-1.0.2",
+      "versionInfo": "1.0.2",
+      "packageFileName": "node_modules/call-bind-apply-helpers",
+      "description": "Helper functions around Function call/apply/bind, for use in `call-bind`",
+      "downloadLocation": "https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/call-bind-apply-helpers#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/call-bind-apply-helpers@1.0.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "4a9d5a6e52748af0e44b38dc68977112e9cde7f5ef92c149dac30115fabac74af285057fd9bfcac057b6d5c329987b4f3928a3f0af7dff049fa04b9339b9ae31"
+        }
+      ]
+    },
+    {
+      "name": "combined-stream",
+      "SPDXID": "SPDXRef-Package-combined-stream-1.0.8",
+      "versionInfo": "1.0.8",
+      "packageFileName": "node_modules/combined-stream",
+      "description": "A stream that emits multiple other streams one after another.",
+      "downloadLocation": "https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/felixge/node-combined-stream",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/combined-stream@1.0.8"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "1503783117ee25e1dfedc05b04c2455e12920eafb690002b06599106f72f144e410751d9297b5214048385d973f73398c3187c943767be630e7bffb971da0476"
+        }
+      ]
+    },
+    {
+      "name": "delayed-stream",
+      "SPDXID": "SPDXRef-Package-delayed-stream-1.0.0",
+      "versionInfo": "1.0.0",
+      "packageFileName": "node_modules/delayed-stream",
+      "description": "Buffers events from a stream until you are ready to handle them.",
+      "downloadLocation": "https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/felixge/node-delayed-stream",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/delayed-stream@1.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "672483ecd7fdd5a2c1d11c4be0a1ab28705797b11db350c098475ca156b05e72c3ed20e1a4d82db88236680920edaed04b8d63c4f499d7ba7855d1a730793731"
+        }
+      ]
+    },
+    {
+      "name": "dunder-proto",
+      "SPDXID": "SPDXRef-Package-dunder-proto-1.0.1",
+      "versionInfo": "1.0.1",
+      "packageFileName": "node_modules/dunder-proto",
+      "description": "If available, the `Object.prototype.__proto__` accessor and mutator, call-bound",
+      "downloadLocation": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/es-shims/dunder-proto#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/dunder-proto@1.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "28837f9c3241411717c3430b561644f62407986ebca80548060f42aa65188e64088608a3f54e4c16faea9142f915bb72cb366e39e3add3375e45ee1463b72df8"
+        }
+      ]
+    },
+    {
+      "name": "es-define-property",
+      "SPDXID": "SPDXRef-Package-es-define-property-1.0.1",
+      "versionInfo": "1.0.1",
+      "packageFileName": "node_modules/es-define-property",
+      "description": "`Object.defineProperty`, but not IE 8's broken one.",
+      "downloadLocation": "https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/es-define-property#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/es-define-property@1.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "7b79d17e07d4678acd18bdb7da05205f4e90372c9ecf4e0a76316b17e2d34683979ab3a014a0e0e0109db235bc1274faf5ea9d606991a49c223d560dac2696de"
+        }
+      ]
+    },
+    {
+      "name": "es-errors",
+      "SPDXID": "SPDXRef-Package-es-errors-1.3.0",
+      "versionInfo": "1.3.0",
+      "packageFileName": "node_modules/es-errors",
+      "description": "A simple cache for a few of the JS Error constructors.",
+      "downloadLocation": "https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/es-errors#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/es-errors@1.3.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "65fe47d8ac6ddb18d3bdb26f3f66562c4202c40ea3fa1026333225ca9cb8c5c060d6f2959f1f3d5b2d066d2fa47f9730095145cdd0858765d20853542d2e9cb3"
+        }
+      ]
+    },
+    {
+      "name": "es-object-atoms",
+      "SPDXID": "SPDXRef-Package-es-object-atoms-1.1.1",
+      "versionInfo": "1.1.1",
+      "packageFileName": "node_modules/es-object-atoms",
+      "description": "ES Object-related atoms: Object, ToObject, RequireObjectCoercible",
+      "downloadLocation": "https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/es-object-atoms#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/es-object-atoms@1.1.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "146807da1f3328d8a6f658e3edd6a79053dc20220af42a796e6f9cda041261e3e1a5a1b9f9eb2b2ce0e2848a2b9fe3dee85189cd6857428b4fbfbde34da95d5c"
+        }
+      ]
+    },
+    {
+      "name": "es-set-tostringtag",
+      "SPDXID": "SPDXRef-Package-es-set-tostringtag-2.1.0",
+      "versionInfo": "2.1.0",
+      "packageFileName": "node_modules/es-set-tostringtag",
+      "description": "A helper to optimistically set Symbol.toStringTag, when possible.",
+      "downloadLocation": "https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/es-shims/es-set-tostringtag#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/es-set-tostringtag@2.1.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "8fabd6cdfac655fc97c607be3b4c79b21e9cbf10288346bfe1175dd8adfacc2315e5e27effeb4e0278113bc70e0cc3566d545d5659866502f6612df247c6c850"
+        }
+      ]
+    },
+    {
+      "name": "event-target-shim",
+      "SPDXID": "SPDXRef-Package-event-target-shim-5.0.1",
+      "versionInfo": "5.0.1",
+      "packageFileName": "node_modules/event-target-shim",
+      "description": "An implementation of WHATWG EventTarget interface.",
+      "downloadLocation": "https://registry.npmjs.org/event-target-shim/-/event-target-shim-5.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/mysticatea/event-target-shim",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/event-target-shim@5.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "8bfd976e74b3feec51094ebe35d54980a5834cce36efe32a61b910cc3df6d43b8240952a3ae24a200d08336f96db1b581dd28e999e1d47a7c4c6c7784972fe59"
+        }
+      ]
+    },
+    {
+      "name": "fflate",
+      "SPDXID": "SPDXRef-Package-fflate-0.8.4",
+      "versionInfo": "0.8.4",
+      "packageFileName": "node_modules/fflate",
+      "description": "High performance (de)compression in an 8kB package",
+      "downloadLocation": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://101arrowz.github.io/fflate",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fflate@0.8.4"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "df5ccb8ce79426ab0fbc56de1f8d87b496d6b03d72ba8aa6c7caa406bdf8ac2ec56d66cdf11f30745c9da172dc4f6cccf8b8ce757671510e9eee572e6f9beea1"
+        }
+      ]
+    },
+    {
+      "name": "form-data",
+      "SPDXID": "SPDXRef-Package-form-data-4.0.7",
+      "versionInfo": "4.0.7",
+      "packageFileName": "node_modules/form-data",
+      "description": "A library to create readable \"multipart/form-data\" streams. Can be used to submit forms and file uploads to other web applications.",
+      "downloadLocation": "https://registry.npmjs.org/form-data/-/form-data-4.0.7.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/form-data/form-data#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/form-data@4.0.7"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "8a1d6685428eebb65489a745cd19d59afb7ef86e61fc2bf3dbe34152bc41f6597ccfcf49dec4e7bf14561573cdb6d094134f976149d69bcceb071db127cf49e6"
+        }
+      ]
+    },
+    {
+      "name": "form-data-encoder",
+      "SPDXID": "SPDXRef-Package-form-data-encoder-1.7.2",
+      "versionInfo": "1.7.2",
+      "packageFileName": "node_modules/form-data-encoder",
+      "description": "Encode FormData content into the multipart/form-data format",
+      "downloadLocation": "https://registry.npmjs.org/form-data-encoder/-/form-data-encoder-1.7.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/octet-stream/form-data-encoder#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/form-data-encoder@1.7.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "a9faad61a9f7af1ae70a4d5561a0381fe32cf717693eabcb65aeb198c805be13b7db1effdc9fc4c5c4ddeaaa71334bc7d8674c23ea687a1c8166fa9f313b68f0"
+        }
+      ]
+    },
+    {
+      "name": "formdata-node",
+      "SPDXID": "SPDXRef-Package-formdata-node-4.4.1",
+      "versionInfo": "4.4.1",
+      "packageFileName": "node_modules/formdata-node",
+      "description": "Spec-compliant FormData implementation for Node.js",
+      "downloadLocation": "https://registry.npmjs.org/formdata-node/-/formdata-node-4.4.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/octet-stream/form-data#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/formdata-node@4.4.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "d228ab669dee5438d51adf69e3d6936aa8e4f384eb82510d103baa7dd959435ae80bd09694f93a02f7fc1049d935c02a3e89f0906df9c789f7c30ff54c760079"
+        }
+      ]
+    },
+    {
+      "name": "get-intrinsic",
+      "SPDXID": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "versionInfo": "1.3.0",
+      "packageFileName": "node_modules/get-intrinsic",
+      "description": "Get and robustly cache all JS language-level intrinsics at first require time",
+      "downloadLocation": "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/get-intrinsic#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/get-intrinsic@1.3.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f5f4a349aa2cfdf448548a7ec5226513a95fc21112ecb36d29a08121a987b23af69dad418800493e8d263a38f3f062435116ab9823c6a9a89583999f8dbf7c09"
+        }
+      ]
+    },
+    {
+      "name": "get-proto",
+      "SPDXID": "SPDXRef-Package-get-proto-1.0.1",
+      "versionInfo": "1.0.1",
+      "packageFileName": "node_modules/get-proto",
+      "description": "Robustly get the [[Prototype]] of an object",
+      "downloadLocation": "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/get-proto#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/get-proto@1.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "b1349f063a17069f3d26f20a21e7eac3b53608279bb1cef892263a6b0886a202ada1219b823604fc6ffe97db05dcc5853cd73d21ca0e0b83837ca1dfc459a9d2"
+        }
+      ]
+    },
+    {
+      "name": "gopd",
+      "SPDXID": "SPDXRef-Package-gopd-1.2.0",
+      "versionInfo": "1.2.0",
+      "packageFileName": "node_modules/gopd",
+      "description": "`Object.getOwnPropertyDescriptor`, but accounts for IE's broken implementation.",
+      "downloadLocation": "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/gopd#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/gopd@1.2.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "65429187afe4505a0089302d4d83d9277870f70371c7e04804e8a39e51bd3e7ac9b027128ecd70cb20fabc9a5a62d827cc3aca6114aa7f738ee917daf77c6c46"
+        }
+      ]
+    },
+    {
+      "name": "has-symbols",
+      "SPDXID": "SPDXRef-Package-has-symbols-1.1.0",
+      "versionInfo": "1.1.0",
+      "packageFileName": "node_modules/has-symbols",
+      "description": "Determine if the JS environment has Symbol support. Supports spec, or shams.",
+      "downloadLocation": "https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ljharb/has-symbols#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/has-symbols@1.1.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "d5c0cd77027625aa2199bdec8383a629a301c2e0b8f2c6278b91d4c360efb02f0b8c64cb2bd87e79bd57e91cae3877b8853d142c25baf22a26863528294aa53d"
+        }
+      ]
+    },
+    {
+      "name": "has-tostringtag",
+      "SPDXID": "SPDXRef-Package-has-tostringtag-1.0.2",
+      "versionInfo": "1.0.2",
+      "packageFileName": "node_modules/has-tostringtag",
+      "description": "Determine if the JS environment has `Symbol.toStringTag` support. Supports spec, or shams.",
+      "downloadLocation": "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/inspect-js/has-tostringtag#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/has-tostringtag@1.0.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "36a00307c5633c52ccd95d15bc751ec30c2cc3465605a21d828fa2787b4ade16ac2f3e2a78246361ca9f07a010ac182044aa69285f0be76fd5a9d56c3b8ec397"
+        }
+      ]
+    },
+    {
+      "name": "humanize-ms",
+      "SPDXID": "SPDXRef-Package-humanize-ms-1.2.1",
+      "versionInfo": "1.2.1",
+      "packageFileName": "node_modules/humanize-ms",
+      "description": "transform humanize time to ms",
+      "downloadLocation": "https://registry.npmjs.org/humanize-ms/-/humanize-ms-1.2.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/node-modules/humanize-ms#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/humanize-ms@1.2.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "165ef4bd8b6c0056ff0b4e8f4d2f5d641a3b8a16aef93bbf0cd0a4fcec8785e6b4ed2f9a78c5a914591469745af1f23e49c65b108f1d7d2c7063b83167d48055"
+        }
+      ]
+    },
+    {
+      "name": "idb-keyval",
+      "SPDXID": "SPDXRef-Package-idb-keyval-6.3.0",
+      "versionInfo": "6.3.0",
+      "packageFileName": "node_modules/idb-keyval",
+      "description": "A super-simple-small keyval store built on top of IndexedDB",
+      "downloadLocation": "https://registry.npmjs.org/idb-keyval/-/idb-keyval-6.3.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jakearchibald/idb-keyval#readme",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/idb-keyval@6.3.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "ba6fb6760016998b2eeb5e445e9595c1299aa4984e3741b8deddca6bf1156a88733d05d232a284a9e0cafe8216dcec3e057685d8fbd273ea014c5a7bf770393b"
+        }
+      ]
+    },
+    {
+      "name": "is-url",
+      "SPDXID": "SPDXRef-Package-is-url-1.2.4",
+      "versionInfo": "1.2.4",
+      "packageFileName": "node_modules/is-url",
+      "description": "Check whether a string is a URL.",
+      "downloadLocation": "https://registry.npmjs.org/is-url/-/is-url-1.2.4.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/segmentio/is-url#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-url@1.2.4"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "213bc68a6f058518987b8210e6e1d2923ee955a3c3ac24e435ddf2ab7715ee26407097474d430f3041dca923b2f7167da857a7402be2fb6c231fd6b59d7a87c3"
+        }
+      ]
+    },
+    {
+      "name": "loose-envify",
+      "SPDXID": "SPDXRef-Package-loose-envify-1.4.0",
+      "versionInfo": "1.4.0",
+      "packageFileName": "node_modules/loose-envify",
+      "description": "Fast (and loose) selective `process.env` replacer using js-tokens instead of an AST",
+      "downloadLocation": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/zertosh/loose-envify",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/loose-envify@1.4.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "972bb13c6aff59f86b95e9b608bfd472751cd7372a280226043cee918ed8e45ff242235d928ebe7d12debe5c351e03324b0edfeb5d54218e34f04b71452a0add"
+        }
+      ]
+    },
+    {
+      "name": "math-intrinsics",
+      "SPDXID": "SPDXRef-Package-math-intrinsics-1.1.0",
+      "versionInfo": "1.1.0",
+      "packageFileName": "node_modules/math-intrinsics",
+      "description": "ES Math-related intrinsics and helpers, robustly cached.",
+      "downloadLocation": "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/es-shims/math-intrinsics#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/math-intrinsics@1.1.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "fc85ed6f0124e474cfc84c32297ea11a4617c4cf676e3eb807e8a55499c2fd1e81d291f91b85776f4a556cbec3063e2d921040a696d05257fa17a5e5f4b1eed6"
+        }
+      ]
+    },
+    {
+      "name": "mime-db",
+      "SPDXID": "SPDXRef-Package-mime-db-1.52.0",
+      "versionInfo": "1.52.0",
+      "packageFileName": "node_modules/mime-db",
+      "description": "Media Type Database",
+      "downloadLocation": "https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jshttp/mime-db#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/mime-db@1.52.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "b0f538b95edd625bed589c70c311c3d0fba285536213b4f201b439496c43081f66518bce82ba103b061040e28f27c0886c4fb51135653a82b5502da7537818be"
+        }
+      ]
+    },
+    {
+      "name": "mime-types",
+      "SPDXID": "SPDXRef-Package-mime-types-2.1.35",
+      "versionInfo": "2.1.35",
+      "packageFileName": "node_modules/mime-types",
+      "description": "The ultimate javascript content-type utility.",
+      "downloadLocation": "https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jshttp/mime-types#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/mime-types@2.1.35"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "64363e6cf9b9cd34c5f98a42ac053d9cad148080983d3d10b53d4d65616fe2cfbe4cd91c815693d20ebee11dae238323423cf2b07075cf1b962f9d21cda7978b"
+        }
+      ]
+    },
+    {
+      "name": "node-domexception",
+      "SPDXID": "SPDXRef-Package-node-domexception-1.0.0",
+      "versionInfo": "1.0.0",
+      "packageFileName": "node_modules/node-domexception",
+      "description": "An implementation of the DOMException class from NodeJS",
+      "downloadLocation": "https://registry.npmjs.org/node-domexception/-/node-domexception-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jimmywarting/node-domexception#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/node-domexception@1.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "fe3299a0ca70d05f06470978fde2d138f03771f717b4b0293f44332e6513fc7b8f0995b207b218f59acc78ac363bf9c522a3d00773d533d6989b4177d760170d"
+        }
+      ]
+    },
+    {
+      "name": "node-fetch",
+      "SPDXID": "SPDXRef-Package-node-fetch-2.7.0",
+      "versionInfo": "2.7.0",
+      "packageFileName": "node_modules/node-fetch",
+      "description": "A light-weight module that brings window.fetch to node.js",
+      "downloadLocation": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/bitinn/node-fetch",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/node-fetch@2.7.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "7381517d49bf75b71667b53ed56ab40300b214bfb79edd9b130d39c1fc52cfe0d6a56b22b609928189b2d9d41d5b2282d7af7810b3ea32cfd8cd448da332edf0"
+        }
+      ]
+    },
+    {
+      "name": "opencollective-postinstall",
+      "SPDXID": "SPDXRef-Package-opencollective-postinstall-2.0.3",
+      "versionInfo": "2.0.3",
+      "packageFileName": "node_modules/opencollective-postinstall",
+      "description": "Lightweight npm postinstall message to invite people to donate to your collective",
+      "downloadLocation": "https://registry.npmjs.org/opencollective-postinstall/-/opencollective-postinstall-2.0.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/opencollective/opencollective-postinstall#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/opencollective-postinstall@2.0.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f0057fb02b6ecd4793a3c8102b9a83673011aee941dde82d2f3160b5ea81dad713e0cc3b07c2adec97031e696d8f3e853801ecbd37af93bd206446e1338652f5"
+        }
+      ]
+    },
+    {
+      "name": "pdfjs-dist",
+      "SPDXID": "SPDXRef-Package-pdfjs-dist-6.5.438",
+      "versionInfo": "6.5.438",
+      "packageFileName": "node_modules/pdfjs-dist",
+      "description": "Generic build of Mozilla's PDF.js library.",
+      "downloadLocation": "https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://mozilla.github.io/pdf.js/",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pdfjs-dist@6.5.438"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "be0f0fc35c7e0052b2e00303be1b9697970e615f1debdf14a0400da0516173bf61a970e7650aa7397a31c371c6f74ed61ce8352583af2e13fbe7a6e875d171a4"
+        }
+      ]
+    },
+    {
+      "name": "react",
+      "SPDXID": "SPDXRef-Package-react-18.3.1",
+      "versionInfo": "18.3.1",
+      "packageFileName": "node_modules/react",
+      "description": "React is a JavaScript library for building user interfaces.",
+      "downloadLocation": "https://registry.npmjs.org/react/-/react-18.3.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://reactjs.org/",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/react@18.3.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "c12fa1020252851d0a844bcf240adfb8f54dd7e1f3d6dd18ea7e632eb1906e46f8bab80f13fd11bdefb590c075bffa16807826e1621c57e8bb176a53563fb689"
+        }
+      ]
+    },
+    {
+      "name": "react-dom",
+      "SPDXID": "SPDXRef-Package-react-dom-18.3.1",
+      "versionInfo": "18.3.1",
+      "packageFileName": "node_modules/react-dom",
+      "description": "React package for working with the DOM.",
+      "downloadLocation": "https://registry.npmjs.org/react-dom/-/react-dom-18.3.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://reactjs.org/",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/react-dom@18.3.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "e66e2740aa7ead945bd3d2cd1f9f463380714e1f76e75ff295b2886e97bb4e91b17c9fbd92fe812e42c15c88e3b296e06e720136a948db7b519d3593d2c9d423"
+        }
+      ]
+    },
+    {
+      "name": "regenerator-runtime",
+      "SPDXID": "SPDXRef-Package-regenerator-runtime-0.13.11",
+      "versionInfo": "0.13.11",
+      "packageFileName": "node_modules/regenerator-runtime",
+      "description": "Runtime for Regenerator-compiled generator and async functions.",
+      "downloadLocation": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/facebook/regenerator/tree/main#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/regenerator-runtime@0.13.11"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "918d40655af645afadfa9895689e20c5a15a45e6551f8d0028da3b5025fa5be744c01a3fda8649cea7ee375a8bab5a0be39a39e9c3da4d710bc2b4e1f05a6082"
+        }
+      ]
+    },
+    {
+      "name": "retry",
+      "SPDXID": "SPDXRef-Package-retry-0.13.1",
+      "versionInfo": "0.13.1",
+      "packageFileName": "node_modules/retry",
+      "description": "Abstraction for exponential and custom retry strategies for failed operations.",
+      "downloadLocation": "https://registry.npmjs.org/retry/-/retry-0.13.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/tim-kos/node-retry",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/retry@0.13.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "5d0050dc8f16d4281ed127a1fba8238f4dcb6e64455aea2cce02bda280a9c1822b861a0ef34a5fab8714914e439249f07ce7c5b5e470959e7a3d838663215676"
+        }
+      ]
+    },
+    {
+      "name": "scheduler",
+      "SPDXID": "SPDXRef-Package-scheduler-0.23.2",
+      "versionInfo": "0.23.2",
+      "packageFileName": "node_modules/scheduler",
+      "description": "Cooperative scheduler for the browser environment.",
+      "downloadLocation": "https://registry.npmjs.org/scheduler/-/scheduler-0.23.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://reactjs.org/",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/scheduler@0.23.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "50e4a1b0fc33ecdacc52a851eadd215a315dbaf3b36edbfbb680c7d7f848adf44d2030679c159dd02c094c6bd3a67815966c0609d3fdfd997fb55ac3a9cb98cd"
+        }
+      ]
+    },
+    {
+      "name": "tesseract.js",
+      "SPDXID": "SPDXRef-Package-tesseract.js-6.0.1",
+      "versionInfo": "6.0.1",
+      "packageFileName": "node_modules/tesseract.js",
+      "description": "Pure Javascript Multilingual OCR",
+      "downloadLocation": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-6.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/naptha/tesseract.js",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tesseract.js@6.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "fec3ef32fac2b60c673510a36d361bafb051bb4c9f583b0c650d9afd3e5a37f2f5b7cc1440dead4d6bfaa7a170ce9a04040d23acdd940f6497e1040545da036c"
+        }
+      ]
+    },
+    {
+      "name": "tesseract.js-core",
+      "SPDXID": "SPDXRef-Package-tesseract.js-core-6.1.2",
+      "versionInfo": "6.1.2",
+      "packageFileName": "node_modules/tesseract.js-core",
+      "description": "Tesseract C++ API in Pure Javascript",
+      "downloadLocation": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-6.1.2.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/naptha/tesseract.js-core",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tesseract.js-core@6.1.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "a6fe068e6ada9a374e6e10f2475abce5377c5fad0fbaefe51909fb2b0da2774e4b2e01e101c5a09f3eb149d3024b104c5a340398cc835cf4c2d9aa800dda62a3"
+        }
+      ]
+    },
+    {
+      "name": "tr46",
+      "SPDXID": "SPDXRef-Package-tr46-0.0.3",
+      "versionInfo": "0.0.3",
+      "packageFileName": "node_modules/tr46",
+      "description": "An implementation of the Unicode TR46 spec",
+      "downloadLocation": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/Sebmaster/tr46.js#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tr46@0.0.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "37758cb2ea95eba953df40ab5cd6c48f1e06130968c37bfaaebe2609cbfaa6b9dfc214b4d6b920c857633cd05877d6ebecba57575f849a1d357c79ead86760af"
+        }
+      ]
+    },
+    {
+      "name": "wasm-feature-detect",
+      "SPDXID": "SPDXRef-Package-wasm-feature-detect-1.10.1",
+      "versionInfo": "1.10.1",
+      "packageFileName": "node_modules/wasm-feature-detect",
+      "description": "A small library to detect which features of WebAssembly are supported in your current browser.",
+      "downloadLocation": "https://registry.npmjs.org/wasm-feature-detect/-/wasm-feature-detect-1.10.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/GoogleChromeLabs/wasm-feature-detect#readme",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/wasm-feature-detect@1.10.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "fb0cfdf96a4c2a043b1f5b66e359c96c5c00bf05f80ea6348cd63c065c3941eea11e0d7284227e02a5344789605fba77a72a3c8ab608975fa630da01c128f666"
+        }
+      ]
+    },
+    {
+      "name": "web-streams-polyfill",
+      "SPDXID": "SPDXRef-Package-web-streams-polyfill-4.0.0-beta.3",
+      "versionInfo": "4.0.0-beta.3",
+      "packageFileName": "node_modules/web-streams-polyfill",
+      "description": "Web Streams, based on the WHATWG spec reference implementation",
+      "downloadLocation": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-4.0.0-beta.3.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/MattiasBuelens/web-streams-polyfill#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/web-streams-polyfill@4.0.0-beta.3"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "416f794c24da1e6b187c70f26c63303b920920cf7723feaf4d193e75a1d35853e1c21f82f0283b8fb5f22abc2b8fc21beaf6177b4a1c60dae6cd8e3100037aba"
+        }
+      ]
+    },
+    {
+      "name": "webidl-conversions",
+      "SPDXID": "SPDXRef-Package-webidl-conversions-3.0.1",
+      "versionInfo": "3.0.1",
+      "packageFileName": "node_modules/webidl-conversions",
+      "description": "Implements the WebIDL algorithms for converting to and from JavaScript values",
+      "downloadLocation": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jsdom/webidl-conversions#readme",
+      "licenseDeclared": "BSD-2-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/webidl-conversions@3.0.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "d89027df3f0047aae32bc4a6f28ad10b487f6dc97f0ea2fbb513dd199e08d428dd17e11a30b998c411f25ee28bf38f5eb9c3c586f068c4cb1f95f39bf24c5a79"
+        }
+      ]
+    },
+    {
+      "name": "whatwg-url",
+      "SPDXID": "SPDXRef-Package-whatwg-url-5.0.0",
+      "versionInfo": "5.0.0",
+      "packageFileName": "node_modules/whatwg-url",
+      "description": "An implementation of the WHATWG URL Standard's URL API and parsing machinery",
+      "downloadLocation": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/jsdom/whatwg-url#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/whatwg-url@5.0.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "b1a139ee7ba9c64eafdc7637e7e8f307061ad2b292cb45d1f094b164fc202ebef2b34201ce11af880d7f4d41892e6495aacf296fd027bc809712e3872e9ad84f"
+        }
+      ]
+    },
+    {
+      "name": "zlibjs",
+      "SPDXID": "SPDXRef-Package-zlibjs-0.3.1",
+      "versionInfo": "0.3.1",
+      "packageFileName": "node_modules/zlibjs",
+      "description": "zlib, gzip and zip implementation in JavaScript",
+      "downloadLocation": "https://registry.npmjs.org/zlibjs/-/zlibjs-0.3.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/imaya/zlib.js",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/zlibjs@0.3.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "f89f51ae04ca3a69711520c7a34a48d7133a04b554bfea34653f4036d0b11a48c8542094771f5a95417c1a6f9d18b29b9249227562071436470cca5f213b78fb"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DESCRIBES"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-tesseract.js-data.eng-1.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-fflate-0.8.4",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-pdfjs-dist-6.5.438",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-react-18.3.1",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-react-dom-18.3.1",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-retry-0.13.1",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-trust5-ai-assistant-0.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-types.node-fetch-2.6.12",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-abort-controller-3.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-agentkeepalive-4.6.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-form-data-encoder-1.7.2",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-formdata-node-4.4.1",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-node-fetch-2.7.0",
+      "relatedSpdxElement": "SPDXRef-Package-anthropic-ai.sdk-0.40.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-napi-rs.canvas-linux-x64-gnu-1.2.1",
+      "relatedSpdxElement": "SPDXRef-Package-napi-rs.canvas-1.2.1",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-form-data-4.0.7",
+      "relatedSpdxElement": "SPDXRef-Package-types.node-fetch-2.6.12",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-event-target-shim-5.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-abort-controller-3.0.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-humanize-ms-1.2.1",
+      "relatedSpdxElement": "SPDXRef-Package-agentkeepalive-4.6.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-errors-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-call-bind-apply-helpers-1.0.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-delayed-stream-1.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-combined-stream-1.0.8",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-call-bind-apply-helpers-1.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-dunder-proto-1.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-errors-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-dunder-proto-1.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-gopd-1.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-dunder-proto-1.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-errors-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-es-object-atoms-1.1.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-errors-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-es-set-tostringtag-2.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-es-set-tostringtag-2.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-has-tostringtag-1.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-es-set-tostringtag-2.1.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-asynckit-0.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-form-data-4.0.7",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-combined-stream-1.0.8",
+      "relatedSpdxElement": "SPDXRef-Package-form-data-4.0.7",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-set-tostringtag-2.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-form-data-4.0.7",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mime-types-2.1.35",
+      "relatedSpdxElement": "SPDXRef-Package-form-data-4.0.7",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-node-domexception-1.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-formdata-node-4.4.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-web-streams-polyfill-4.0.0-beta.3",
+      "relatedSpdxElement": "SPDXRef-Package-formdata-node-4.4.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-call-bind-apply-helpers-1.0.2",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-define-property-1.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-errors-1.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-object-atoms-1.1.1",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-get-proto-1.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-gopd-1.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-has-symbols-1.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-math-intrinsics-1.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-get-intrinsic-1.3.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-dunder-proto-1.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-get-proto-1.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-es-object-atoms-1.1.1",
+      "relatedSpdxElement": "SPDXRef-Package-get-proto-1.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-has-symbols-1.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-has-tostringtag-1.0.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mime-db-1.52.0",
+      "relatedSpdxElement": "SPDXRef-Package-mime-types-2.1.35",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-whatwg-url-5.0.0",
+      "relatedSpdxElement": "SPDXRef-Package-node-fetch-2.7.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-napi-rs.canvas-1.2.1",
+      "relatedSpdxElement": "SPDXRef-Package-pdfjs-dist-6.5.438",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-loose-envify-1.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-react-18.3.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-react-18.3.1",
+      "relatedSpdxElement": "SPDXRef-Package-react-dom-18.3.1",
+      "relationshipType": "PREREQUISITE_FOR"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-loose-envify-1.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-react-dom-18.3.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-scheduler-0.23.2",
+      "relatedSpdxElement": "SPDXRef-Package-react-dom-18.3.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-loose-envify-1.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-scheduler-0.23.2",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-bmp-js-0.1.0",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-idb-keyval-6.3.0",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-is-url-1.2.4",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-node-fetch-2.7.0",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-opencollective-postinstall-2.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-regenerator-runtime-0.13.11",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-tesseract.js-core-6.1.2",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-wasm-feature-detect-1.10.1",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-zlibjs-0.3.1",
+      "relatedSpdxElement": "SPDXRef-Package-tesseract.js-6.0.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-tr46-0.0.3",
+      "relatedSpdxElement": "SPDXRef-Package-whatwg-url-5.0.0",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-webidl-conversions-3.0.1",
+      "relatedSpdxElement": "SPDXRef-Package-whatwg-url-5.0.0",
+      "relationshipType": "DEPENDENCY_OF"
+    }
+  ]
+}

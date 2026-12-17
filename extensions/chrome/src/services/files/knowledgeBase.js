@@ -3,6 +3,10 @@ import { getProviderSettings } from "../ai/providerRouter";
 import { createOllamaEmbeddings, cosineSimilarity } from "../ai/ollamaEmbeddings";
 import knowledgeProvenance from "./knowledgeProvenance.cjs";
 import knowledgeChunking from "./knowledgeChunking.cjs";
+import knowledgeSourceView from "./knowledgeSourceView.cjs";
+import knowledgeRanking from "./knowledgeRanking.cjs";
+const { selectDiverseKnowledgeResults } = knowledgeRanking;
+const { selectKnowledgeSourceContext } = knowledgeSourceView;
 const { formatSourceCitation } = knowledgeProvenance;
 const { tokenize, makeChunks } = knowledgeChunking;
 
@@ -151,6 +155,25 @@ export async function listKnowledgeDocuments() {
     }
 }
 
+export async function getKnowledgeSourceContext(documentId, chunkIndex) {
+    if (typeof documentId !== "string" || !documentId || documentId.length > 200 || !Number.isInteger(chunkIndex) || chunkIndex < 0) {
+        throw new Error("The selected knowledge source reference is invalid.");
+    }
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
+        const docRequest = tx.objectStore(DOCUMENTS).get(documentId);
+        const chunksRequest = tx.objectStore(CHUNKS).index("documentId").getAll(documentId);
+        const [document, chunks] = await Promise.all([
+            new Promise((resolve, reject) => { docRequest.onsuccess = () => resolve(docRequest.result || null); docRequest.onerror = () => reject(docRequest.error); }),
+            new Promise((resolve, reject) => { chunksRequest.onsuccess = () => resolve(chunksRequest.result || []); chunksRequest.onerror = () => reject(chunksRequest.error); }),
+        ]);
+        const view = selectKnowledgeSourceContext(document, chunks, chunkIndex);
+        if (!view) throw new Error("The source document or selected excerpt is no longer in the Knowledge Library.");
+        return view;
+    } finally { db.close(); }
+}
+
 export async function deleteKnowledgeDocument(documentId) {
     const db = await openDatabase();
     try {
@@ -277,7 +300,7 @@ export async function searchKnowledgeBase(query, options = {}) {
             }
         });
         scored.sort((a, b) => b.rankScore - a.rankScore);
-        return scored.slice(0, limit).map((chunk) => ({
+        return selectDiverseKnowledgeResults(scored, limit, 2).map((chunk) => ({
             documentId: chunk.documentId,
             documentName: chunk.documentName,
             chunkIndex: chunk.index,

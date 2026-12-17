@@ -1,0 +1,60 @@
+name: Cross-platform extension reproducibility
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-build:
+    name: Clean extension build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Install from lockfile
+        working-directory: extensions/chrome
+        run: npm ci
+      - name: Run regression suite on platform
+        working-directory: extensions/chrome
+        run: npm test
+      - name: Build and package clean extension
+        working-directory: extensions/chrome
+        run: npm run package:zip
+      - name: Upload platform ZIP
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-clean-build-${{ matrix.os }}
+          path: artifacts/Trust5-Chrome-Extension-Test.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    name: Compare clean Linux and Windows package hashes
+    needs: clean-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: trust5-clean-build-*
+          path: downloads
+          merge-multiple: false
+      - name: Require matching ZIP SHA-256 hashes
+        run: node extensions/chrome/scripts/compareBuildArtifacts.cjs downloads

@@ -25,6 +25,21 @@ test("extension package has manifest and bundle paths at archive root", () => {
     } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
 
+test("extension packaging is byte-for-byte reproducible for unchanged build files", () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "trust5-package-repro-"));
+    const dist = path.join(temp, "dist");
+    const first = path.join(temp, "first.zip");
+    const second = path.join(temp, "second.zip");
+    fs.mkdirSync(dist);
+    fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify({ manifest_version: 3 }));
+    fs.writeFileSync(path.join(dist, "bundle.js"), "console.log('same');");
+    try {
+        packageExtension(dist, first);
+        packageExtension(dist, second);
+        assert.deepEqual(fs.readFileSync(first), fs.readFileSync(second));
+    } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});
+
 test("extension packager rejects a directory without a root manifest", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "trust5-package-empty-"));
     try { assert.throws(() => packageExtension(temp, path.join(temp, "out.zip")), /manifest.json at its root/); }
