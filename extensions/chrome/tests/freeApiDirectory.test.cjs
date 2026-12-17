@@ -8,7 +8,7 @@ const fixture = {
     generated: "2026-12-11",
     providers: [
         { slug: "groq", name: "Groq", is_text_llm: true, openai_compatible: true, openai_base_url: "https://api.groq.com/openai/v1/", signup_url: "https://console.groq.com/keys", docs_url: "https://console.groq.com/docs", category: "ongoing", verified: true, last_verified: "2026-12-10", models_free: ["llama-3.3-70b"] },
-        { slug: "retired", name: "Retired", is_text_llm: true, openai_compatible: true, openai_base_url: "https://retired.example/v1", signup_url: "https://retired.example", verified: true },
+        { slug: "retired", name: "Retired", is_text_llm: true, openai_compatible: true, openai_base_url: "https://retired.example/v1", signup_url: "https://retired.example", verified: true, status: "retired" },
         { slug: "native-only", name: "Native", is_text_llm: true, openai_compatible: false, openai_base_url: "https://native.example/v1", signup_url: "https://native.example" },
         { slug: "bad-url", name: "Bad", is_text_llm: true, openai_compatible: true, openai_base_url: "http://127.0.0.1:1234/v1", signup_url: "https://bad.example" },
         { slug: "github-models", name: "Retired GitHub Models", is_text_llm: true, openai_compatible: true, openai_base_url: "https://models.github.ai/inference", signup_url: "https://github.com", verified: true },
