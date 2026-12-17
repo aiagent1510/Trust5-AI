@@ -24,6 +24,13 @@ function pdfFile(itemsByPage) {
     return { name: "sample.pdf", arrayBuffer: async () => Uint8Array.from([37, 80, 68, 70]).buffer, itemsByPage };
 }
 
+test("spreadsheet extraction labels formula cached results and never implies recalculation", () => {
+    const { formatSpreadsheetCell } = loadIngestion([]);
+    assert.equal(formatSpreadsheetCell("B2", "42", "SUM(B3:B4)"), "B2=42 [cached result; Trust5 does not recalculate formulas] [formula: =SUM(B3:B4)]");
+    assert.equal(formatSpreadsheetCell("C2", "", "A2*B2"), "C2= [cached result unavailable; Trust5 does not calculate formulas] [formula: =A2*B2]");
+    assert.equal(formatSpreadsheetCell("A1", "Revenue"), "A1=Revenue");
+});
+
 test("Excel chart summaries extract titles, series, formulas, and cached category/value data", () => {
     const { extractChartSummaries } = loadIngestion([]);
     const xml = `<c:chartSpace><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Quarterly Revenue</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:barChart><c:ser><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:pt idx="0"><c:v>Sales</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:f>Sheet1!$A$2:$A$3</c:f><c:strCache><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!$B$2:$B$3</c:f><c:numCache><c:pt idx="0"><c:v>12</c:v></c:pt><c:pt idx="1"><c:v>18</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>`;

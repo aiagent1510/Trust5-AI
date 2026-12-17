@@ -5,7 +5,7 @@ import { handleReminderAlarm, restoreScheduledReminders } from "../services/work
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import siteAccess from "./siteAccess.cjs";
-const { isSiteAccessGranted } = siteAccess;
+const { isSiteAccessGranted, getActiveAgentTabIds } = siteAccess;
 
 // Init agent listeners
 setupAgentMessageListeners();
@@ -63,27 +63,43 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     injectContentScriptForTab(tab).then((injected) => {
         if (!injected) {
             state.browserAgentTabId = null;
+            if (state.debuggerHandler?.tabId === tabId) cleanupDebuggerHandler(true);
             chrome.runtime.sendMessage({ type: "TRUST5_SITE_ACCESS_REQUIRED", tabId });
         }
     });
 });
 
-chrome.permissions.onRemoved.addListener(() => {
-    const tabId = state.debuggerHandler?.tabId ?? state.browserAgentTabId;
-    if (tabId === null || tabId === undefined) return;
-    chrome.tabs.get(tabId, (tab) => {
-        if (chrome.runtime.lastError || !tab) { cleanupDebuggerHandler(true); state.browserAgentTabId = null; return; }
-        hasSiteAccess(tab.url).then((allowed) => {
-            if (!allowed) {
-                chrome.tabs.sendMessage(tab.id, { type: "TRUST5_DISABLE_CONTENT_SCRIPT" }, () => void chrome.runtime.lastError);
-                if (state.browserAgentTabId === tab.id) {
-                    state.browserAgentTabId = null;
-                    chrome.runtime.sendMessage({ type: "TRUST5_SITE_ACCESS_REQUIRED", tabId: tab.id });
-                }
-                if (state.debuggerHandler) cleanupDebuggerHandler(true);
+function revalidateAgentTabAccess() {
+    const tabIds = getActiveAgentTabIds({ debuggerTabId: state.debuggerHandler?.tabId, browserAgentTabId: state.browserAgentTabId });
+    for (const tabId of tabIds) {
+        chrome.tabs.get(tabId, (tab) => {
+            if (chrome.runtime.lastError || !tab) {
+                if (state.browserAgentTabId === tabId) state.browserAgentTabId = null;
+                if (state.debuggerHandler?.tabId === tabId) cleanupDebuggerHandler(true);
+                return;
             }
-        }).catch(() => { if (state.debuggerHandler) cleanupDebuggerHandler(true); state.browserAgentTabId = null; });
-    });
+            hasSiteAccess(tab.url).then((allowed) => {
+                if (allowed) return;
+                chrome.tabs.sendMessage(tabId, { type: "TRUST5_DISABLE_CONTENT_SCRIPT" }, () => void chrome.runtime.lastError);
+                if (state.browserAgentTabId === tabId) {
+                    state.browserAgentTabId = null;
+                    chrome.runtime.sendMessage({ type: "TRUST5_SITE_ACCESS_REQUIRED", tabId });
+                }
+                if (state.debuggerHandler?.tabId === tabId) cleanupDebuggerHandler(true);
+            }).catch(() => {
+                if (state.browserAgentTabId === tabId) state.browserAgentTabId = null;
+                if (state.debuggerHandler?.tabId === tabId) cleanupDebuggerHandler(true);
+            });
+        });
+    }
+}
+
+chrome.permissions.onRemoved.addListener(revalidateAgentTabAccess);
+chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "local" && Object.prototype.hasOwnProperty.call(changes, StorageCategoryEnum.Preferences)) {
+        // Site policy lives inside the preferences record; recheck on every preference update.
+        revalidateAgentTabAccess();
+    }
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {

@@ -14,11 +14,18 @@ test("companion queue persists tasks and recovers interrupted running work", asy
         await queue.load();
         const task = await queue.enqueue("Draft a summary", 4);
         await queue.transition(task.id, "running");
+        await queue.setSubtasks(task.id, [{ description: "Finished checkpoint" }, { description: "Interrupted checkpoint" }]);
+        await queue.updateSubtask(task.id, 0, { status: "completed", result: "Saved output" }, 50);
+        await queue.updateSubtask(task.id, 1, { status: "running" }, 75);
         const recovered = createQueue({ filePath: f.filePath, now: () => 20 });
         const tasks = await recovered.load();
         assert.equal(tasks[0].id, task.id);
         assert.equal(tasks[0].status, "queued");
         assert.equal(tasks[0].lastError, "Companion restarted during execution.");
+        assert.deepEqual(tasks[0].subtasks.map((step) => step.status), ["completed", "queued"]);
+        assert.equal(tasks[0].subtasks[0].result, "Saved output");
+        assert.equal(tasks[0].progress, 75);
+        assert.ok(tasks[0].logs.some((entry) => /Subtask 1\/2 completed/.test(entry.message)));
     } finally { await f.cleanup(); }
 });
 
@@ -77,6 +84,43 @@ test("local companion worker executes only against loopback Ollama and persists 
         assert.equal(requests[0].url, "http://127.0.0.1:11434/api/chat");
         assert.match(requests[1].body.messages[0].content, /You have no tools/);
         assert.throws(() => createLocalWorker({ queue, baseUrl: "https://example.com", model: "model" }), /loopback/);
+    } finally { await f.cleanup(); }
+});
+
+test("local workflow retries from the last persisted subtask checkpoint without rerunning completed work", async () => {
+    const f = await fixture();
+    try {
+        const queue = createQueue({ filePath: f.filePath }); await queue.load();
+        const task = await queue.enqueue("Complete two independent text steps");
+        const stepCalls = { first: 0, second: 0 };
+        let planCalls = 0;
+        const worker = createLocalWorker({ queue, baseUrl: "http://127.0.0.1:11434", model: "local-model", retryDelayMs: 0, fetchImpl: async (_url, options) => {
+            const body = JSON.parse(options.body);
+            if (body.format === "json") { planCalls++; return new Response(JSON.stringify({ message: { content: JSON.stringify({ steps: ["Checkpoint one", "Checkpoint two"] }) } })); }
+            const prompt = body.messages.at(-1).content;
+            if (prompt.includes("Checkpoint one")) { stepCalls.first++; return new Response(JSON.stringify({ message: { content: "Persisted result one" } })); }
+            stepCalls.second++;
+            if (stepCalls.second === 1) throw new Error("temporary local generation failure");
+            return new Response(JSON.stringify({ message: { content: "Recovered result two" } }));
+        } });
+        await worker.runNextTask();
+        const afterFailure = (await queue.list()).find((entry) => entry.id === task.id);
+        assert.equal(afterFailure.status, "queued");
+        assert.equal(afterFailure.subtasks[0].status, "completed");
+        assert.equal(afterFailure.subtasks[0].result, "Persisted result one");
+        assert.equal(afterFailure.subtasks[1].status, "queued");
+        assert.ok(afterFailure.progress > 0 && afterFailure.progress < 100);
+        const recovered = createQueue({ filePath: f.filePath });
+        const restored = await recovered.load();
+        assert.equal(restored[0].subtasks[0].result, "Persisted result one");
+        assert.equal(restored[0].logs.some((entry) => /Subtask 1\/2 completed/.test(entry.message)), true);
+        await worker.runNextTask();
+        const completed = (await queue.list()).find((entry) => entry.id === task.id);
+        assert.equal(completed.status, "completed");
+        assert.deepEqual(stepCalls, { first: 1, second: 2 });
+        assert.equal(planCalls, 1);
+        assert.match(completed.result, /Persisted result one/);
+        assert.match(completed.result, /Recovered result two/);
     } finally { await f.cleanup(); }
 });
 

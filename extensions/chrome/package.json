@@ -6,6 +6,7 @@
     "scripts": {
         "build": "webpack",
         "package:zip": "npm run build && node scripts/packageExtension.cjs",
+        "smoke:local": "node scripts/localSmokeTest.cjs",
         "test": "node --test tests/*.test.cjs ../../tools/companion/*.test.cjs"
     },
     "keywords": [],

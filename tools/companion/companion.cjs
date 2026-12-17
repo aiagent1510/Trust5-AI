@@ -86,6 +86,22 @@ function createQueue({ filePath, now = Date.now }) {
             task.logs = task.logs.slice(-100);
             return { ...task };
         }),
+        resetRunningSubtasks: (id) => mutate(() => {
+            const task = queue.find((entry) => entry.id === id);
+            if (!task || !["running", "failed"].includes(task.status)) return null;
+            let resetCount = 0;
+            task.subtasks = (task.subtasks || []).map((step) => {
+                if (step.status !== "running") return step;
+                resetCount += 1;
+                return { ...step, status: "queued" };
+            });
+            if (resetCount) {
+                task.updatedAt = now();
+                task.logs.push({ at: now(), message: "Reset " + resetCount + " interrupted subtask checkpoint(s) to queued." });
+                task.logs = task.logs.slice(-100);
+            }
+            return { ...task };
+        }),
         complete: (id, result) => mutate(() => {
             const task = queue.find((entry) => entry.id === id);
             if (!task || task.status !== "running") return null;
@@ -194,10 +210,7 @@ function createLocalWorker({ queue, baseUrl, model, plannerModel = model, worker
             if (!controller.signal.aborted || timedOut) {
                 const failed = await queue.fail(task.id, timedOut ? "Local task timed out after ten minutes." : (error.message || "Local task failed."));
                 if (failed) {
-                    const latest = (await queue.list()).find((entry) => entry.id === task.id);
-                    for (let index = 0; index < (latest?.subtasks || []).length; index += 1) {
-                        if (latest.subtasks[index].status === "running") await queue.updateSubtask(task.id, index, { status: "queued" }, latest.progress);
-                    }
+                    await queue.resetRunningSubtasks(task.id);
                     if (failed.attempts < failed.maxAttempts) {
                         await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
                         const afterDelay = (await queue.list()).find((entry) => entry.id === task.id);

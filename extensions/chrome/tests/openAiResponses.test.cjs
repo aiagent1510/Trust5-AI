@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildResponsesRequest, extractResponsesText, parseResponsesEvent } = require("../src/services/ai/openAiResponses.cjs");
+const { buildResponsesRequest, extractResponsesText, parseResponsesEvent, collectResponsesToolCall } = require("../src/services/ai/openAiResponses.cjs");
 
 test("Responses request maps instructions, user/assistant messages and images", () => {
     const body = buildResponsesRequest({
@@ -27,6 +27,15 @@ test("Responses extraction supports output_text and output content shapes", () =
     assert.equal(extractResponsesText({ output: [{ content: [{ type: "output_text", text: "answer" }] }] }), "answer");
     assert.deepEqual(parseResponsesEvent({ type: "response.output_text.delta", delta: "hi" }), { text: "hi" });
     assert.throws(() => parseResponsesEvent({ type: "response.failed", response: { error: { message: "nope" } } }), /nope/);
+});
+
+test("Responses tool collector rejects missing or duplicate call IDs and oversized arguments", () => {
+    const calls = new Map();
+    assert.throws(() => collectResponsesToolCall(calls, { function: { name: "lookup", arguments: "{}" } }), /valid call ID/);
+    collectResponsesToolCall(calls, { id: "id-1", function: { name: "lookup", arguments: "{}" } });
+    assert.throws(() => collectResponsesToolCall(calls, { id: "id-1", function: { name: "lookup", arguments: "{}" } }), /duplicate function call ID/);
+    assert.throws(() => collectResponsesToolCall(calls, { id: "id-2", function: { name: "lookup", arguments: "x".repeat(20_001) } }), /20 KB safety limit/);
+    assert.equal(calls.size, 1);
 });
 
 test("Responses adapter maps approved MCP tools and result history without dropping call IDs", () => {

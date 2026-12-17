@@ -3,7 +3,7 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import openAiResponses from "./openAiResponses.cjs";
 import providerCapabilities from "./providerCapabilities.cjs";
-const { buildResponsesRequest, extractResponsesText, parseResponsesEvent } = openAiResponses;
+const { buildResponsesRequest, extractResponsesText, parseResponsesEvent, collectResponsesToolCall } = openAiResponses;
 const { getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 import { listMcpTools, callMcpTool } from "../work/mcpClient";
 
@@ -398,6 +398,7 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
     let complete = "";
     const toolCallParts = new Map();
     const responsesToolCalls = new Map();
+    let responsesCompleted = false;
 
     const emit = (chunk) => {
         if (!chunk) return;
@@ -423,10 +424,8 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
         if (protocol === "responses") {
             const parsed = parseResponsesEvent(event);
             emit(parsed.text);
-            if (parsed.toolCall) {
-                if (responsesToolCalls.size >= 10) throw new Error("The Responses API returned too many MCP function calls.");
-                responsesToolCalls.set(parsed.toolCall.id || "responses-call-" + responsesToolCalls.size, parsed.toolCall);
-            }
+            if (parsed.completed) responsesCompleted = true;
+            if (parsed.toolCall) collectResponsesToolCall(responsesToolCalls, parsed.toolCall);
         } else if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
@@ -458,6 +457,9 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
         if (done) break;
     }
     if (buffer.trim()) parseLine(buffer);
+    if (protocol === "responses" && !responsesCompleted) {
+        throw new Error("The Responses stream ended before response.completed; no MCP tool call was executed.");
+    }
     const toolCalls = protocol === "responses"
         ? [...responsesToolCalls.values()]
         : [...toolCallParts.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => call);

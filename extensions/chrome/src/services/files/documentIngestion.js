@@ -124,6 +124,14 @@ export function extractChartSummaries(archive) {
     });
 }
 
+export function formatSpreadsheetCell(ref, value, formula = "") {
+    const rendered = String(ref || "") + "=" + String(value ?? "");
+    if (!formula) return rendered;
+    return rendered + (value === "" || value === null || value === undefined
+        ? " [cached result unavailable; Trust5 does not calculate formulas]"
+        : " [cached result; Trust5 does not recalculate formulas]") + " [formula: =" + String(formula) + "]";
+}
+
 function extractXlsx(bytes) {
     const archive = unzipSync(bytes);
     const sharedStrings = [];
@@ -148,8 +156,7 @@ function extractXlsx(bytes) {
                 else if (type === "inlineStr") value = textNodes(cell, "t");
                 else if (type === "b") value = value === "1" ? "TRUE" : "FALSE";
                 const formula = formulaNode ? formulaNode.textContent || "" : "";
-                const rendered = ref + "=" + value;
-                return formula ? rendered + " [formula: =" + formula + "]" : rendered;
+                return formatSpreadsheetCell(ref, value, formula);
             });
             return cells.join(" | ");
         }).filter(Boolean);

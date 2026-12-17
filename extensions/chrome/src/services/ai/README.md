@@ -32,6 +32,19 @@ Set the Ollama URL to `http://localhost:11434`. Depending on your Ollama version
 
 Set the base URL to the server's API root ending in `/v1`, for example `http://localhost:1234/v1`. Enter a key only if the server requires one. Trust5 appends `/chat/completions`.
 
+## Opt-in local smoke test
+
+From `extensions/chrome`, run this only when you want to send a short, non-sensitive marker prompt to a local model:
+
+```powershell
+$env:TRUST5_LOCAL_SMOKE = "1"
+$env:TRUST5_SMOKE_PROVIDER = "ollama"
+$env:TRUST5_SMOKE_MODEL = "your-installed-model"
+npm run smoke:local
+```
+
+For LM Studio, set `TRUST5_SMOKE_PROVIDER="openai-compatible"` and `TRUST5_SMOKE_BASE_URL="http://localhost:1235/v1"`. The script refuses non-loopback URLs, HTTPS, URL credentials, and runs without the explicit opt-in and model name; it also caps the response at 256 KB and times out after 60 seconds. It sends no API key. This validates only local endpoint reachability and a basic completion; it does not verify the Chrome extension's CORS, permissions, UI, or full provider integration. Do not put private prompts in this smoke test.
+
 ## Limits
 
 Model context windows, local RAM/VRAM, API quotas, provider image/file limits, and browser storage limits still apply. Trust5 does not claim unlimited context or unlimited file sizes. Text attachments use local extraction; Knowledge Library indexing uses local Chrome storage and optional Ollama embeddings. A one-frame `getDisplayMedia` capture may be added to prompts for vision-capable models; it is opt-in per capture, and image support differs by provider/model. These paths have mocked payload-conversion tests but still need real-provider and Chrome/device interoperability testing.

@@ -11,4 +11,7 @@ async function isSiteAccessGranted({ url, mode = "any", allowedSites = [], conta
     if (!pattern || !isSiteAllowed(url, mode, allowedSites)) return false;
     return (await containsPermission(pattern)) === true;
 }
-module.exports = { getOriginPermissionPattern, isSiteAccessGranted };
+function getActiveAgentTabIds({ debuggerTabId, browserAgentTabId } = {}) {
+    return [...new Set([debuggerTabId, browserAgentTabId].filter(Number.isInteger))];
+}
+module.exports = { getOriginPermissionPattern, isSiteAccessGranted, getActiveAgentTabIds };

@@ -54,7 +54,20 @@ function extractResponsesText(response) {
         .map((item) => item.text).join("");
 }
 
+function collectResponsesToolCall(calls, toolCall) {
+    if (!toolCall || typeof toolCall.id !== "string" || !toolCall.id.trim() || typeof toolCall.function?.name !== "string" || !toolCall.function.name.trim()) {
+        throw new Error("The Responses API returned a function call without a valid call ID or name; it was not executed.");
+    }
+    if (calls.has(toolCall.id)) throw new Error("The Responses API returned a duplicate function call ID; no MCP call was executed.");
+    if (calls.size >= 10) throw new Error("The Responses API returned too many MCP function calls.");
+    const args = String(toolCall.function.arguments || "{}");
+    if (args.length > 20_000) throw new Error("MCP tool arguments exceeded the 20 KB safety limit.");
+    calls.set(toolCall.id, { ...toolCall, function: { ...toolCall.function, arguments: args } });
+}
+
 function parseResponsesEvent(event) {
+    if (event?.type === "response.completed") return { text: "", completed: true };
+    if (event?.type === "response.incomplete") throw new Error("The Responses API ended before completing the response; no MCP tool call was executed.");
     if (event?.type === "response.output_text.delta" && typeof event.delta === "string") return { text: event.delta };
     if (event?.type === "response.output_item.done" && event.item?.type === "function_call") {
         return { text: "", toolCall: { id: event.item.call_id, type: "function", function: { name: event.item.name, arguments: event.item.arguments || "{}" } } };
@@ -65,4 +78,4 @@ function parseResponsesEvent(event) {
     return { text: "" };
 }
 
-module.exports = { buildResponsesRequest, extractResponsesText, parseResponsesEvent };
+module.exports = { buildResponsesRequest, extractResponsesText, parseResponsesEvent, collectResponsesToolCall };
