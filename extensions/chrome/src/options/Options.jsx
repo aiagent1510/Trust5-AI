@@ -361,13 +361,15 @@ export default function Options() {
     return (
         <div className="trust5-settings">
             <aside className="trust5-sidebar">
-                <div className="trust5-brand"><div><strong>Trust5</strong><small>AI assistant</small></div></div>
-                <nav className="trust5-sidebar-nav" aria-label="Trust5 settings">
+                <div className="trust5-brand"><img className="trust5-brand-logo" src={chrome.runtime.getURL("images/trustfive-logo.svg")} alt="TrustFive — Good people. Great local work." /></div>
+                <nav className="trust5-sidebar-nav" aria-label="Trust5 settings"><div className="trust5-nav-group">SETUP</div>
                     <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
+                    <div className="trust5-nav-group">AGENT</div>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
-                    <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                     <button type="button" className={activeSettingsSection === "agent" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("agent")}>Browser agent safety</button>
+                    <div className="trust5-nav-group">PERSONAL</div>
+                    <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
