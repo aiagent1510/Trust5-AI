@@ -21,6 +21,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ matrix.ref }}
+      - name: Checkout shared visual-review tool
+        uses: actions/checkout@v5
+        with:
+          ref: trust5/platform-next
+          path: .visual-tools
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -41,7 +46,8 @@ jobs:
         working-directory: extensions/chrome
         env:
           VISUAL_OUT_DIR: ${{ github.workspace }}/visual-review/${{ matrix.label }}
-        run: xvfb-run -a node tools/visual-review.cjs
+          VISUAL_EXTENSION_DIR: ${{ github.workspace }}/extensions/chrome/dist
+        run: xvfb-run -a node ../../.visual-tools/extensions/chrome/tools/visual-review.cjs
       - name: Upload screenshots
         uses: actions/upload-artifact@v5
         with:
