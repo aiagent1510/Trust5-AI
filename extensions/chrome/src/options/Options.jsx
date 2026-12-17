@@ -206,7 +206,7 @@ export default function Options() {
                     saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
                 }
                 setKeys(saved);
-                const storedProfiles = await storageManager.getValue(C.ApiKeys, "modelProfiles");
+                const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
                 const profiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
                 const activeId = prefs.activeModelProfileId || "";
                 if (profiles.length) {
@@ -274,7 +274,7 @@ export default function Options() {
         setSettings((current) => ({ ...current, provider: profile.provider, ...(profile.provider === "ollama" ? { model: profile.model, ollamaBaseUrl: profile.baseUrl } : profile.provider === "zai" ? { zaiModel: profile.model, zaiBaseUrl: profile.baseUrl } : profile.provider === "anthropic" ? { anthropicModel: profile.model } : profile.provider === "gemini" ? { geminiModel: profile.model } : { openaiModel: profile.model, openaiBaseUrl: profile.baseUrl, compatibleEndpoints: { ...current.compatibleEndpoints, [profile.provider]: { baseUrl: profile.baseUrl, model: profile.model, protocol: profile.protocol || "chat-completions" } } }) }));
         try {
             const updatedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
-            await storageManager.setValue(C.ApiKeys, "modelProfiles", updatedProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", updatedProfiles);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not select profile: " + error.message })); }
@@ -299,7 +299,7 @@ export default function Options() {
         setModelProfiles(remaining);
         setActiveProfileId(nextActive?.id || "");
         try {
-            await storageManager.setValue(C.ApiKeys, "modelProfiles", remaining);
+            await storageManager.setValue(C.Preferences, "modelProfiles", remaining);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", nextActive?.id || "");
             if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
         } catch (error) { setStatus("Could not remove model profile: " + error.message); }
@@ -374,7 +374,7 @@ export default function Options() {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
         try {
             const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
-            await storageManager.setValue(C.ApiKeys, "modelProfiles", savedProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", savedProfiles);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
             setActiveProfileId(profile.id);
@@ -390,7 +390,7 @@ export default function Options() {
         try {
             await deleteOllamaModel(profile.baseUrl, profile.model);
             updateModelProfile(profile.id, { model: "" });
-            await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles.map((item) => item.id === profile.id ? { ...item, model: "" } : item));
+            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles.map((item) => item.id === profile.id ? { ...item, model: "" } : item));
             setProfileStatus((current) => ({ ...current, [profile.id]: "Model removed from Ollama. Refresh models to choose another." }));
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not remove model: " + error.message })); }
         finally { setBusy(false); }
@@ -455,7 +455,7 @@ export default function Options() {
             const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
             const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
             setSettings(settingsToSave);
-            await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles);
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
