@@ -81,7 +81,11 @@ const ChatApp = () => {
     useEffect(() => {
         const updateActiveTab = () => {
             chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
-                if (tabs && tabs[0] && tabs[0].id !== undefined) setActiveTabId(tabs[0].id);
+                const tabId = tabs && tabs[0] && tabs[0].id;
+                if (tabId !== undefined && tabId !== null) {
+                    activeTabIdRef.current = tabId;
+                    setActiveTabId(tabId);
+                }
             });
         };
         updateActiveTab();
@@ -357,10 +361,10 @@ const ChatApp = () => {
         };
     }, [activeTabId]);
 
-    const sendAssistantRequest = async (text, historyMessages, imageAttachment = null) => {
+    const sendAssistantRequest = async (text, historyMessages, imageAttachment = null, tabIdOverride = activeTabIdRef.current ?? activeTabId) => {
         const requestId = Date.now().toString() + "-" + Math.random().toString(36).slice(2, 8);
         currentRequestId.current = requestId;
-        currentRequestTabId.current = activeTabId;
+        currentRequestTabId.current = tabIdOverride;
         setIsOperating(true);
         isOperatingRef.current = true;
         let enrichedText = text;
@@ -393,11 +397,38 @@ const ChatApp = () => {
             { role: "user", content: enrichedText },
         ];
         if (imageAttachment) conversation[conversation.length - 1].images = [imageAttachment];
-        chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId, tabId: activeTabId });
+        chrome.runtime.sendMessage({ type: "TRUST5_CHAT", conversation, requestId, tabId: tabIdOverride });
     };
+
+    const resolveActiveTabId = () => new Promise((resolve) => {
+        const current = activeTabIdRef.current ?? activeTabId;
+        if (current !== null && current !== undefined) {
+            resolve(current);
+            return;
+        }
+        chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+            const tabId = tabs && tabs[0] && tabs[0].id;
+            if (tabId !== undefined && tabId !== null) {
+                activeTabIdRef.current = tabId;
+                setActiveTabId(tabId);
+                resolve(tabId);
+            } else {
+                resolve(null);
+            }
+        });
+    });
 
     const handleSendMessage = async (text, imageAttachment = null) => {
         console.log("[Trust5] Handling message:", text.slice(0, 80));
+        const requestTabId = await resolveActiveTabId();
+        if (requestTabId === null || requestTabId === undefined) {
+            const notice = [...messagesRef.current, { type: "action", content: "Trust5 is still connecting to the active browser tab. Please try sending again." }];
+            messagesRef.current = notice;
+            setMessages(notice);
+            setIsOperating(false);
+            isOperatingRef.current = false;
+            return;
+        }
         if (imageAttachment && !isAssistantMode) {
             const warning = [...messagesRef.current, {
                 type: "sidekick",
@@ -416,11 +447,11 @@ const ChatApp = () => {
         isOperatingRef.current = true;
 
         if (isAssistantMode) {
-            await sendAssistantRequest(text, history, imageAttachment);
+            await sendAssistantRequest(text, history, imageAttachment, requestTabId);
         } else {
             currentRequestId.current = "";
-            currentRequestTabId.current = null;
-            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: activeTabId });
+            currentRequestTabId.current = requestTabId;
+            chrome.runtime.sendMessage({ type: "USER_MESSAGE", text, tabId: requestTabId });
         }
     };
 
@@ -438,7 +469,7 @@ const ChatApp = () => {
         const retained = messages.slice(0, latestUserIndex + 1);
         messagesRef.current = retained;
         setMessages(retained);
-        await sendAssistantRequest(prompt, retained);
+        await sendAssistantRequest(prompt, retained, null, activeTabIdRef.current ?? activeTabId);
     };
 
     const handleEditLastMessage = () => {
