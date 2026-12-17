@@ -4,7 +4,7 @@ import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
 
-const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
+const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
     normalizeImageAttachments,
     imagesForOllama,
