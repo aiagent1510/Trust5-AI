@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const http = require("node:http");
 const { chromium } = require("playwright");
 
 (async () => {
@@ -10,6 +11,35 @@ const { chromium } = require("playwright");
   if (!fs.existsSync(path.join(extensionDir, "manifest.json"))) {
     throw new Error("Built extension manifest not found at " + extensionDir);
   }
+
+  // Local Ollama-compatible test server: first request fails, second succeeds.
+  let chatCalls = 0;
+  const mockOllama = http.createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+    if (req.url === "/api/tags" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ models: [{ name: "gemma4:e4b" }] }));
+      return;
+    }
+    if (req.url !== "/api/chat" || req.method !== "POST") {
+      res.writeHead(404); res.end("Not found"); return;
+    }
+    chatCalls += 1;
+    if (chatCalls === 1) {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Simulated temporary provider outage" }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+    res.end(JSON.stringify({ message: { content: "Trust5 response smoke test" }, done: false }) + "\n" + JSON.stringify({ done: true }) + "\n");
+  });
+  await new Promise((resolve, reject) => {
+    mockOllama.once("error", reject);
+    mockOllama.listen(11434, "::", resolve);
+  });
 
   const context = await chromium.launchPersistentContext("", {
     headless: false,
@@ -55,11 +85,20 @@ const { chromium } = require("playwright");
       await sidebar.locator(".chat-app").waitFor({ state: "visible" });
       await composer.waitFor({ state: "visible" });
   
-      // CI has no local Ollama. The failed request must be visible and must not blank the chat.
+      // First request simulates a provider outage; chat must remain responsive.
       await composer.fill("Trust5 UI smoke test");
       await composer.press("Enter");
       await sidebar.getByText("Trust5 UI smoke test", { exact: true }).waitFor({ state: "visible", timeout: 10000 });
-      await sidebar.getByText(/Trust5 error:/i).waitFor({ state: "visible", timeout: 25000 });
+      await sidebar.getByText(/Trust5 error:.*503/i).waitFor({ state: "visible", timeout: 25000 });
+      await sidebar.locator(".chat-app").waitFor({ state: "visible" });
+      await composer.waitFor({ state: "visible" });
+
+      // A second request must recover and render a real streamed assistant reply.
+      await composer.fill("Trust5 retry smoke test");
+      await composer.press("Enter");
+      await sidebar.getByText("Trust5 retry smoke test", { exact: true }).waitFor({ state: "visible", timeout: 10000 });
+      await sidebar.getByText("Trust5 response smoke test", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+      if (chatCalls !== 2) throw new Error("Expected exactly two mock Ollama chat requests; received " + chatCalls);
       await sidebar.locator(".chat-app").waitFor({ state: "visible" });
       await composer.waitFor({ state: "visible" });
       if (pageErrors.length) throw new Error("Sidebar JavaScript errors: " + pageErrors.join(" | "));
@@ -86,6 +125,7 @@ const { chromium } = require("playwright");
     console.log("Captured sidebar and settings for extension " + extensionId);
   } finally {
     await context.close();
+    await new Promise((resolve) => mockOllama.close(resolve));
   }
 })().catch((error) => {
   console.error(error);
