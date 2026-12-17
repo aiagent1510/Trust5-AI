@@ -46,6 +46,7 @@ const { chromium } = require("playwright");
     await sidebar.getByRole("menu", { name: "Add to Trust5" }).waitFor({ state: "hidden" });
     await sidebar.getByRole("button", { name: /open attachments and tools/i }).click();
     await sidebar.getByRole("button", { name: /browser agent mode|assistant mode/i }).click();
+    await sidebar.getByRole("button", { name: /browser agent mode|assistant mode/i }).click();
     await sidebar.locator(".chat-app").waitFor({ state: "visible" });
     await composer.waitFor({ state: "visible" });
 
