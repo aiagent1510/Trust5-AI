@@ -502,21 +502,15 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            <div className="options-button-container">
-                <div
-                    className="options-button"
-                    onClick={openOptionsPage}
-                    title={`Trust5 settings · ${activeModelLabel}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Open Trust5 settings"
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") openOptionsPage();
-                    }}
-                >
-                    <SettingsSvg />
+            <header className="trust5-chat-header">
+                <div className="trust5-chat-brand">
+                    <img src={chrome.runtime.getURL("images/trustfive-logo.svg")} alt="TrustFive — Good people. Great local work." />
+                    <small>{activeModelLabel}</small>
                 </div>
-            </div>
+                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage} title="Open Trust5 settings" aria-label="Open Trust5 settings">
+                    <SettingsSvg />
+                </button>
+            </header>
 
             <div className="messages-container">
                 {messages.map((msg, index) => {
