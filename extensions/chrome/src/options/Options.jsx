@@ -12,10 +12,12 @@ import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import freeApiDirectoryUtils from "../services/ai/freeApiDirectory.cjs";
+import freeApiRankingUtils from "../services/ai/freeApiRanking.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 const { fetchFreeApiDirectory, probeFreeApiEndpoint } = freeApiDirectoryUtils;
+const { TASKS: freeApiTasks, rankFreeApiProviders } = freeApiRankingUtils;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
@@ -146,6 +148,7 @@ export default function Options() {
     const [freeApiStatus, setFreeApiStatus] = useState("Refresh the public directory to find current free-tier API providers.");
     const [freeApiBusy, setFreeApiBusy] = useState(false);
     const [freeApiQuery, setFreeApiQuery] = useState("");
+    const [freeApiTask, setFreeApiTask] = useState("chat");
     const [freeApiChecks, setFreeApiChecks] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
@@ -963,23 +966,24 @@ export default function Options() {
                         </div>
                         <div className="trust5-free-api-toolbar">
                             <input aria-label="Search free API providers" value={freeApiQuery} onChange={(e) => setFreeApiQuery(e.target.value)} placeholder="Search free providers, models or limits…" />
+                            <select aria-label="Rank providers for task" value={freeApiTask} onChange={(e) => setFreeApiTask(e.target.value)}>{Object.entries(freeApiTasks).map(([id, task]) => <option key={id} value={id}>Best for: {task.label}</option>)}</select>
                             <span>{freeApiDirectory.length ? freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).length + " providers" : "Not loaded"}</span>
                         </div>
                         <p className="trust5-provider-test-result" role="status">{freeApiStatus}{freeApiGenerated ? " · Dataset: " + freeApiGenerated : ""}</p>
                         <div className="trust5-free-api-list">
-                            {freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).slice(0, 30).map((entry) => {
+                            {rankFreeApiProviders(freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())), freeApiChecks, freeApiTask).slice(0, 30).map((entry) => {
                                 const check = freeApiChecks[entry.id];
                                 const added = modelProfiles.some((profile) => profile.freeApiSlug === entry.id);
                                 return <article className="trust5-free-api-item" key={entry.id}>
                                     <div className="trust5-free-api-main">
-                                        <div className="trust5-free-api-title"><strong>{entry.name}</strong><span className={entry.verified ? "trust5-free-badge verified" : "trust5-free-badge"}>{entry.verified ? "SOURCE VERIFIED" : "COMMUNITY LISTED"}</span><span className="trust5-free-badge">{entry.category === "trial" ? "TRIAL" : "FREE TIER"}</span></div>
+                                        <div className="trust5-free-api-title"><strong>{entry.name}</strong><span className={entry.verified ? "trust5-free-badge verified" : "trust5-free-badge"}>{entry.verified ? "SOURCE VERIFIED" : "COMMUNITY LISTED"}</span><span className="trust5-free-badge">{entry.category === "trial" ? "TRIAL" : "FREE TIER"}</span><span className="trust5-free-badge">SCORE {entry.ranking.score}/100</span></div>
                                         <p>{entry.freeTier || "Free access details not supplied."}</p>
                                         {entry.rateLimits && <small>Limits: {entry.rateLimits}</small>}
                                         {entry.models.length > 0 && <small>Models: {entry.models.slice(0, 4).join(", ")}{entry.models.length > 4 ? " +" + (entry.models.length - 4) + " more" : ""}</small>}
                                         {entry.lastVerified && <small>Last checked against provider sources: {entry.lastVerified}</small>}
                                         {entry.bestFor && <small>Best for: {entry.bestFor}</small>}{entry.cardRequired === true && <small className="trust5-free-api-note">Payment card required for signup.</small>}{entry.phoneRequired === true && <small className="trust5-free-api-note">Phone verification required.</small>}{entry.commercialOkCondition && <small className="trust5-free-api-note">Commercial-use terms: {entry.commercialOkCondition}</small>}{entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
                                         <small className="trust5-free-api-url">{entry.baseUrl}</small>
-                                        {check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
+                                        <small className="trust5-free-api-check">Health: {check?.status || "not checked"} · {entry.ranking.confidence} for {entry.ranking.task}{entry.ranking.latencyMs ? " · " + entry.ranking.latencyMs + " ms" : ""}</small>{check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
                                     </div>
                                     <div className="trust5-free-api-actions">
                                         <a href={entry.signupUrl} target="_blank" rel="noreferrer">Get free key ↗</a>
@@ -990,7 +994,7 @@ export default function Options() {
                                 </article>;
                             })}
                         </div>
-                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
+                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. Rankings combine public model/provider descriptions with live endpoint health when checked; they are estimates, not benchmark results. Vision and browser-agent support must be verified with real task tests. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
                     </div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
