@@ -7,6 +7,10 @@ The Companion is a local Windows process for persistent Trust5 task storage and 
 - Node.js 18 or later
 - PowerShell
 
+## Downloadable Windows bundle
+
+The repository release artifact `Trust5-Platform-Companion-Windows.zip` is a portable source/runtime bundle, not a signed MSI or binary installer. Extract it once, enter the `Trust5-Platform-Companion` folder, and run `./install-startup.ps1` from PowerShell to configure the per-user scheduled task; the script asks about extension ID, model endpoint/name, auto-start and approved workspace roots. It does not bundle Node.js, provider credentials, user data or a model. Node.js 18+ must already be installed. To recreate the bundle from this repository, run `npm install` then `npm run package:windows` in `tools/trust5-companion`.
+
 ## Run manually
 ```powershell
 $env:TRUST5_COMPANION_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))

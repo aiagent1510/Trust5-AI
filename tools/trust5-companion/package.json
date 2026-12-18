@@ -4,6 +4,7 @@
   "private": true,
   "description": "Local persistent runtime for the Trust5 Chrome extension",
   "main": "src/server.js",
-  "scripts": { "start": "node src/server.js", "test": "node --test" },
+  "scripts": { "start": "node src/server.js", "test": "node --test", "package:windows": "node packageWindowsBundle.cjs" },
+  "devDependencies": { "fflate": "^0.8.2" },
   "engines": { "node": ">=18" }
 }
