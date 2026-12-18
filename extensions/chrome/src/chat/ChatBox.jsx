@@ -1380,7 +1380,7 @@ const ChatBox = ({
         <div className={"chat-box"}>
             {workMode === "build" && <div className="trust5-mode-note">Build mode sends a task to the Windows Companion. It can inspect your approved workspace, run the fixed project checks and stage file changes for review. You approve changes before they are applied.</div>}
             {workMode === "plan" && <div className="trust5-mode-note">Plan mode: Trust5 proposes a verifiable step-by-step plan first and waits for your approval before executing it.</div>}
-            {(workMode === "work" || workMode === "swarm" || workMode === "build") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet."}</div>}
+            {(workMode === "work" || workMode === "swarm" || workMode === "build") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Windows desktop control is available only during a user-started 10-minute session; browser-tab automation remains separate."}</div>}
             {screenSharing && <section className="trust5-screen-sharing" aria-label="Screen sharing controls">
                 <video ref={screenVideoRef} className="trust5-screen-preview" autoPlay muted playsInline aria-label="Local preview of the shared screen" />
                 <div className="trust5-screen-share-copy">
@@ -1619,7 +1619,7 @@ const ChatBox = ({
                         value={inputValue}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" || workMode === "swarm" ? (workMode === "swarm" ? "Give the Trust5 swarm a goal to investigate and solve…" : "Give Trust5 a goal to add to the work queue…") : "Message Trust5…"}
+                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" || workMode === "swarm" || workMode === "build" ? (workMode === "swarm" ? "Give the Trust5 swarm a goal to investigate and solve…" : workMode === "build" ? "Describe the code change Trust5 should make…" : "Give Trust5 a goal to add to the work queue…") : "Message Trust5…"}
                         disabled={isOperating}
                         className={inputValue ? "has-text" : ""}
                         rows="1"
