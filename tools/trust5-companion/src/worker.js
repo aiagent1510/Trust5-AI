@@ -80,10 +80,11 @@ function createTaskWorker(options = {}) {
     }
     return {
         start() { if (!running) { running = true; void pump(); } return status(); },
-        async stop() {
+        stop() {
             running = false;
             if (timer) { clearTimeout(timer); timer = null; }
-            if (loopPromise) await loopPromise;
+            // Do not wait for an in-flight provider request. stop-all pauses the
+            // task record immediately; finishTask/failTask only update running tasks.
             return status();
         },
         status
