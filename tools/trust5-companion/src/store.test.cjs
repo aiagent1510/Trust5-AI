@@ -9,10 +9,11 @@ test("companion queue persists tasks and handles idempotent submissions", async 
     process.env.TRUST5_DATA_DIR = dir;
     const store = require("./store");
     try {
-        const input = { id: "work_test_001", instruction: "Build a feature", priority: 4 };
+        const input = { id: "work_test_001", instruction: "Build a feature", priority: 4, workspaceId: "workspace-0" };
         const first = await store.addTask(input);
         const second = await store.addTask(input);
         assert.equal(first.id, second.id);
+        assert.equal(first.workspaceId, "workspace-0");
         assert.equal((await store.listTasks()).length, 1);
         assert.equal((await store.listTasks())[0].status, "queued");
     } finally {
