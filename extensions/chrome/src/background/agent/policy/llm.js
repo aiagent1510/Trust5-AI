@@ -164,6 +164,34 @@ class LLMConnector {
                                 }
                             },
 
+                            {
+                                name: "workspace_files",
+                                description: "Read or stage edits to existing text/source files only inside user-configured Trust5 workspace roots. Use list_workspaces first. propose_edit never changes disk; show the preview and ask for explicit approval before apply_edit. rollback_edit restores a saved backup. No file creation or deletion.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        operation: { type: "string", enum: ["list_workspaces", "read_file", "propose_edit", "apply_edit", "rollback_edit", "discard_edit"] },
+                                        workspaceId: { type: "string" },
+                                        path: { type: "string" },
+                                        content: { type: "string", maxLength: 1000000 },
+                                        proposalId: { type: "string" }
+                                    },
+                                    required: ["operation"]
+                                }
+                            },
+                            {
+                                name: "project_maintenance",
+                                description: "Run only fixed npm tests, build or dependency audit checks in a configured workspace. Use only when the user explicitly asks to test, build or audit; no arbitrary shell commands.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        workspace: { type: "string", description: "Configured workspace ID or exact workspace name." },
+                                        check: { type: "string", enum: ["tests", "build", "audit"] }
+                                    },
+                                    required: ["workspace", "check"]
+                                }
+                            },
+
                         ],
                         messages: modifiedConversation.map((message) => ({
                             ...message,

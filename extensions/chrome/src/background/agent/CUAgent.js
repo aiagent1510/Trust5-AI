@@ -105,15 +105,22 @@ export class CUAgent {
                 if (!realAction) break;
                 if (this.cancelRequest) break;
 
-                const actionPayload = this.parser.convertToActionData(realAction.input);
-                if (state.isCopilotMode && realAction.name === "windows_desktop") {
+                const rawActionInput = realAction.name === "workspace_files"
+                    ? { ...realAction.input, action: realAction.input.operation }
+                    : realAction.name === "project_maintenance" ? { ...realAction.input, action: "run_check" } : realAction.input;
+                const actionPayload = this.parser.convertToActionData(rawActionInput);
+                if (state.isCopilotMode && ["windows_desktop", "workspace_files", "project_maintenance"].includes(realAction.name)) {
                     throw new Error("Windows desktop actions are disabled in Copilot mode. Switch to Autopilot after starting the visible desktop-control session.");
                 }
                 const [result, type] = realAction.name === "windows_desktop"
                     ? await this.actions.sendDesktopAction(actionPayload)
-                    : state.isCopilotMode && actionPayload.name !== "read_page"
-                        ? await this.actions.copilotAction(actionPayload)
-                        : await this.actions.sendAction(actionPayload);
+                    : realAction.name === "workspace_files"
+                        ? await this.actions.sendWorkspaceAction(actionPayload)
+                        : realAction.name === "project_maintenance"
+                            ? await this.actions.sendMaintenanceAction(actionPayload)
+                            : state.isCopilotMode && actionPayload.name !== "read_page"
+                                ? await this.actions.copilotAction(actionPayload)
+                                : await this.actions.sendAction(actionPayload);
 
                 if (this.cancelRequest) break;
 
