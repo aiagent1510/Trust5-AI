@@ -863,7 +863,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         const latestUserText = [...history].reverse().find((message) => message.role === "user")?.content || "";
         const task = modelIntelligence.classifyTaskIntent(latestUserText);
         const activeProfile = (settings.modelProfiles || []).find((profile) => profile?.id === settings.activeModelProfileId);
-        const activeIsLocal = modelIntelligence.isLocalModelEndpoint(settings.provider, activeProfile ? activeProfile.baseUrl : settings.ollamaBaseUrl);
+        const activeIsLocal = settings.provider === "ollama" || modelIntelligence.isLocalModelEndpoint(settings.provider, activeProfile ? activeProfile.baseUrl : settings.ollamaBaseUrl);
         const localOnly = activeIsLocal && settings.allowCloudFallback !== true;
         const preferred = modelIntelligence.selectBestModelCandidate(settings.modelIntelligenceResults, {
             requiredCapabilities: ["text"],
@@ -1012,7 +1012,7 @@ export async function evaluateTrust5Models(profiles, options = {}) {
         };
         candidates.push({
             id: profile.id, name: profile.name, provider: profile.provider, model: profile.model,
-            local: modelIntelligence.isLocalModelEndpoint(profile.provider, profile.baseUrl),
+            local: profile.provider === "ollama" || modelIntelligence.isLocalModelEndpoint(profile.provider, profile.baseUrl),
             capabilities, taskTypes: [],
             health: { successRate: evidence.overall === "pass" ? 1 : evidence.overall === "partial" ? 0.5 : 0, sampleCount: 1, latencyMs, lastCheckedAt: Date.now() },
             evidence,
