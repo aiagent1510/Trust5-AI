@@ -65,6 +65,19 @@ function rankModelCandidates(candidates, options = {}) {
         .map((candidate) => scoreModelCandidate(candidate, options))
         .sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || String(a.name || "").localeCompare(String(b.name || "")));
 }
+function isLocalModelEndpoint(provider, baseUrl) {
+    if (provider === "ollama") return true;
+    try {
+        const url = new URL(String(baseUrl || ""));
+        const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+        if (host === "localhost" || host === "::1" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+        const parts = host.split(".").map(Number);
+        if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+        return parts[0] === 10 || parts[0] === 127 || (parts[0] === 192 && parts[1] === 168) ||
+            (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+            (parts[0] === 169 && parts[1] === 254);
+    } catch (_) { return false; }
+}
 function selectBestModelCandidate(candidates, options = {}) {
     const now = finite(options.now, Date.now());
     const maxAgeMs = Math.max(0, finite(options.maxAgeMs, 7 * 24 * 60 * 60 * 1000));
@@ -93,4 +106,4 @@ function recordModelObservation(previous = {}, observation = {}) {
         lastError: success ? "" : String(observation.error || "Provider check failed").slice(0, 300),
     };
 }
-module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation };
+module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation, isLocalModelEndpoint };
