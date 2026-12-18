@@ -1,0 +1,15 @@
+{
+  "name": "trust5-freebuff-edition",
+  "version": "0.10.0",
+  "description": "Trust5 Freebuff edition (Chrome extension source, no build step). Load unpacked from this folder.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node tests/browser.test.mjs",
+    "icons": "node tools/make-icons.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
