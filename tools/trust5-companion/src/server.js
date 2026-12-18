@@ -1,6 +1,6 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
+const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
