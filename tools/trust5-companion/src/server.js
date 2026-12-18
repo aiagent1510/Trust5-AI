@@ -2,6 +2,7 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
+const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp } = require("./workspace");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -42,6 +43,8 @@ function createServer(options = {}) {
     const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
     const worker = options.worker || createTaskWorker({ store, workerConfig: options.workerConfig, executeTask: options.executeTask, pollMs: options.pollMs });
     const getConfig = options.workerConfig || getWorkerConfig;
+    const workspaceOptions = { roots: options.workspaceRoots };
+    const launchApp = options.launchApp || launchApprovedApp;
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
@@ -64,6 +67,29 @@ function createServer(options = {}) {
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
+            if (req.method === "GET" && req.url === "/v1/workspaces") {
+                const workspaces = await getWorkspaces(workspaceOptions);
+                return send(res, 200, { workspaces: workspaces.map(({ id, name }) => ({ id, name })) }, origin, extensionId);
+            }
+            const workspaceFilesMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/files$/.exec(req.url.split("?")[0]);
+            if (req.method === "GET" && workspaceFilesMatch) {
+                const query = new URL(req.url, "http://127.0.0.1").searchParams;
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const files = await listWorkspaceFiles(workspaces, decodeURIComponent(workspaceFilesMatch[1]), query.get("path") || "");
+                return send(res, 200, { files }, origin, extensionId);
+            }
+            const workspaceFileMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/file$/.exec(req.url.split("?")[0]);
+            if (req.method === "GET" && workspaceFileMatch) {
+                const query = new URL(req.url, "http://127.0.0.1").searchParams;
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const file = await readWorkspaceFile(workspaces, decodeURIComponent(workspaceFileMatch[1]), query.get("path") || "");
+                return send(res, 200, { file }, origin, extensionId);
+            }
+            if (req.method === "POST" && req.url === "/v1/desktop/launch") {
+                const body = await bodyJson(req);
+                const result = await launchApp(body.app);
+                return send(res, 200, result, origin, extensionId);
+            }
             if (req.url === "/v1/worker/status" && req.method === "GET") return send(res, 200, { worker: worker.status() }, origin, extensionId);
             if (req.url === "/v1/worker/start" && req.method === "POST") {
                 let config;
@@ -83,7 +109,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "UNSUPPORTED" ? 415 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
