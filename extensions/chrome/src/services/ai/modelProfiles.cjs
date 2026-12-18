@@ -94,7 +94,7 @@ function applyModelProfile(settings, profile) {
         activeModelProfileId: selected.id,
         activeModelProfileName: selected.name,
         activeModelName: selected.model,
-        apiKeyName: selected.keyName || apiKeyNameForProvider(selected.provider),
+        apiKeyName: selected.keyName,
         apiKeyRequired: selected.requiresKey,
         activeModelProfileLabel: selected.providerLabel,
     };
@@ -109,7 +109,7 @@ function applyModelProfile(settings, profile) {
 }
 function apiKeyNameForProfile(profile) {
     const selected = normalizeModelProfile(profile);
-    return selected.keyName || apiKeyNameForProvider(selected.provider);
+    return selected.keyName;
 }
 function apiKeyNameForProvider(provider) {
     return getProviderDefinition(provider).keyName;
