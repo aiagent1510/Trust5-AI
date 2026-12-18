@@ -11,6 +11,10 @@ function createPlatformRequest(path, method = "GET", body) {
     if (path === "/tasks" && method === "GET") return { route: "/v1/tasks", method, kind: "tasks" };
     if (path === "/workspace/status" && method === "GET") return { route: "/v1/workspaces", method, kind: "workspaces" };
     if (path === "/workspace/proposals" && method === "GET") return { route: "/v1/workspace-proposals", method, kind: "proposals" };
+    if (path === "/workspace/proposals/batch/apply" && method === "POST") {
+        if (!Array.isArray(body?.proposalIds) || body.proposalIds.length < 2 || body.proposalIds.length > 10 || body.proposalIds.some((id) => typeof id !== "string")) throw new Error("Select between two and ten reviewed proposals.");
+        return { route: "/v1/workspace-proposals/batch/apply", method, kind: "batchApply", body: { proposalIds: body.proposalIds } };
+    }
     if (path === "/workspace/check" && method === "POST") return { route: "/v1/maintenance/run", method, kind: "maintenance", body: { workspaceId: body?.workspaceId || "", check: body?.check || "" } };
     if (path.startsWith("/workspace/files?") && method === "GET") {
         const query = new URLSearchParams(path.split("?")[1]);
@@ -81,7 +85,7 @@ function normalizePlatformResponse(request, data) {
         const status = item.status === "applied" ? "approved" : item.status;
         return { ...item, status, path: item.path || item.relativePath, reason: item.reason || "Platform proposal", updatedAt: item.updatedAt || item.createdAt || item.appliedAt || item.rolledBackAt, baseSha256: item.baseSha256 || item.originalHash, proposedSha256: item.proposedSha256 || item.proposedHash, originalContent: item.originalContent || item.beforePreview || "", proposedContent: item.proposedContent || item.afterPreview || "" };
     }
-    if (request.kind === "proposalAction" || request.kind === "maintenance") return data.result || data;
+    if (request.kind === "proposalAction" || request.kind === "maintenance" || request.kind === "batchApply") return data.result || data;
     return data;
 }
 

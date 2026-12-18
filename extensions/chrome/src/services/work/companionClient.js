@@ -74,6 +74,10 @@ export async function readWorkspaceFile(relativePath, workspaceId = "") {
         : request("/workspace/file?path=" + encodeURIComponent(relativePath));
 }
 export const listWorkspaceProposals = () => request("/workspace/proposals");
+export const applyWorkspaceProposalBatch = (proposalIds) => {
+    if (!Array.isArray(proposalIds) || proposalIds.length < 2 || proposalIds.length > 10) throw new Error("Select between two and ten reviewed proposals.");
+    return request("/workspace/proposals/batch/apply", { method: "POST", body: { proposalIds } });
+};
 export const getWorkspaceProposal = (proposalId) => request("/workspace/proposals/" + encodeURIComponent(proposalId));
 export async function createWorkspaceProposal(relativePath, content, reason = "", workspaceId = "") {
     const { apiMode } = await connection();

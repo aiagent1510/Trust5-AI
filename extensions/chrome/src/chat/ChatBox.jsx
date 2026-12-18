@@ -17,7 +17,7 @@ import { getActiveProjectId, listProjects, listProjectFiles } from "../services/
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
-import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, runCompanionMaintenanceCheck, controlWorkspaceProposal } from "../services/work/companionClient";
+import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, applyWorkspaceProposalBatch, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, runCompanionMaintenanceCheck, controlWorkspaceProposal } from "../services/work/companionClient";
 import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
 const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
 const MAX_IMAGE_TOTAL_BYTES = 4_000_000;
@@ -66,6 +66,9 @@ const ChatBox = ({
     const [workspaceId, setWorkspaceId] = useState("");
     const [workspacePlatformMode, setWorkspacePlatformMode] = useState(false);
     const [workspaceProposals, setWorkspaceProposals] = useState([]);
+    const [selectedWorkspaceProposalIds, setSelectedWorkspaceProposalIds] = useState([]);
+    const [reviewedWorkspaceProposalIds, setReviewedWorkspaceProposalIds] = useState([]);
+    const [truncatedWorkspaceProposalIds, setTruncatedWorkspaceProposalIds] = useState([]);
     const [workspacePath, setWorkspacePath] = useState("");
     const [workspaceReason, setWorkspaceReason] = useState("");
     const [workspaceDraftContent, setWorkspaceDraftContent] = useState("");
@@ -209,9 +212,30 @@ const ChatBox = ({
         finally { setTaskBusy(false); }
     };
     const reviewWorkspaceProposal = async (id) => {
-        try { setWorkspaceReview(await getWorkspaceProposal(id)); }
-        catch (error) { setWorkspaceStatus("Could not load proposal diff: " + error.message); }
+        try {
+            const proposal = await getWorkspaceProposal(id);
+            setWorkspaceReview(proposal);
+            setReviewedWorkspaceProposalIds((current) => current.includes(id) ? current : [...current, id]);
+            setTruncatedWorkspaceProposalIds((current) => proposal.truncated ? (current.includes(id) ? current : [...current, id]) : current.filter((item) => item !== id));
+        } catch (error) { setWorkspaceStatus("Could not load proposal diff: " + error.message); }
     };
+    const applySelectedWorkspaceProposals = async () => {
+        const selected = workspaceProposals.filter((item) => selectedWorkspaceProposalIds.includes(item.id) && item.status === "pending");
+        if (selected.length < 2 || selected.length > 10) { setWorkspaceStatus("Choose between two and ten pending proposals for a batch."); return; }
+        if (selected.some((item) => !reviewedWorkspaceProposalIds.includes(item.id))) { setWorkspaceStatus("Review the before/after preview for every selected proposal before batch apply."); return; }
+        if (selected.some((item) => truncatedWorkspaceProposalIds.includes(item.id))) { setWorkspaceStatus("Batch apply is disabled for proposals whose preview is truncated. Review and apply those one at a time after inspecting the full file."); return; }
+        const paths = selected.map((item) => "• " + item.path).join("\n");
+        if (!window.confirm("Apply these exact reviewed edits together? Trust5 creates individual backups and attempts recovery if any write fails. No tests or builds will run automatically.\n\n" + paths)) return;
+        setTaskBusy(true);
+        try {
+            const result = await applyWorkspaceProposalBatch(selected.map((item) => item.id));
+            setSelectedWorkspaceProposalIds([]);
+            setWorkspaceStatus("Applied " + (result.count || selected.length) + " reviewed edits as one batch. Each file has its own rollback backup; no checks were run.");
+            await refreshWorkspace();
+        } catch (error) { setWorkspaceStatus("Batch apply failed: " + error.message); }
+        finally { setTaskBusy(false); }
+    };
+
     const actOnWorkspaceProposal = async (id, action) => {
         if (action === "approve" && !window.confirm("Apply this exact reviewed patch to the selected workspace? Trust5 will create a backup first.")) return;
         if (action === "rollback" && !window.confirm("Roll back this patch? This succeeds only if the file has not changed since approval.")) return;
@@ -645,8 +669,8 @@ const ChatBox = ({
                         <label>Why this edit is needed<input maxLength={1000} value={workspaceReason} onChange={(event) => setWorkspaceReason(event.target.value)} placeholder="Describe the code change to generate or add a reason for your pasted replacement" /></label>
                         <div className="trust5-inline">{!workspacePlatformMode && <button type="button" onClick={generateWorkspaceProposalDraft} disabled={taskBusy || !workspacePath || !workspaceReason.trim()}>Generate with local Ollama · stage for review</button>}<button type="button" className="secondary" onClick={submitWorkspaceProposal} disabled={taskBusy || !workspacePath || !workspaceDraftContent}>Stage pasted replacement</button></div>
                         <small>{workspacePlatformMode ? "Platform Build tasks can stage one or more proposed edits for review. This panel never runs project checks; use the explicit task/check flow." : "Generation sends only the selected file and task to the configured loopback Ollama model. It does not apply edits, run tools, or test the result."}</small>
-                        <h4>Proposals · {workspaceProposals.length}</h4>
-                        {workspaceProposals.map((proposal) => <article className="trust5-workspace-proposal" key={proposal.id}><div><strong>{proposal.path} · {proposal.status}</strong><small>{proposal.reason || "No reason supplied"} · {new Date(proposal.updatedAt).toLocaleString()}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => reviewWorkspaceProposal(proposal.id)}>Review old/new text</button>{proposal.status === "pending" && <><button type="button" onClick={() => actOnWorkspaceProposal(proposal.id, "approve")} disabled={taskBusy}>Approve & apply</button><button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "reject")} disabled={taskBusy}>Reject</button></>}{proposal.status === "approved" && <button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "rollback")} disabled={taskBusy}>Rollback</button>}</div></article>)}
+                        <div className="trust5-proposal-heading"><h4>Proposals · {workspaceProposals.length}</h4>{workspacePlatformMode && workspaceProposals.filter((item) => item.status === "pending").length >= 2 && <button type="button" className="secondary" onClick={applySelectedWorkspaceProposals} disabled={taskBusy || selectedWorkspaceProposalIds.length < 2 || selectedWorkspaceProposalIds.some((id) => !reviewedWorkspaceProposalIds.includes(id) || truncatedWorkspaceProposalIds.includes(id))}>Apply selected ({selectedWorkspaceProposalIds.length})</button>}</div>
+                        {workspaceProposals.map((proposal) => <article className="trust5-workspace-proposal" key={proposal.id}><div className="trust5-proposal-summary">{workspacePlatformMode && proposal.status === "pending" && <input type="checkbox" aria-label={`Select ${proposal.path} for batch apply`} checked={selectedWorkspaceProposalIds.includes(proposal.id)} disabled={taskBusy || (selectedWorkspaceProposalIds.length >= 10 && !selectedWorkspaceProposalIds.includes(proposal.id))} onChange={(event) => setSelectedWorkspaceProposalIds((current) => event.target.checked ? [...current, proposal.id] : current.filter((id) => id !== proposal.id))} />}<span><strong>{proposal.path} · {proposal.status}</strong><small>{proposal.reason || "No reason supplied"} · {new Date(proposal.updatedAt).toLocaleString()}</small></span></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => reviewWorkspaceProposal(proposal.id)}>Review old/new text</button>{proposal.status === "pending" && <><button type="button" onClick={() => actOnWorkspaceProposal(proposal.id, "approve")} disabled={taskBusy}>Approve & apply</button><button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "reject")} disabled={taskBusy}>Reject</button></>}{proposal.status === "approved" && <button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "rollback")} disabled={taskBusy}>Rollback</button>}</div></article>)}
                         {workspaceReview && <details open className="trust5-workspace-diff"><summary>Review {workspaceReview.path} · {workspaceReview.status}</summary><p>Base SHA-256 {workspaceReview.baseSha256} · proposed SHA-256 {workspaceReview.proposedSha256}</p>{workspaceReview.truncated && <p role="note">This Platform proposal preview is truncated to 8 KB per side. Review the full file in your editor before applying.</p>}<div className="trust5-workspace-diff-grid"><div><strong>Before</strong><pre>{workspaceReview.originalContent}</pre></div><div><strong>After</strong><pre>{workspaceReview.proposedContent}</pre></div></div><small>Audit trail: {(workspaceReview.events || []).map((event) => event.type + " at " + new Date(event.at).toLocaleString()).join(" · ")}</small></details>}
                     </>}
                 </details>

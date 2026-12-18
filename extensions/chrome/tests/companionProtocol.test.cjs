@@ -47,6 +47,11 @@ test("workspace API adapts Platform workspaces, safe file reads and reviewed edi
     assert.equal(proposal.route, "/v1/workspaces/project-1/proposals");
     assert.equal(createPlatformRequest("/workspace/proposals/edit-id/approve", "POST").route, "/v1/workspace-proposals/edit-id/apply");
     assert.equal(createPlatformRequest("/workspace/proposals/edit-id/reject", "POST").route, "/v1/workspace-proposals/edit-id/discard");
+    const batch = createPlatformRequest("/workspace/proposals/batch/apply", "POST", { proposalIds: ["edit-a", "edit-b"] });
+    assert.equal(batch.route, "/v1/workspace-proposals/batch/apply");
+    assert.deepEqual(batch.body, { proposalIds: ["edit-a", "edit-b"] });
+    assert.deepEqual(normalizePlatformResponse(batch, { result: { applied: true, count: 2 } }), { applied: true, count: 2 });
+    assert.throws(() => createPlatformRequest("/workspace/proposals/batch/apply", "POST", { proposalIds: ["one"] }), /between two and ten/);
     assert.deepEqual(createPlatformRequest("/workspace/check", "POST", { workspaceId: "project-1", check: "tests" }).body, { workspaceId: "project-1", check: "tests" });
     assert.throws(() => createPlatformRequest("/workspace/proposals", "POST", { path: "a.js", content: "x" }), /Choose an authorized workspace/);
 });
