@@ -114,9 +114,9 @@ async function launchApprovedApp(name, options = {}) {
 
 function redactOutput(value) {
     return String(value || "")
-        .replace(/Bearer\\s+[A-Za-z0-9._~+/-]{12,}/gi, "Bearer [REDACTED]")
-        .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,})\\b/g, "[REDACTED_KEY]")
-        .replace(/([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*\\s*[:=]\\s*)[^\\s]+/gi, "$1[REDACTED]");
+        .replace(/Bearer\s+[A-Za-z0-9._~+/-]{12,}/gi, "Bearer [REDACTED]")
+        .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,})\b/g, "[REDACTED_KEY]")
+        .replace(/([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*\s*[:=]\s*)[^\s]+/gi, "$1[REDACTED]");
 }
 async function runWorkspaceCheck(workspaces, workspaceId, check, options = {}) {
     const workspace = workspaceById(workspaces, workspaceId);
