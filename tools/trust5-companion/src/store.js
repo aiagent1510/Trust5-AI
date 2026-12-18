@@ -123,7 +123,7 @@ async function releaseClaimedTask(id) {
 async function checkpointTask(id, checkpoint, progress = 0) {
     const safeCheckpoint = String(checkpoint || "").trim().slice(0, 6000);
     if (!safeCheckpoint) return null;
-    return mutateTask(id, (task) => {
+    const updated = await mutateTask(id, (task) => {
         if (task.status !== "running") return null;
         const now = Date.now();
         const boundedProgress = Number.isFinite(progress) ? Math.max(1, Math.min(95, Math.round(progress))) : task.progress || 1;
@@ -131,6 +131,7 @@ async function checkpointTask(id, checkpoint, progress = 0) {
         return { ...task, checkpoint: safeCheckpoint, progress: nextProgress, updatedAt: now,
             logs: [...(task.logs || []), { at: now, event: "checkpoint-saved", progress: nextProgress }].slice(-100) };
     });
+    return updated?.status === "running" ? updated : null;
 }
 
 async function finishTask(id, result) {
