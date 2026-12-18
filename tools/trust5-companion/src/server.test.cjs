@@ -317,3 +317,23 @@ test("Companion does not auto-start the worker when unconfigured", async (t) => 
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(starts, 0);
 });
+
+
+test("profile backup API requires authentication and stores an encrypted-backup payload through the vault", async (t) => {
+    let saved = null;
+    const profileVault = {
+        read: async () => saved,
+        write: async (backup) => { saved = backup; return { saved: true, encrypted: true }; },
+        status: async () => ({ exists: !!saved, encrypted: true })
+    };
+    const base = await withServer(t, { profileVault });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const denied = await fetch(base + "/v1/profile-backup");
+    assert.equal(denied.status, 401);
+    const backup = { schemaVersion: 1, preferences: { activeModelProfileId: "local" }, apiKeys: { ollama: "" } };
+    const write = await fetch(base + "/v1/profile-backup", { method: "PUT", headers, body: JSON.stringify({ backup }) });
+    assert.equal(write.status, 200);
+    assert.equal((await write.json()).result.encrypted, true);
+    const read = await fetch(base + "/v1/profile-backup", { headers });
+    assert.deepEqual((await read.json()).backup, backup);
+});
