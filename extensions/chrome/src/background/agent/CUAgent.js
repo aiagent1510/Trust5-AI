@@ -110,7 +110,7 @@ export class CUAgent {
                     : realAction.name === "project_maintenance" ? { ...realAction.input, action: "run_check" } : realAction.input;
                 const actionPayload = this.parser.convertToActionData(rawActionInput);
                 if (state.isCopilotMode && ["windows_desktop", "workspace_files", "project_maintenance"].includes(realAction.name)) {
-                    throw new Error("Windows desktop actions are disabled in Copilot mode. Switch to Autopilot after starting the visible desktop-control session.");
+                    throw new Error("Computer, workspace-edit and maintenance actions are disabled in Copilot mode. Switch to Autopilot to use permitted tools.");
                 }
                 const [result, type] = realAction.name === "windows_desktop"
                     ? await this.actions.sendDesktopAction(actionPayload)
