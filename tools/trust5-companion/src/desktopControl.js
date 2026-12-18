@@ -42,6 +42,7 @@ function buildPowerShellCommand(action) {
     const script = [
         "$payload = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json",
         "Add-Type -AssemblyName System.Windows.Forms",
+        "Add-Type -AssemblyName System.Drawing",
         "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Trust5Native { [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X, int Y); [DllImport(\"user32.dll\")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); }'",
         "switch ([string]$payload.action) {",
         "  'screenshot' { $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height); $graphics = [System.Drawing.Graphics]::FromImage($bitmap); $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size); $stream = New-Object System.IO.MemoryStream; $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png); Write-Output ('TRUST5_SCREENSHOT:' + [Convert]::ToBase64String($stream.ToArray())); $stream.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }",
@@ -66,7 +67,7 @@ function executePowerShellAction(action, options = {}) {
                 windowsHide: true, shell: false, stdio: ["ignore", "pipe", "pipe"]
             });
         } catch (_) { reject(codedError("Windows could not start the desktop action.", "ACTION_FAILED")); return; }
-        const collect = (chunk) => { output = (output + String(chunk)).slice(-(action.action === "screenshot" ? 6000000 : 2000)); };
+        const collect = (chunk) => { output = (output + String(chunk)).slice(-(action.action === "screenshot" ? 7200000 : 2000)); };
         child.stdout?.on("data", collect);
         child.stderr?.on("data", collect);
         const timer = setTimeout(() => { child.kill?.(); reject(codedError("Desktop action timed out.", "ACTION_TIMEOUT")); }, action.action === "screenshot" ? 15000 : 10000);

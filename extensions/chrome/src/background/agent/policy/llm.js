@@ -165,7 +165,14 @@ class LLMConnector {
                             },
 
                         ],
-                        messages: modifiedConversation,
+                        messages: modifiedConversation.map((message) => ({
+                            ...message,
+                            ...(Array.isArray(message.content) ? { content: message.content.map((block) => {
+                                if (block?.type !== "tool_result" || !block.tool_name) return block;
+                                const { tool_name, ...safeBlock } = block;
+                                return safeBlock;
+                            }) } : {}),
+                        })),
                         betas: ["computer-use-2025-01-24"],
                         thinking: {
                             type: "enabled",

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { createDesktopController, normalizeAction, buildPowerShellCommand } = require("./desktopControl");
+const { createDesktopController, normalizeAction, buildPowerShellCommand, executePowerShellAction } = require("./desktopControl");
 
 test("desktop input validates text, keys and coordinates", () => {
     assert.equal(normalizeAction({ action: "key", key: "CTRL_S" }).key, "^s");
@@ -48,5 +48,27 @@ test("desktop screenshot is an explicit session action", async () => {
     desktop.start();
     const result = await desktop.perform({ action: "screenshot" });
     assert.equal(actions[0].action, "screenshot");
+    assert.equal(result.screenshotBase64, "aGVsbG8=");
+});
+
+test("PowerShell screenshot output is returned as an image payload", async () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    const promise = executePowerShellAction({ action: "screenshot" }, {
+        platform: "win32",
+        spawn: (_exe, args, options) => {
+            assert.equal(options.shell, false);
+            const decoded = Buffer.from(args[args.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
+            assert.match(decoded, /CopyFromScreen/);
+            process.nextTick(() => {
+                child.stdout.emit("data", "TRUST5_SCREENSHOT:aGVsbG8=\\n");
+                child.emit("close", 0);
+            });
+            return child;
+        }
+    });
+    const result = await promise;
     assert.equal(result.screenshotBase64, "aGVsbG8=");
 });

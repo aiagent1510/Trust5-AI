@@ -131,7 +131,7 @@ export class CUAgent {
                     role: "user",
                     content: [{
                         type: "tool_result",
-                        name: realAction.name,
+                        tool_name: realAction.name,
                         tool_use_id: realAction.id,
                         content,
                     }],

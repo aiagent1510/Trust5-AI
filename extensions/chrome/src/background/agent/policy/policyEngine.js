@@ -73,7 +73,7 @@ function toProviderMessages(trajectory) {
                     .map((block) => ({ mimeType: block.source.media_type, data: block.source.data }));
                 messages.push({
                     role: "tool",
-                    name: result.name || "computer",
+                    name: result.tool_name || result.name || "computer",
                     tool_call_id: result.tool_use_id,
                     content: text || "Action completed."
                 });
