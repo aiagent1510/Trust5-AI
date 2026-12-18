@@ -74,3 +74,43 @@ test("PowerShell screenshot output is returned as an image payload", async () =>
     const result = await promise;
     assert.equal(result.screenshotBase64, "aGVsbG8=");
 });
+
+test("UI Automation exposes bounded inspection and exact low-risk controls only", () => {
+    const tree = normalizeAction({ action: "uia_tree" });
+    assert.equal(tree.action, "uia_tree");
+    const invoke = normalizeAction({ action: "uia_invoke", name: "Settings", controlType: "Button", pattern: "invoke" });
+    assert.equal(invoke.name, "Settings");
+    assert.equal(invoke.pattern, "invoke");
+    assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Pay now", controlType: "Button", pattern: "invoke" }), /consequential action/);
+    assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Settings", controlType: "Button", pattern: "toggle" }), /not supported/);
+    assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Settings", controlType: "Button", pattern: "invoke", automationId: "deleteButton" }), /consequential action/);
+});
+
+test("UI Automation PowerShell is encoded and omits text field values", () => {
+    const encoded = buildPowerShellCommand({ action: "uia_tree" });
+    const decoded = Buffer.from(encoded, "base64").toString("utf16le");
+    assert.match(decoded, /UIAutomationClient/);
+    assert.match(decoded, /TRUST5_UI_TREE/);
+    assert.match(decoded, /ControlType.Edit/);
+    assert.doesNotMatch(decoded, /Current.Value/);
+});
+
+test("UI Automation tree output is parsed as bounded structured data", async () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    const promise = executePowerShellAction({ action: "uia_tree" }, {
+        platform: "win32",
+        spawn: () => {
+            process.nextTick(() => {
+                child.stdout.emit("data", 'TRUST5_UI_TREE:[{"name":"Settings","controlType":"ControlType.Button"}]\n');
+                child.emit("close", 0);
+            });
+            return child;
+        }
+    });
+    const result = await promise;
+    assert.equal(result.success, true);
+    assert.equal(result.elements[0].name, "Settings");
+});

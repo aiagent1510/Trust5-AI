@@ -150,15 +150,19 @@ class LLMConnector {
 
                             {
                                 name: "windows_desktop",
-                                description: "Control the user's Windows desktop only while the user has explicitly started the visible 10-minute Trust5 desktop-control session. Actions: screenshot, type_text, key, click, move. Use one action at a time and stop if the session is inactive.",
+                                description: "Control the user's Windows desktop only while the user has explicitly started the visible 10-minute Trust5 desktop-control session. Actions: screenshot, type_text, key, click, move, uia_tree and uia_invoke. Inspect exact UI Automation targets and never invoke consequential controls.",
                                 input_schema: {
                                     type: "object",
                                     properties: {
-                                        action: { type: "string", enum: ["screenshot", "type_text", "key", "click", "move"] },
+                                        action: { type: "string", enum: ["screenshot", "type_text", "key", "click", "move", "uia_tree", "uia_invoke"] },
                                         text: { type: "string" },
                                         key: { type: "string", enum: ["ENTER","TAB","ESC","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","HOME","END","PAGEUP","PAGEDOWN","CTRL_A","CTRL_C","CTRL_V","CTRL_S","CTRL_Z","CTRL_Y","ALT_F4","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"] },
                                         x: { type: "integer", minimum: 0, maximum: 10000 },
-                                        y: { type: "integer", minimum: 0, maximum: 10000 }
+                                        y: { type: "integer", minimum: 0, maximum: 10000 },
+                                        automationId: { type: "string", maxLength: 128 },
+                                        name: { type: "string", maxLength: 256 },
+                                        controlType: { type: "string", enum: ["Button", "MenuItem", "TabItem", "CheckBox", "RadioButton", "ListItem", "TreeItem", "Hyperlink"] },
+                                        pattern: { type: "string", enum: ["invoke", "toggle", "select"] }
                                     },
                                     required: ["action"]
                                 }
