@@ -67,10 +67,10 @@ Statuses:
 
 | Capability | Status | Current scope |
 | --- | --- | --- |
-| Specialist swarm | **This PR** | Three concurrent specialist passes plus manager synthesis; role-specific OpenAI-compatible models/endpoints configurable in the Companion environment. |
+| Specialist swarm | **This PR** | Three concurrent read-only specialist passes plus manager synthesis; the manager can inspect workspace files, stage edits, run fixed checks and use desktop actions during an active session. Role-specific OpenAI-compatible models/endpoints are configurable. |
 | Shared project memory | **This PR** | User-approved local notes are stored per project and included with active project instructions/files in chat and swarm context. |
 | Windows computer access | **This PR** | Explicit workspace-root browsing, safe text-file preview, staged edits with preview/backup/rollback, named app launcher, and visible 10-minute desktop session with screenshot, keyboard and mouse input. The AI browser agent can use it only while the session is active. |
-| Project maintenance | **This PR** | AI agent can read and stage edits to existing workspace files, ask before applying, and restore saved backups. It can run fixed npm test/build/audit checks when the user asks. Automatic multi-file repair loops and self-deployment remain roadmap. |
+| Project maintenance | **This PR** | Queue and browser agents can read existing workspace files, stage edit proposals, ask before applying, restore backups and run fixed npm test/build/audit checks when requested. Automatic multi-file repair loops and self-deployment remain roadmap. |
 | Installable ZIP bundle | **This PR** | CI packages the Chrome extension, Windows Companion, optional Live Voice server and Windows installation guide. |
 | Autonomous code repair and rollback | Roadmap | AI-generated multi-file patch plans, automatic test/fix loops, Git branch/PR creation and reviewed rollback of a complete build still need implementation. Single-file staged edit and rollback are shipped. |
 | Full Windows desktop automation | **Partial** | A visible 10-minute session supports desktop screenshots, allowlisted keys, typing and pointer movement/clicks; Stop and Stop All end the session. Broader UI Automation, drag/drop, multi-monitor and app-specific automation remain roadmap. |

@@ -82,7 +82,7 @@ The Plus menu and user-triggered current-page context are being implemented incr
 ## Implemented development milestones (18 December 2026)
 
 - [x] Companion queue with restart recovery, retry limits, pause/resume/cancel and Stop All.
-- [x] Swarm task mode with concurrent research/planning/review specialists and manager synthesis. Roles can be assigned different OpenAI-compatible models/endpoints through Companion environment variables.
+- [x] Swarm task mode with concurrent read-only research/planning/review specialists and manager synthesis. The manager can use workspace read, staged edit proposals, fixed project checks and the active desktop session. Roles can be assigned different OpenAI-compatible models/endpoints through Companion environment variables.
 - [x] Local project memory notes with explicit user save/delete controls; active project instructions, files and memory are shared with queued swarm agents.
 - [x] Scoped Windows workspace browsing and text previews for configured folders; allowlisted application launching.
 - [x] User-triggered npm test/build/audit checks with fixed command mapping, timeouts and secret-redacted output.
