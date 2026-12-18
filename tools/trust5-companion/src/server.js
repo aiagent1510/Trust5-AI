@@ -1,23 +1,50 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
+const fsSync = require("node:fs");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const os = require("node:os");
 const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
 const { createProfileVault } = require("./profileVault");
+const { createPortableVault } = require("./portableVault.cjs");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 const MAX_WORKSPACE_CHANGE_BODY = 1024 * 1024 + 12000;
+const DATA_DIR = process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion");
+function readProviderSettings(filePath = path.join(DATA_DIR, "provider.json")) {
+    try { const value = JSON.parse(fsSync.readFileSync(filePath, "utf8")); return value && typeof value === "object" ? value : null; }
+    catch (error) { if (error.code === "ENOENT") return null; throw codedError("Provider settings file is unreadable; it was not overwritten.", "CONFIG_READ_FAILED"); }
+}
+async function writeProviderSettings(value, filePath = path.join(DATA_DIR, "provider.json")) {
+    await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const temp = filePath + ".tmp";
+    await fs.writeFile(temp, JSON.stringify({ baseUrl: value.baseUrl, model: value.model, keyless: !!value.keyless, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+    await fs.rename(temp, filePath);
+}
+function validateProviderConfig(baseUrl, model, keyless = false) {
+    let url;
+    try { url = new URL(String(baseUrl || "")); } catch { throw codedError("Provider URL must be a valid HTTP(S) address.", "VALIDATION_ERROR"); }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw codedError("Provider URL must be HTTP(S) and must not contain credentials.", "VALIDATION_ERROR");
+    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+    const privateHost = host === "localhost" || host.endsWith(".local") || host === "::1" || /^127\\./.test(host) || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host) || /^169\\.254\\./.test(host) || /^(fc|fd|fe80:)/.test(host);
+    if (url.protocol === "http:" && !privateHost) throw codedError("Use HTTPS for public provider endpoints; HTTP is allowed only for local/private network model servers.", "VALIDATION_ERROR");
+    const name = String(model || "").trim().slice(0, 200);
+    if (!name) throw codedError("Enter an exact model ID.", "VALIDATION_ERROR");
+    return { baseUrl: url.origin + url.pathname.replace(/\\/$/, ""), model: name, keyless: !!keyless };
+}
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
     if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
         headers["access-control-allow-origin"] = origin;
-        headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+        headers["access-control-allow-methods"] = "GET, POST, PUT, OPTIONS";
         headers["access-control-allow-headers"] = "Authorization, Content-Type";
     }
     res.writeHead(status, headers);
@@ -45,7 +72,30 @@ function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
     const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
-    const getConfig = options.workerConfig || getWorkerConfig;
+    const providerConfigFile = options.providerConfigFile || path.join(DATA_DIR, "provider.json");
+    const envProvider = getWorkerConfig();
+    let providerSettings = options.initialProvider || readProviderSettings(providerConfigFile) || (envProvider ? { baseUrl: envProvider.baseUrl, model: envProvider.model, keyless: false } : null);
+    let providerSecret = "";
+    let vaultPassphrase = options.vaultPassphrase || process.env.TRUST5_PORTABLE_VAULT_PASSPHRASE || "";
+    const portableVault = options.portableVault || createPortableVault({ filePath: options.providerVaultFile || path.join(DATA_DIR, "provider.vault.json"), passphrase: vaultPassphrase });
+    if (vaultPassphrase) portableVault.setPassphrase(vaultPassphrase);
+    const providerReady = (async () => {
+        if (!vaultPassphrase) return;
+        const saved = await portableVault.read();
+        providerSecret = saved.apiKey || "";
+        if (saved.baseUrl && saved.model) providerSettings = { baseUrl: saved.baseUrl, model: saved.model, keyless: !!saved.keyless };
+    })().catch((error) => { console.warn("[Trust5 Companion] Portable vault was not unlocked at startup:", error.message); vaultPassphrase = ""; portableVault.setPassphrase(""); });
+    const getConfig = options.workerConfig || (() => {
+        if (providerSettings?.baseUrl && providerSettings?.model) {
+            const local = /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(?::|\/)/i.test(providerSettings.baseUrl);
+            const apiKey = providerSecret || process.env.TRUST5_AI_API_KEY || (local ? "ollama" : "");
+            return apiKey || local || providerSettings.keyless ? { ...providerSettings, apiKey } : null;
+        }
+        const environmentConfig = getWorkerConfig();
+        if (!environmentConfig) return null;
+        const environmentLocal = /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(?::|\/)/i.test(environmentConfig.baseUrl);
+        return environmentConfig.apiKey || environmentLocal ? environmentConfig : null;
+    });
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
@@ -68,11 +118,12 @@ function createServer(options = {}) {
             return runWorkspaceCheck(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.check || ""));
         }
         if (name === "desktop_action") return desktop.perform(args);
+        if (name === "launch_approved_app") return launchApp(String(args.app || ""));
         throw codedError("This task worker tool is not available.", "FORBIDDEN");
     });
     const worker = options.worker || createTaskWorker({
         store,
-        workerConfig: options.workerConfig,
+        workerConfig: getConfig,
         executeTask: options.executeTask,
         agentToolHandler,
         pollMs: options.pollMs
