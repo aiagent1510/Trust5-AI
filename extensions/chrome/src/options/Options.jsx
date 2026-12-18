@@ -705,10 +705,10 @@ export default function Options() {
                     <p className="trust5-progress" role="status">{companionStatus}</p>
                 </section>}
                 {activeSettingsSection === "backup" && <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save Trust5 preferences, model profiles, provider endpoints, system instructions, API keys, pairing credentials, saved memory notes, projects, project instructions, attached project text and shared project notes to the Windows Companion's separate profile vault.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save Trust5 preferences, model profiles, provider endpoints, system instructions, API keys, pairing credentials, chat history, pinned prompts, saved memory notes, projects, project instructions, project text attachments, shared project notes and the Knowledge Library (documents, chunks and local embeddings) to the Windows Companion's separate profile vault.</p></div></div>
                     <p className="trust5-footnote">The vault is encrypted at rest using Windows DPAPI for the current Windows user. It remains separate from Chrome storage and survives extension removal or reinstall on this Windows account. A different Windows account or PC cannot decrypt this local vault.</p>
                     <div className="trust5-inline">
-                        <button type="button" onClick={backupProfile} disabled={busy}>Back up settings and API keys</button>
+                        <button type="button" onClick={backupProfile} disabled={busy}>Back up full Trust5 profile</button>
                         <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
                     </div>
                     <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
