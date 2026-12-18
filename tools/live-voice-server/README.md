@@ -21,7 +21,7 @@ $env:TRUST5_EXTENSION_ORIGIN = "chrome-extension://YOUR_32_CHARACTER_EXTENSION_I
 node .\server.mjs
 ```
 
-The default voice is `halo` (natural British English); set `TRUST5_LIVE_VOICE` to `vesper` for a natural British male voice. The server binds to `127.0.0.1` only. It rejects requests unless the Origin exactly matches the extension ID you configured. Do not expose this local service to the public internet. Keep the API key in the server environment; never paste it into Trust5's extension settings or source code.
+The default voice is `halo`; set `TRUST5_LIVE_VOICE` to another supported voice to change it. The default model is `gpt-live-1.1`; set `TRUST5_LIVE_MODEL` to a model available to your OpenAI account to change it. You can customise the assistant behaviour with `TRUST5_LIVE_INSTRUCTIONS`. The server binds to `127.0.0.1` only. It rejects requests unless the Origin exactly matches the extension ID you configured. Do not expose this local service to the public internet. Keep the API key in the server environment; never paste it into Trust5's extension settings or source code.
 
 ## Configure Trust5
 
@@ -35,4 +35,4 @@ Save settings, reopen the side panel and use **Live Voice**. Chrome will ask for
 
 Live voice sends microphone audio to OpenAI for processing and receives generated audio. The local server keeps the permanent API key out of the extension and browser. Audio processing and session duration may incur API charges. Stop the session when finished.
 
-The server uses GPT-Live `gpt-live-1.1` and the current WebRTC session endpoint. It does not add browser-control tools to the live session; Trust5's browser agent remains a separate mode.
+The server uses the configured GPT-Live model (default `gpt-live-1.1`) and the current WebRTC session endpoint. It does not add browser-control tools to the live session; Trust5's browser agent remains a separate mode.
