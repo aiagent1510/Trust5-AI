@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "trust5-ai-assistant@0.1.0",
-  "documentNamespace": "http://spdx.org/spdxdocs/trust5-ai-assistant-0.1.0-967b27eb-ab7b-49c3-9c3f-b674a80d3051",
+  "documentNamespace": "http://spdx.org/spdxdocs/trust5-ai-assistant-0.1.0-6c956713-fa6e-4a99-bc17-792d97875118",
   "creationInfo": {
-    "created": "2026-12-17T19:43:11.709Z",
+    "created": "2026-12-18T15:06:25.332Z",
     "creators": [
       "Tool: npm/cli-10.9.8"
     ]

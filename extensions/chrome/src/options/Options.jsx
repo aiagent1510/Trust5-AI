@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./Options.css";
+import "./FreeApiDirectory.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
@@ -12,10 +13,12 @@ import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import providerOriginPermission from "./providerOriginPermission.cjs";
+import freeApiDirectory from "../services/ai/freeApiDirectory.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 const { requestProviderOriginPermission } = providerOriginPermission;
+const { DEFAULT_FREE_API_SOURCE, fetchFreeApiDirectory } = freeApiDirectory;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 
 const defaults = {
@@ -138,6 +141,10 @@ export default function Options() {
     const [newProfileProvider, setNewProfileProvider] = useState("ollama");
     const [profileStatus, setProfileStatus] = useState({});
     const [profileModels, setProfileModels] = useState({});
+    const [freeApiProviders, setFreeApiProviders] = useState([]);
+    const [freeApiQuery, setFreeApiQuery] = useState("");
+    const [freeApiStatus, setFreeApiStatus] = useState("");
+    const [freeApiBusy, setFreeApiBusy] = useState(false);
     const [discoveredSpecs, setDiscoveredSpecs] = useState({});
     const [githubCandidates, setGithubCandidates] = useState({});
     const [localScanStatus, setLocalScanStatus] = useState("");
@@ -408,6 +415,43 @@ export default function Options() {
         }
         setProfileStatus((current) => ({ ...current, [profile.id]: "Model discovery failed. " + failures.join(" | ") }));
     };
+
+    const loadFreeApiDirectory = async () => {
+        setFreeApiBusy(true);
+        setFreeApiStatus("Requesting access to the public provider directory…");
+        try {
+            await requestProviderOriginPermission(DEFAULT_FREE_API_SOURCE);
+            const directory = await fetchFreeApiDirectory();
+            setFreeApiProviders(directory.providers);
+            setFreeApiStatus("Loaded " + directory.providers.length + " provider entries. The directory is community-maintained metadata; verify current pricing, terms and model availability with each provider.");
+        } catch (error) {
+            setFreeApiStatus("Could not load the provider directory: " + error.message);
+        } finally { setFreeApiBusy(false); }
+    };
+
+    const addFreeApiProviderProfile = (provider) => {
+        const existing = modelProfiles.find((profile) => profile.directoryProviderId === provider.id);
+        if (existing) {
+            selectModelProfile(existing);
+            setProfileStatus((current) => ({ ...current, [existing.id]: "Selected existing provider profile. Verify the provider terms and refresh its model list before use." }));
+            return;
+        }
+        const profile = {
+            id: crypto.randomUUID(), provider: "openai-compatible",
+            name: provider.name + " · directory suggestion",
+            baseUrl: provider.baseUrl, model: provider.models[0] || "", apiKey: "",
+            protocol: "chat-completions", directoryProviderId: provider.id,
+            directorySource: provider.source, directoryLastVerified: provider.lastVerified,
+        };
+        setModelProfiles((current) => [...current, profile]);
+        selectModelProfile(profile);
+        setProfileStatus((current) => ({ ...current, [profile.id]: "Added as a custom OpenAI-compatible profile. Review the endpoint, add a key only if required, refresh models, then explicitly test the connection." }));
+    };
+
+    const visibleFreeApiProviders = freeApiProviders.filter((provider) => {
+        const query = freeApiQuery.trim().toLowerCase();
+        return !query || [provider.name, provider.bestFor, provider.freeTier, ...provider.models].join(" ").toLowerCase().includes(query);
+    }).slice(0, 30);
 
     const updateCompatibleEndpoint = (key, value) => setSettings((current) => {
         const provider = current.provider;
@@ -858,6 +902,25 @@ export default function Options() {
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
+                    <details className="trust5-free-api-directory">
+                        <summary>Browse community-listed free API tiers</summary>
+                        <p>Loads provider metadata from <a href="https://github.com/pacocartones/free-llm-api-hub" target="_blank" rel="noreferrer">free-llm-api-hub</a>. “Free” claims and limits are not guaranteed; providers may change terms, require a card, or charge for some usage. Trust5 does not send prompts or API keys while loading this catalogue. Provider calls happen only after you add a profile and explicitly test or send a chat.</p>
+                        <button type="button" className="secondary" onClick={loadFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Loading directory…" : freeApiProviders.length ? "Refresh directory" : "Load provider directory"}</button>
+                        {freeApiStatus && <p role="status">{freeApiStatus}</p>}
+                        {freeApiProviders.length > 0 && <>
+                            <label>Filter providers<input value={freeApiQuery} onChange={(event) => setFreeApiQuery(event.target.value)} placeholder="Provider, model, or use case" /></label>
+                            <div className="trust5-free-api-list">{visibleFreeApiProviders.map((provider) => <article key={provider.id} className="trust5-free-api-card">
+                                <header><strong>{provider.name}</strong><span>{provider.verified ? "Directory marks verified" : "Not verified"}{provider.lastVerified ? " · " + provider.lastVerified : ""}</span></header>
+                                <p>{provider.freeTier || provider.notes || "No free-tier details supplied."}</p>
+                                <small>{provider.rateLimits || "Rate limits not listed"}{provider.cardRequired === true ? " · card listed as required" : provider.cardRequired === false ? " · no card listed" : " · card requirement unknown"}{provider.phoneRequired === true ? " · phone listed as required" : provider.phoneRequired === false ? " · no phone listed" : " · phone requirement unknown"}{provider.category === "trial" ? " · trial/credits" : " · listed as ongoing"}</small>
+                                <small>{provider.commercialOk === true ? "Dataset lists commercial use as allowed" : provider.commercialOk === false ? "Dataset lists commercial use as disallowed" : "Commercial-use terms unknown"}{provider.commercialOkCondition ? " · " + provider.commercialOkCondition : ""}</small>
+                                {provider.models.length > 0 && <small>Models listed: {provider.models.slice(0, 4).join(", ")}</small>}
+                                <div className="trust5-inline"><button type="button" className="secondary" onClick={() => addFreeApiProviderProfile(provider)}>Add profile</button><a href={provider.signupUrl} target="_blank" rel="noreferrer">Provider signup / terms ↗</a>{provider.docsUrl && <a href={provider.docsUrl} target="_blank" rel="noreferrer">Docs ↗</a>}</div>
+                            </article>)}</div>
+                            {visibleFreeApiProviders.length === 0 && <p>No providers match that search.</p>}
+                            {visibleFreeApiProviders.length === 30 && <small>Showing the first 30 matches; narrow the filter to see more.</small>}
+                        </>}
+                    </details>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
                             <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
