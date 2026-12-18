@@ -91,7 +91,8 @@ test("UI Automation PowerShell is encoded and omits text field values", () => {
     const decoded = Buffer.from(encoded, "base64").toString("utf16le");
     assert.match(decoded, /UIAutomationClient/);
     assert.match(decoded, /TRUST5_UI_TREE/);
-    assert.match(decoded, /ControlType.Edit/);
+    assert.match(decoded, /ControlType.Button/);
+    assert.doesNotMatch(decoded, /ControlType.Edit/);
     assert.doesNotMatch(decoded, /Current.Value/);
 });
 
