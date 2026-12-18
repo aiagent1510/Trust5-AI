@@ -55,6 +55,9 @@ function createAgentToolHandler({ workspaceOptions, workspaceChanges, desktop })
         if (name === "propose_edit") {
             return workspaceChanges.propose(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.path || ""), args.content);
         }
+        if (name === "create_file") {
+            return workspaceChanges.proposeNew(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.path || ""), args.content);
+        }
         if (name === "run_check") {
             return { executed: false, requiresUserConfirmation: true, check: String(args.check || ""), message: "Project checks execute package scripts. They were not run by the agent; ask the user to launch this check explicitly from the Trust5 workspace panel." };
         }
@@ -143,7 +146,9 @@ function createServer(options = {}) {
             if (req.method === "POST" && proposalMatch) {
                 const body = await bodyJson(req, MAX_WORKSPACE_CHANGE_BODY);
                 const workspaces = await getWorkspaces(workspaceOptions);
-                const proposal = await workspaceChanges.propose(workspaces, decodeURIComponent(proposalMatch[1]), String(body.path || ""), body.content);
+                const proposal = body.newFile === true
+                    ? await workspaceChanges.proposeNew(workspaces, decodeURIComponent(proposalMatch[1]), String(body.path || ""), body.content)
+                    : await workspaceChanges.propose(workspaces, decodeURIComponent(proposalMatch[1]), String(body.path || ""), body.content);
                 return send(res, 202, { proposal }, origin, extensionId);
             }
             const proposalActionMatch = new RegExp("^/v1/workspace-proposals/([^/]+)/(apply|rollback|discard)$").exec(req.url.split("?")[0]);

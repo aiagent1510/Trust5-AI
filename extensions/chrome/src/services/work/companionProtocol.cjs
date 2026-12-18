@@ -31,7 +31,7 @@ function createPlatformRequest(path, method = "GET", body) {
     }
     if (path === "/workspace/proposals" && method === "POST") {
         if (!body?.workspaceId) throw new Error("Choose an authorized workspace before staging changes.");
-        return { route: "/v1/workspaces/" + encodeURIComponent(body.workspaceId) + "/proposals", method, kind: "proposal", body: { path: body.path, content: body.content } };
+        return { route: "/v1/workspaces/" + encodeURIComponent(body.workspaceId) + "/proposals", method, kind: "proposal", body: { path: body.path, content: body.content, ...(body.newFile === true ? { newFile: true } : {}) } };
     }
     const proposalAction = /^\/workspace\/proposals\/([^/]+)(?:\/(approve|reject|rollback))?$/.exec(path);
     if (proposalAction && method === "GET" && !proposalAction[2]) return { route: "/v1/workspace-proposals/" + encodeURIComponent(decodeURIComponent(proposalAction[1])), method, kind: "proposal" };

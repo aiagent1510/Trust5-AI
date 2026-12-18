@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
-const { readWorkspaceFile } = require("./workspace");
+const { readWorkspaceFile, resolveNewWorkspaceTarget } = require("./workspace");
 
 const MAX_EDIT_BYTES = 1024 * 1024;
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
@@ -70,26 +70,55 @@ function createWorkspaceChangeManager(options = {}) {
         };
     }
 
+    async function proposeNew(workspaces, workspaceId, relativePath, content) {
+        await ensureLoaded();
+        if (proposals.size >= 20) {
+            const retired = [...proposals.values()].find((item) => item.status === "rolled-back");
+            if (!retired) throw codedError("The file-edit history is full. Roll back an applied change or discard a pending proposal first.", "CONFLICT");
+            proposals.delete(retired.id);
+        }
+        if (typeof content !== "string" || !content.trim() || Buffer.byteLength(content, "utf8") > MAX_EDIT_BYTES || content.includes("\0")) throw codedError("New file content must be non-empty text no larger than 1 MB.", "VALIDATION_ERROR");
+        const target = await resolveNewWorkspaceTarget(workspaces, workspaceId, relativePath);
+        const id = crypto.randomUUID();
+        const proposal = { id, workspaceId, relativePath: target.path, originalContent: "", proposedContent: content, originalHash: digest(""), proposedHash: digest(content), isNewFile: true, status: "pending", createdAt: new Date().toISOString() };
+        proposals.set(id, proposal);
+        await persist();
+        return { id, path: proposal.relativePath, status: proposal.status, isNewFile: true, originalHash: proposal.originalHash, proposedHash: proposal.proposedHash, beforePreview: "(new file)", afterPreview: content.slice(0, 8000), truncated: content.length > 8000 };
+    }
+
     async function apply(workspaces, proposalId) {
         await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
         if (!proposal || proposal.status !== "pending") throw codedError("Pending edit proposal not found.", "NOT_FOUND");
         const workspace = workspaces.find((item) => item.id === proposal.workspaceId);
         if (!workspace) throw codedError("Workspace is no longer configured.", "NOT_FOUND");
-        const current = await readWorkspaceFile(workspaces, proposal.workspaceId, proposal.relativePath);
-        if (digest(current.content) !== proposal.originalHash) throw codedError("File changed after the preview. Reopen it and create a new proposal.", "CONFLICT");
-        const target = path.resolve(workspace.path, proposal.relativePath);
-        const stat = await fs.lstat(target);
-        if (!stat.isFile() || stat.isSymbolicLink()) throw codedError("Only existing regular files can be edited.", "FORBIDDEN");
+        let target;
+        if (proposal.isNewFile) {
+            target = (await resolveNewWorkspaceTarget(workspaces, proposal.workspaceId, proposal.relativePath)).target;
+        } else {
+            const current = await readWorkspaceFile(workspaces, proposal.workspaceId, proposal.relativePath);
+            if (digest(current.content) !== proposal.originalHash) throw codedError("File changed after the preview. Reopen it and create a new proposal.", "CONFLICT");
+            target = path.resolve(workspace.path, proposal.relativePath);
+            const stat = await fs.lstat(target);
+            if (!stat.isFile() || stat.isSymbolicLink()) throw codedError("Only existing regular files can be edited.", "FORBIDDEN");
+        }
         await fs.mkdir(backupDir, { recursive: true, mode: 0o700 });
         const backupPath = path.join(backupDir, proposal.id + ".bak");
         await fs.writeFile(backupPath, proposal.originalContent, { flag: "wx", mode: 0o600 });
         const tempPath = target + ".trust5-" + proposal.id + ".tmp";
         try {
             await fs.writeFile(tempPath, proposal.proposedContent, { flag: "wx", mode: 0o600 });
-            const latest = await readWorkspaceFile(workspaces, proposal.workspaceId, proposal.relativePath);
-            if (digest(latest.content) !== proposal.originalHash) throw codedError("File changed during the edit. The proposed change was not applied.", "CONFLICT");
-            await fs.rename(tempPath, target);
+            if (proposal.isNewFile) {
+                const parent = path.dirname(target);
+                const stillSafe = await resolveNewWorkspaceTarget(workspaces, proposal.workspaceId, proposal.relativePath);
+                if (stillSafe.target !== target || path.dirname(stillSafe.target) !== parent) throw codedError("New-file path changed during review.", "CONFLICT");
+                await fs.link(tempPath, target);
+                await fs.rm(tempPath, { force: true });
+            } else {
+                const latest = await readWorkspaceFile(workspaces, proposal.workspaceId, proposal.relativePath);
+                if (digest(latest.content) !== proposal.originalHash) throw codedError("File changed during the edit. The proposed change was not applied.", "CONFLICT");
+                await fs.rename(tempPath, target);
+            }
         } catch (error) {
             await fs.rm(tempPath, { force: true }).catch(() => {});
             await fs.rm(backupPath, { force: true }).catch(() => {});
@@ -123,11 +152,15 @@ function createWorkspaceChangeManager(options = {}) {
         const applied = [];
         try {
             for (const proposal of items) {
-                const current = await readWorkspaceFile(workspaces, workspaceId, proposal.relativePath);
-                if (digest(current.content) !== proposal.originalHash) throw codedError("File changed after its preview: " + proposal.relativePath, "CONFLICT");
-                const target = path.resolve(workspace.path, proposal.relativePath);
-                const stat = await fs.lstat(target);
-                if (!stat.isFile() || stat.isSymbolicLink()) throw codedError("Only existing regular files can be edited: " + proposal.relativePath, "FORBIDDEN");
+                let target;
+                if (proposal.isNewFile) target = (await resolveNewWorkspaceTarget(workspaces, workspaceId, proposal.relativePath)).target;
+                else {
+                    const current = await readWorkspaceFile(workspaces, workspaceId, proposal.relativePath);
+                    if (digest(current.content) !== proposal.originalHash) throw codedError("File changed after its preview: " + proposal.relativePath, "CONFLICT");
+                    target = path.resolve(workspace.path, proposal.relativePath);
+                    const stat = await fs.lstat(target);
+                    if (!stat.isFile() || stat.isSymbolicLink()) throw codedError("Only existing regular files can be edited: " + proposal.relativePath, "FORBIDDEN");
+                }
                 const backupPath = path.join(backupDir, proposal.id + ".bak");
                 const tempPath = target + ".trust5-" + proposal.id + ".tmp";
                 const entry = { proposal, target, backupPath, tempPath };
@@ -138,14 +171,18 @@ function createWorkspaceChangeManager(options = {}) {
 
             // Recheck every file immediately before the first replacement.
             for (const entry of prepared) {
-                const latest = await readWorkspaceFile(workspaces, workspaceId, entry.proposal.relativePath);
-                if (digest(latest.content) !== entry.proposal.originalHash) {
-                    throw codedError("File changed while the batch was being prepared: " + entry.proposal.relativePath, "CONFLICT");
+                if (entry.proposal.isNewFile) await resolveNewWorkspaceTarget(workspaces, workspaceId, entry.proposal.relativePath);
+                else {
+                    const latest = await readWorkspaceFile(workspaces, workspaceId, entry.proposal.relativePath);
+                    if (digest(latest.content) !== entry.proposal.originalHash) throw codedError("File changed while the batch was being prepared: " + entry.proposal.relativePath, "CONFLICT");
                 }
             }
 
             for (const entry of prepared) {
-                await fs.rename(entry.tempPath, entry.target);
+                if (entry.proposal.isNewFile) {
+                    await fs.link(entry.tempPath, entry.target);
+                    await fs.rm(entry.tempPath, { force: true });
+                } else await fs.rename(entry.tempPath, entry.target);
                 applied.push(entry);
             }
             const appliedAt = new Date().toISOString();
@@ -167,11 +204,17 @@ function createWorkspaceChangeManager(options = {}) {
             const restoreErrors = [];
             for (const entry of [...applied].reverse()) {
                 try {
-                    const backup = await fs.readFile(entry.backupPath, "utf8");
-                    if (digest(backup) !== entry.proposal.originalHash) throw codedError("Backup integrity check failed for " + entry.proposal.relativePath, "CONFLICT");
-                    const restorePath = entry.target + ".trust5-batch-restore-" + entry.proposal.id + ".tmp";
-                    await fs.writeFile(restorePath, backup, { flag: "wx", mode: 0o600 });
-                    await fs.rename(restorePath, entry.target);
+                    if (entry.proposal.isNewFile) {
+                        const current = await fs.readFile(entry.target, "utf8");
+                        if (digest(current) !== entry.proposal.proposedHash) throw codedError("New file changed during batch recovery: " + entry.proposal.relativePath, "CONFLICT");
+                        await fs.unlink(entry.target);
+                    } else {
+                        const backup = await fs.readFile(entry.backupPath, "utf8");
+                        if (digest(backup) !== entry.proposal.originalHash) throw codedError("Backup integrity check failed for " + entry.proposal.relativePath, "CONFLICT");
+                        const restorePath = entry.target + ".trust5-batch-restore-" + entry.proposal.id + ".tmp";
+                        await fs.writeFile(restorePath, backup, { flag: "wx", mode: 0o600 });
+                        await fs.rename(restorePath, entry.target);
+                    }
                     entry.proposal.status = "pending";
                     delete entry.proposal.backupPath;
                     delete entry.proposal.appliedAt;
@@ -204,9 +247,18 @@ function createWorkspaceChangeManager(options = {}) {
         if (!workspace) throw codedError("Workspace is no longer configured.", "NOT_FOUND");
         const current = await readWorkspaceFile(workspaces, proposal.workspaceId, proposal.relativePath);
         if (digest(current.content) !== proposal.proposedHash) throw codedError("File has changed since the edit. Automatic rollback was stopped to avoid overwriting newer work.", "CONFLICT");
+        const target = path.resolve(workspace.path, proposal.relativePath);
+        if (proposal.isNewFile) {
+            if (digest(current.content) !== proposal.proposedHash) throw codedError("New file has changed since apply. Automatic removal was stopped to avoid deleting newer work.", "CONFLICT");
+            await fs.unlink(target);
+            await fs.rm(proposal.backupPath, { force: true });
+            proposal.status = "rolled-back";
+            proposal.rolledBackAt = new Date().toISOString();
+            await persist();
+            return { id: proposal.id, path: proposal.relativePath, rolledBack: true, removedNewFile: true };
+        }
         const backup = await fs.readFile(proposal.backupPath, "utf8");
         if (digest(backup) !== proposal.originalHash) throw codedError("The backup failed its integrity check.", "CONFLICT");
-        const target = path.resolve(workspace.path, proposal.relativePath);
         const tempPath = target + ".trust5-rollback-" + proposal.id + ".tmp";
         await fs.writeFile(tempPath, backup, { flag: "wx", mode: 0o600 });
         try { await fs.rename(tempPath, target); }
@@ -223,9 +275,9 @@ function createWorkspaceChangeManager(options = {}) {
         if (!item) throw codedError("Edit proposal not found.", "NOT_FOUND");
         return {
             id: item.id, workspaceId: item.workspaceId, path: item.relativePath,
-            status: item.status, createdAt: item.createdAt,
+            status: item.status, isNewFile: Boolean(item.isNewFile), createdAt: item.createdAt,
             originalHash: item.originalHash, proposedHash: item.proposedHash,
-            beforePreview: item.originalContent.slice(0, 8000),
+            beforePreview: item.isNewFile ? "(new file — does not exist yet)" : item.originalContent.slice(0, 8000),
             afterPreview: item.proposedContent.slice(0, 8000),
             truncated: item.originalContent.length > 8000 || item.proposedContent.length > 8000,
         };
@@ -235,7 +287,7 @@ function createWorkspaceChangeManager(options = {}) {
         await ensureLoaded();
         return [...proposals.values()].map((item) => ({
             id: item.id, workspaceId: item.workspaceId, path: item.relativePath,
-            status: item.status, createdAt: item.createdAt,
+            isNewFile: Boolean(item.isNewFile), status: item.status, createdAt: item.createdAt,
             appliedAt: item.appliedAt || null, rolledBackAt: item.rolledBackAt || null,
         })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     }
@@ -248,6 +300,6 @@ function createWorkspaceChangeManager(options = {}) {
         await persist();
         return true;
     }
-    return { propose, apply, applyBatch, rollback, discard, list, get };
+    return { propose, proposeNew, apply, applyBatch, rollback, discard, list, get };
 }
 module.exports = { createWorkspaceChangeManager, MAX_EDIT_BYTES };

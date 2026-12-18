@@ -79,9 +79,10 @@ export const applyWorkspaceProposalBatch = (proposalIds) => {
     return request("/workspace/proposals/batch/apply", { method: "POST", body: { proposalIds } });
 };
 export const getWorkspaceProposal = (proposalId) => request("/workspace/proposals/" + encodeURIComponent(proposalId));
-export async function createWorkspaceProposal(relativePath, content, reason = "", workspaceId = "") {
+export async function createWorkspaceProposal(relativePath, content, reason = "", workspaceId = "", newFile = false) {
     const { apiMode } = await connection();
-    return request("/workspace/proposals", { method: "POST", body: { path: relativePath, content, reason, ...(apiMode === "platform" ? { workspaceId } : {}) } });
+    if (newFile && apiMode !== "platform") throw new Error("New-file proposals require Platform Companion mode.");
+    return request("/workspace/proposals", { method: "POST", body: { path: relativePath, content, reason, ...(apiMode === "platform" ? { workspaceId, ...(newFile ? { newFile: true } : {}) } : {}) } });
 }
 export const generateWorkspaceProposal = (relativePath, instruction) => request("/workspace/proposals/generate", { method: "POST", body: { path: relativePath, instruction } });
 export const runCompanionMaintenanceCheck = (workspaceId, check) => {

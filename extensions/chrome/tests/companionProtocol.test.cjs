@@ -45,6 +45,7 @@ test("workspace API adapts Platform workspaces, safe file reads and reviewed edi
     assert.equal(createPlatformRequest("/workspace/file?workspaceId=project-1&path=src%2Fmain.js", "GET").route, "/v1/workspaces/project-1/file?path=src%2Fmain.js");
     const proposal = createPlatformRequest("/workspace/proposals", "POST", { workspaceId: "project-1", path: "src/main.js", content: "safe" });
     assert.equal(proposal.route, "/v1/workspaces/project-1/proposals");
+    assert.deepEqual(createPlatformRequest("/workspace/proposals", "POST", { workspaceId: "project-1", path: "src/new.js", content: "safe", newFile: true }).body, { path: "src/new.js", content: "safe", newFile: true });
     assert.equal(createPlatformRequest("/workspace/proposals/edit-id/approve", "POST").route, "/v1/workspace-proposals/edit-id/apply");
     assert.equal(createPlatformRequest("/workspace/proposals/edit-id/reject", "POST").route, "/v1/workspace-proposals/edit-id/discard");
     const batch = createPlatformRequest("/workspace/proposals/batch/apply", "POST", { proposalIds: ["edit-a", "edit-b"] });

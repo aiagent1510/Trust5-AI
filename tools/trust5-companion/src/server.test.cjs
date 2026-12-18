@@ -7,6 +7,19 @@ const { createServer, createAgentToolHandler, authorized } = require("./server")
 
 const TOKEN = "a".repeat(64);
 
+test("agent new-file tool only stages a proposal and never writes files", async () => {
+    let staged;
+    const handler = createAgentToolHandler({
+        workspaceOptions: { roots: ["approved"] },
+        workspaceChanges: { proposeNew: async (...args) => { staged = args; return { id: "new-proposal", status: "pending", isNewFile: true }; } },
+        desktop: {},
+    });
+    const result = await handler("create_file", { workspaceId: "workspace-0", path: "src/new.js", content: "export {};" });
+    assert.deepEqual(staged.slice(1), ["workspace-0", "src/new.js", "export {};"]);
+    assert.equal(result.status, "pending");
+    assert.equal(result.isNewFile, true);
+});
+
 test("agent project-check tool never executes package scripts without a user click", async () => {
     const handler = createAgentToolHandler({ workspaceOptions: {}, workspaceChanges: {}, desktop: {} });
     const result = await handler("run_check", { check: "tests" });
@@ -198,6 +211,17 @@ test("workspace edits require preview, apply with backup, and rollback safely", 
     const rolledBack = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/rollback", { method: "POST", headers, body: "{}" });
     assert.equal((await rolledBack.json()).result.rolledBack, true);
     assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
+    const newProposalResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "new-module.js", content: "export {};", newFile: true }) });
+    assert.equal(newProposalResponse.status, 202);
+    const newProposal = (await newProposalResponse.json()).proposal;
+    assert.equal(newProposal.isNewFile, true);
+    await assert.rejects(() => fs.stat(path.join(root, "new-module.js")), { code: "ENOENT" });
+    const createResult = await fetch(base + "/v1/workspace-proposals/" + newProposal.id + "/apply", { method: "POST", headers, body: "{}" });
+    assert.equal((await createResult.json()).result.applied, true);
+    assert.equal(await fs.readFile(path.join(root, "new-module.js"), "utf8"), "export {};");
+    const removeResult = await fetch(base + "/v1/workspace-proposals/" + newProposal.id + "/rollback", { method: "POST", headers, body: "{}" });
+    assert.equal((await removeResult.json()).result.removedNewFile, true);
+    await assert.rejects(() => fs.stat(path.join(root, "new-module.js")), { code: "ENOENT" });
 });
 
 test("applied workspace changes remain rollback-capable after the manager restarts", async (t) => {
