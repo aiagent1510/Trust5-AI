@@ -100,7 +100,7 @@ function createServer(options = {}) {
             if (req.method === "POST" && proposalActionMatch) {
                 const action = proposalActionMatch[2];
                 const id = decodeURIComponent(proposalActionMatch[1]);
-                if (action === "discard") return send(res, 200, { discarded: workspaceChanges.discard(id) }, origin, extensionId);
+                if (action === "discard") return send(res, 200, { discarded: await workspaceChanges.discard(id) }, origin, extensionId);
                 const workspaces = await getWorkspaces(workspaceOptions);
                 const result = action === "apply" ? await workspaceChanges.apply(workspaces, id) : await workspaceChanges.rollback(workspaces, id);
                 return send(res, 200, { result }, origin, extensionId);

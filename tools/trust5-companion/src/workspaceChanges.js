@@ -12,8 +12,36 @@ function digest(value) { return crypto.createHash("sha256").update(value, "utf8"
 function createWorkspaceChangeManager(options = {}) {
     const proposals = new Map();
     const backupDir = options.backupDir || path.join(os.homedir(), ".trust5-companion", "backups");
+    const statePath = path.join(backupDir, "proposals.json");
+    let loaded = false;
+    let loadPromise = null;
+    async function ensureLoaded() {
+        if (loaded) return;
+        if (!loadPromise) loadPromise = (async () => {
+            await fs.mkdir(backupDir, { recursive: true, mode: 0o700 });
+            try {
+                const saved = JSON.parse(await fs.readFile(statePath, "utf8"));
+                if (Array.isArray(saved)) saved.slice(-20).forEach((item) => {
+                    if (item && /^[a-f0-9-]{36}$/.test(item.id || "") && typeof item.workspaceId === "string" && typeof item.relativePath === "string" && typeof item.originalContent === "string" && typeof item.proposedContent === "string" && ["pending", "applied", "rolled-back"].includes(item.status)) {
+                        if (item.status === "applied") item.backupPath = path.join(backupDir, item.id + ".bak");
+                        proposals.set(item.id, item);
+                    }
+                });
+            } catch (error) { if (error.code !== "ENOENT") throw codedError("Saved file-edit history could not be loaded.", "STATE_ERROR"); }
+            loaded = true;
+        })();
+        try { await loadPromise; } finally { loadPromise = null; }
+    }
+    async function persist() {
+        await fs.mkdir(backupDir, { recursive: true, mode: 0o700 });
+        const temp = statePath + ".tmp";
+        await fs.writeFile(temp, JSON.stringify([...proposals.values()].slice(-20)), { flag: "w", mode: 0o600 });
+        await fs.rename(temp, statePath);
+    }
 
     async function propose(workspaces, workspaceId, relativePath, content) {
+        await ensureLoaded();
+        if (proposals.size >= 20) throw codedError("The file-edit history is full. Roll back or discard an older proposal first.", "CONFLICT");
         if (typeof content !== "string" || !content.trim() || Buffer.byteLength(content, "utf8") > MAX_EDIT_BYTES || content.includes("\0")) {
             throw codedError("Proposed file content must be non-empty text no larger than 1 MB.", "VALIDATION_ERROR");
         }
@@ -27,6 +55,7 @@ function createWorkspaceChangeManager(options = {}) {
             status: "pending", createdAt: new Date().toISOString(),
         };
         proposals.set(id, proposal);
+        await persist();
         return {
             id, path: proposal.relativePath, status: proposal.status,
             originalHash: proposal.originalHash, proposedHash: proposal.proposedHash,
@@ -37,6 +66,7 @@ function createWorkspaceChangeManager(options = {}) {
     }
 
     async function apply(workspaces, proposalId) {
+        await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
         if (!proposal || proposal.status !== "pending") throw codedError("Pending edit proposal not found.", "NOT_FOUND");
         const workspace = workspaces.find((item) => item.id === proposal.workspaceId);
@@ -63,10 +93,12 @@ function createWorkspaceChangeManager(options = {}) {
         proposal.status = "applied";
         proposal.backupPath = backupPath;
         proposal.appliedAt = new Date().toISOString();
+        await persist();
         return { id: proposal.id, path: proposal.relativePath, applied: true, backupAvailable: true, newHash: proposal.proposedHash };
     }
 
     async function rollback(workspaces, proposalId) {
+        await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
         if (!proposal || proposal.status !== "applied" || !proposal.backupPath) throw codedError("Applied edit with a backup was not found.", "NOT_FOUND");
         const workspace = workspaces.find((item) => item.id === proposal.workspaceId);
@@ -82,13 +114,16 @@ function createWorkspaceChangeManager(options = {}) {
         catch (error) { await fs.rm(tempPath, { force: true }).catch(() => {}); throw error; }
         proposal.status = "rolled-back";
         proposal.rolledBackAt = new Date().toISOString();
+        await persist();
         return { id: proposal.id, path: proposal.relativePath, rolledBack: true };
     }
 
-    function discard(proposalId) {
+    async function discard(proposalId) {
+        await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
         if (!proposal || proposal.status !== "pending") return false;
         proposals.delete(String(proposalId));
+        await persist();
         return true;
     }
     return { propose, apply, rollback, discard };

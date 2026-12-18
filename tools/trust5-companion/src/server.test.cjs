@@ -183,3 +183,19 @@ test("workspace edits require preview, apply with backup, and rollback safely", 
     assert.equal((await rolledBack.json()).result.rolledBack, true);
     assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
 });
+
+test("applied workspace changes remain rollback-capable after the manager restarts", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-persist-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-persist-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "config.json"), "{\"enabled\":false}");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const firstManager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await firstManager.propose(workspaces, "workspace-0", "config.json", "{\"enabled\":true}");
+    await firstManager.apply(workspaces, proposal.id);
+    const restartedManager = createWorkspaceChangeManager({ backupDir });
+    await restartedManager.rollback(workspaces, proposal.id);
+    assert.equal(await fs.readFile(path.join(root, "config.json"), "utf8"), "{\"enabled\":false}");
+});
