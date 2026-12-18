@@ -119,6 +119,20 @@ async function releaseClaimedTask(id) {
             logs: [...(task.logs || []), { at: now, event: "worker-released-before-start" }].slice(-100) };
     });
 }
+
+async function checkpointTask(id, checkpoint, progress = 0) {
+    const safeCheckpoint = String(checkpoint || "").trim().slice(0, 6000);
+    if (!safeCheckpoint) return null;
+    return mutateTask(id, (task) => {
+        if (task.status !== "running") return null;
+        const now = Date.now();
+        const boundedProgress = Number.isFinite(progress) ? Math.max(1, Math.min(95, Math.round(progress))) : task.progress || 1;
+        const nextProgress = Math.max(task.progress || 0, boundedProgress);
+        return { ...task, checkpoint: safeCheckpoint, progress: nextProgress, updatedAt: now,
+            logs: [...(task.logs || []), { at: now, event: "checkpoint-saved", progress: nextProgress }].slice(-100) };
+    });
+}
+
 async function finishTask(id, result) {
     return mutateTask(id, (task) => {
         if (task.status !== "running") return null;
@@ -151,4 +165,4 @@ async function recoverInterruptedTasks() {
     if (recovered) await writeTasks(next);
     return recovered;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };

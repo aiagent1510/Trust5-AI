@@ -210,3 +210,27 @@ test("swarm stops clearly when every specialist fails", async () => {
         executeText: async () => { throw new Error("offline"); }
     }), /All swarm specialists failed/);
 });
+
+test("agent worker resumes from a checkpoint and saves progress after tool results", async () => {
+    const { executeAgentTask } = require("./worker");
+    const requests = [];
+    const checkpoints = [];
+    let call = 0;
+    const result = await executeAgentTask({ instruction: "Inspect the project", checkpoint: "Previously read package.json." }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "tool-model", apiKey: "test" },
+        toolHandler: async (name, args) => ({ name, args, result: "package scripts inspected api_key=supersecret-value" }),
+        onCheckpoint: async (checkpoint, progress) => checkpoints.push({ checkpoint, progress }),
+        fetch: async (_url, options) => {
+            requests.push(JSON.parse(options.body));
+            call++;
+            if (call === 1) return { ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ id: "call-checkpoint", type: "function", function: { name: "list_workspaces", arguments: "{}" } }] } }] }) };
+            return { ok: true, json: async () => ({ choices: [{ message: { content: "Ready to continue." } }] }) };
+        }
+    });
+    assert.equal(result, "Ready to continue.");
+    assert.match(requests[0].messages[1].content, /Previously read package.json/);
+    assert.equal(checkpoints.length, 1);
+    assert.match(checkpoints[0].checkpoint, /package scripts inspected/);
+    assert.doesNotMatch(checkpoints[0].checkpoint, /supersecret-value/);
+    assert.ok(checkpoints[0].progress > 0 && checkpoints[0].progress <= 95);
+});

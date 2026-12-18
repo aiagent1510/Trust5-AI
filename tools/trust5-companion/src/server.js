@@ -1,6 +1,6 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
+const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
@@ -43,7 +43,7 @@ async function bodyJson(req, maxBytes = MAX_BODY) {
 function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
-    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
+    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
     const getConfig = options.workerConfig || getWorkerConfig;
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;

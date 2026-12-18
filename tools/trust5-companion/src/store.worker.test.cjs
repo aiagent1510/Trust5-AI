@@ -61,3 +61,37 @@ test("persistent queue validates and preserves swarm execution mode", async (t) 
     assert.equal(swarm.projectId, "project-trust5");
     assert.equal(plain.mode, "text");
 });
+
+test("task checkpoints persist across Companion restart recovery", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-checkpoint-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    await store.addTask({ id: "work_checkpoint_01", instruction: "Inspect then repair" });
+    const claimed = await store.claimNextTask();
+    const saved = await store.checkpointTask(claimed.id, "Read package.json; tests are next.", 45);
+    assert.equal(saved.progress, 45);
+    assert.equal(saved.checkpoint, "Read package.json; tests are next.");
+    assert.equal(await store.recoverInterruptedTasks(), 1);
+    const recovered = (await store.listTasks())[0];
+    assert.equal(recovered.status, "queued");
+    assert.equal(recovered.checkpoint, "Read package.json; tests are next.");
+    const resumed = await store.claimNextTask();
+    assert.equal(resumed.checkpoint, "Read package.json; tests are next.");
+});
+
+test("task checkpoints ignore tasks that are no longer running and cap saved notes", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-checkpoint-guard-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    await store.addTask({ id: "work_checkpoint_02", instruction: "Finish quickly" });
+    const claimed = await store.claimNextTask();
+    const saved = await store.checkpointTask(claimed.id, "x".repeat(7000), 140);
+    assert.equal(saved.checkpoint.length, 6000);
+    assert.equal(saved.progress, 95);
+    await store.finishTask(claimed.id, "Done");
+    assert.equal(await store.checkpointTask(claimed.id, "late checkpoint", 80), null);
+});
