@@ -65,6 +65,18 @@ function rankModelCandidates(candidates, options = {}) {
         .map((candidate) => scoreModelCandidate(candidate, options))
         .sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || String(a.name || "").localeCompare(String(b.name || "")));
 }
+function selectBestModelCandidate(candidates, options = {}) {
+    const now = finite(options.now, Date.now());
+    const maxAgeMs = Math.max(0, finite(options.maxAgeMs, 7 * 24 * 60 * 60 * 1000));
+    const ranked = rankModelCandidates(candidates, options);
+    return ranked.find((candidate) => {
+        if (!candidate.eligible) return false;
+        if (options.localOnly && candidate.local !== true) return false;
+        const checkedAt = finite(candidate.health?.lastCheckedAt, 0);
+        if (!checkedAt || now - checkedAt > maxAgeMs) return false;
+        return true;
+    }) || null;
+}
 function recordModelObservation(previous = {}, observation = {}) {
     const oldCount = Math.max(0, finite(previous.sampleCount, 0));
     const oldRate = clamp(finite(previous.successRate, 0.75));
@@ -81,4 +93,4 @@ function recordModelObservation(previous = {}, observation = {}) {
         lastError: success ? "" : String(observation.error || "Provider check failed").slice(0, 300),
     };
 }
-module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, recordModelObservation };
+module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation };

@@ -862,13 +862,13 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     if (!overrides.provider && settings.autoModelRouting === true && !hasImages) {
         const latestUserText = [...history].reverse().find((message) => message.role === "user")?.content || "";
         const task = modelIntelligence.classifyTaskIntent(latestUserText);
-        const ranked = modelIntelligence.rankModelCandidates(settings.modelIntelligenceResults, {
+        const localOnly = settings.provider === "ollama" && settings.allowCloudFallback !== true;
+        const preferred = modelIntelligence.selectBestModelCandidate(settings.modelIntelligenceResults, {
             requiredCapabilities: ["text"],
             taskType: task.type,
             preferLocal: true,
+            localOnly,
         });
-        const localOnly = settings.provider === "ollama" && settings.allowCloudFallback !== true;
-        const preferred = ranked.find((candidate) => candidate.eligible && (!localOnly || candidate.local));
         const selectedProfile = preferred && (settings.modelProfiles || []).find((profile) => profile?.id === preferred.id);
         if (selectedProfile) {
             try {

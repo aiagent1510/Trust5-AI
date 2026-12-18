@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, recordModelObservation } = require("../src/services/ai/modelIntelligence.cjs");
+const { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation } = require("../src/services/ai/modelIntelligence.cjs");
 
 test("task classification identifies coding, vision, research and general requests", () => {
     assert.equal(classifyTaskIntent("Debug this TypeScript bug").type, "coding");
@@ -36,4 +36,15 @@ test("health observations update reliability and smoothed latency without unboun
     assert.equal(second.successRate, 0.5);
     assert.equal(second.latencyMs, 220);
     assert.equal(second.lastError, "offline");
+});
+
+test("automatic routing rejects stale results and protects local-only mode", () => {
+    const candidates = [
+        { id: "stale", name: "stale", local: true, capabilities: { text: true }, health: { successRate: 1, sampleCount: 10, latencyMs: 10, lastCheckedAt: 1 } },
+        { id: "cloud", name: "cloud", local: false, capabilities: { text: true }, health: { successRate: 1, sampleCount: 10, latencyMs: 10, lastCheckedAt: 900 } },
+        { id: "local", name: "local", local: true, capabilities: { text: true }, health: { successRate: 0.8, sampleCount: 10, latencyMs: 500, lastCheckedAt: 950 } },
+    ];
+    assert.equal(selectBestModelCandidate(candidates, { now: 1000, maxAgeMs: 100, localOnly: true }).id, "local");
+    assert.equal(selectBestModelCandidate(candidates, { now: 1000, maxAgeMs: 1000 }).id, "cloud");
+    assert.equal(selectBestModelCandidate(candidates, { now: 1000, maxAgeMs: 10 }), null);
 });
