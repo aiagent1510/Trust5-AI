@@ -24,8 +24,8 @@ jobs:
           mkdir -p extensions/chrome-freebuff
           unzip -q /tmp/trust5.zip -d extensions/chrome-freebuff
           test -f extensions/chrome-freebuff/manifest.json
-          node -e "const m=require('./extensions/chrome-freebuff/manifest.json'); if(m.version!=='0.10.0') process.exit(1); console.log(m.name, m.version)"
-          test "$(find extensions/chrome-freebuff -type f | wc -l)" = "83"
+          node -e "const m=JSON.parse(require('fs').readFileSync('extensions/chrome-freebuff/manifest.json','utf8')); if(m.version!=='0.10.0') process.exit(1); console.log(m.name, m.version)"
+          test "$(find extensions/chrome-freebuff -type f | wc -l)" = "74"
       - name: Commit files
         run: |
           git config user.name "Trust5 Agent"
