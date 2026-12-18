@@ -11,6 +11,7 @@ const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
 const { createProfileVault } = require("./profileVault");
 const { createPortableVault, decryptObject } = require("./portableVault.cjs");
+const { createSystemScanner } = require("./systemScan");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -109,6 +110,7 @@ function createServer(options = {}) {
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
     const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
+    const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
     const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
         if (name === "list_workspaces") {
             const roots = await getWorkspaces(workspaceOptions);
@@ -152,10 +154,14 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            if (req.url === "/v1/system/scan" && req.method === "GET") {
+                const scan = await systemScanner.scan();
+                return send(res, 200, { scan }, origin, extensionId);
+            }
             if (req.url === "/v1/profile-backup" && req.method === "GET") {
                 return send(res, 200, { backup: await profileVault.read(), status: await profileVault.status() }, origin, extensionId);
             }
