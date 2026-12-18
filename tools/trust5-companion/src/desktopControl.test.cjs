@@ -82,6 +82,7 @@ test("UI Automation exposes bounded inspection and exact low-risk controls only"
     assert.equal(invoke.name, "Settings");
     assert.equal(invoke.pattern, "invoke");
     assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Pay now", controlType: "Button", pattern: "invoke" }), /consequential action/);
+    assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Payment method", controlType: "Button", pattern: "invoke" }), /consequential action/);
     assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Settings", controlType: "Button", pattern: "toggle" }), /not supported/);
     assert.throws(() => normalizeAction({ action: "uia_invoke", name: "Settings", controlType: "Button", pattern: "invoke", automationId: "deleteButton" }), /consequential action/);
 });
