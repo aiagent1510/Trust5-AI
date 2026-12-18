@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
     parseScoutReply, parseDuckDuckGoResults, parseBingResults, webSearch,
-    executeScoutTool, catalogEntry, SCOUT_SYSTEM_PROMPT
+    executeScoutTool, catalogEntry, searchCatalog, SCOUT_SYSTEM_PROMPT
 } = require("../src/services/ai/scoutUtils.cjs");
 
 test("Scout accepts structured tool calls and final answers", () => {
@@ -48,4 +48,9 @@ test("Scout catalog and free-provider tools return bounded provider records", as
     assert.ok(candidates.every((entry) => entry.tags.includes("free") || entry.tags.includes("free-candidate")));
     const local = await executeScoutTool("catalog_search", { query: "local", limit: 5 });
     assert.ok(local.some((entry) => entry.id === "ollama"));
+});
+
+test("Scout exposes local catalogue search to the settings panel", () => {
+    assert.equal(typeof searchCatalog, "function");
+    assert.ok(searchCatalog("ollama", { freeOnly: true }).some((provider) => provider.id === "ollama"));
 });

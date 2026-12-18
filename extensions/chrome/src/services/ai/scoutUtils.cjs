@@ -101,5 +101,5 @@ async function executeScoutTool(name, args = {}, options = {}) {
 }
 module.exports = {
     MAX_SCOUT_ROUNDS, SCOUT_SYSTEM_PROMPT, decodeHtml, stripHtml, unwrapSearchUrl,
-    parseDuckDuckGoResults, parseBingResults, webSearch, parseScoutReply, executeScoutTool, catalogEntry
+    parseDuckDuckGoResults, parseBingResults, webSearch, searchCatalog, parseScoutReply, executeScoutTool, catalogEntry
 };
