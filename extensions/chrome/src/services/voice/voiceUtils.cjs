@@ -55,4 +55,13 @@ function parseLiveTranscriptEvent(event) {
     return null;
 }
 
-module.exports = { validateLiveSessionUrl, selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent };
+function createVoiceTranscriptMessages(user, assistant) {
+    const userText = String(user || "").trim().slice(0, 6000);
+    const assistantText = String(assistant || "").trim().slice(0, 6000);
+    const messages = [];
+    if (userText) messages.push({ type: "user", content: "[Live voice transcript] " + userText });
+    if (assistantText) messages.push({ type: "sidekick", content: assistantText });
+    return messages;
+}
+
+module.exports = { validateLiveSessionUrl, selectPreferredVoice, normalizeSpeechSettings, extractTranscript, parseLiveTranscriptEvent, createVoiceTranscriptMessages };

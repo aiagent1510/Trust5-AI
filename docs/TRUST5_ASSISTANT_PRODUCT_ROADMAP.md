@@ -77,3 +77,27 @@ Trust5 is intended to be a full personal AI assistant for Chrome and Windows, no
 ## Current implementation notes
 
 The Plus menu and user-triggered current-page context are being implemented incrementally. Existing model selection, screen-sharing controls, local memory, Knowledge Library, voice and the work queue are present in the current codebase, but that does not mean the full end-to-end product capabilities above are complete. In particular, image attachments, web research, persistent background execution and proactive scheduling still need implementation and testing.
+
+
+## Implemented development milestones (18 December 2026)
+
+- [x] Companion queue with restart recovery, retry limits, pause/resume/cancel and Stop All.
+- [x] Swarm task mode with concurrent read-only research/planning/review specialists and manager synthesis. The manager can use workspace read, staged edit proposals, fixed project checks and the active desktop session. Roles can be assigned different OpenAI-compatible models/endpoints through Companion environment variables.
+- [x] Local project memory notes with explicit user save/delete controls; active project instructions, files and memory are shared with queued swarm agents.
+- [x] Scoped Windows workspace browsing and text previews for configured folders; allowlisted application launching.
+- [x] User-triggered npm test/build/audit checks with fixed command mapping, timeouts and secret-redacted output.
+- [x] Chrome extension + Companion + optional Live Voice server installable ZIP artifact workflow.
+- [ ] Broader desktop automation (UI Automation tree, drag/drop, multi-monitor and app-specific controls) beyond the shipped bounded keyboard/mouse/screenshot session.
+- [x] Single-file editing through staged diffs, backups and explicit apply/rollback approval.
+- [x] Visible, time-limited Windows desktop session with screenshot, keyboard/mouse actions and Stop/Stop All; browser agent can call the desktop tool only while active.
+- [ ] Persistent project chat histories, shared task checkpoints and remote multi-device sync.
+- [ ] Maintenance agent that generates multi-file patches, creates Git branches/PRs, runs verification loops and supports build-level rollback. It must not self-deploy or alter permissions/security policy without approval.
+- [ ] Local Whisper/Piper voice provider adapters and unified voice-to-tool handoff.
+
+### Implemented development-branch milestone: bounded GitHub self-improvement
+
+- [x] Manually dispatch a GitHub Actions builder with a user-written task and configured model API.
+- [x] Generate allowlisted source patches, run extension tests/build and Companion tests without passing the model credential into test scripts, and permit one repair attempt.
+- [x] Publish only passing work to a new feature branch and open a PR for review; never merge or deploy automatically.
+- [x] Package the validated Chrome extension as a downloadable workflow artifact.
+- [ ] Invoke the coding workflow directly from the extension's Build chat, provide unattended issue/schedule intake, and support complete build-level rollback. The current GitHub workflow is manual and bounded, not a continuously running agent.

@@ -162,9 +162,9 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         return listOllamaModels(selected.baseUrl);
     }
 
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
-    const authRequired = providerRequiresApiKey(selected.provider);
+    const authRequired = selected.requiresKey;
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
     }
@@ -224,7 +224,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
  */
 export async function testModelProfile(profile, apiKeyOverride = "") {
     const selected = normalizeModelProfile(profile);
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
     const prompt = "Reply with exactly: TRUST5_OK";
     let reply = "";
@@ -242,7 +242,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
         }, "Ollama");
         reply = data.message?.content || data.response || "";
     } else if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
-        if (providerRequiresApiKey(selected.provider) && !key) throw new Error("Add the " + selected.provider + " API key in Trust5 settings before testing this profile.");
+        if (selected.requiresKey && !key) throw new Error("Add the " + selected.providerLabel + " API key in Trust5 settings before testing this profile.");
         const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
             method: "POST",
             headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
@@ -306,7 +306,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
 export async function testModelProfileCapabilities(profile, apiKeyOverride = "", options = {}) {
     const selected = normalizeModelProfile(profile);
     const { signal, onProgress = () => {} } = options;
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
     const provider = selected.provider;
     const model = selected.model;
@@ -322,7 +322,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         signal,
     }, label);
 
-    if (providerRequiresApiKey(provider) && !key) {
+    if (selected.requiresKey && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
     }
     const auth = provider === "openai" || isOpenAICompatibleProvider(provider)
@@ -486,9 +486,10 @@ export async function toolCompletion(messages, tools, overrides = {}) {
     const model = overrides.model || settings.model;
     const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.2;
     const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 2048;
-    const keyName = provider === "openai-compatible" ? "openai_compatible" : provider;
-    const key = provider === "ollama" ? "" : String(await apiKey(keyName) || "").trim();
-    if (["openai", "anthropic", "gemini"].includes(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+    const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
+    const keyRequired = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+    const key = provider === "ollama" ? "" : String(keyName ? await apiKey(keyName) : "" || "").trim();
+    if (keyRequired && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
 
     const history = (Array.isArray(messages) ? messages : []).map((message) => ({
         role: message.role, content: message.content,
@@ -616,9 +617,10 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
-        if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
@@ -797,9 +799,10 @@ const providerCooldowns = new Map();
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
-        if (providerRequiresApiKey(provider) && !hasKey) return false;
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !hasKey) return false;
         if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
     }
@@ -816,9 +819,10 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
         body = { model: settings.model, messages: history.map(imagesForOllama), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
-        if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !key) throw new Error("No " + provider + " API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
         body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };

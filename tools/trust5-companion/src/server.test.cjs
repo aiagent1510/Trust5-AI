@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const { createServer, authorized } = require("./server");
 
 const TOKEN = "a".repeat(64);
@@ -127,4 +130,190 @@ test("worker can start and stop with injected test executor", async (t) => {
     assert.equal(stop.status, 200);
     assert.equal(started, true);
     assert.equal((await stop.json()).worker.running, false);
+});
+
+test("workspace and desktop routes require auth and stay within configured roots", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-api-workspace-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "notes.md"), "# Project notes");
+    const base = await withServer(t, {
+        workspaceRoots: [root],
+        launchApp: async (app) => ({ app, launched: true })
+    });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const roots = await fetch(base + "/v1/workspaces", { headers });
+    assert.equal(roots.status, 200);
+    const workspace = (await roots.json()).workspaces[0];
+    assert.ok(workspace.id);
+    const files = await fetch(base + "/v1/workspaces/" + workspace.id + "/files", { headers });
+    assert.deepEqual((await files.json()).files.map((item) => item.name), ["notes.md"]);
+    const file = await fetch(base + "/v1/workspaces/" + workspace.id + "/file?path=notes.md", { headers });
+    assert.equal((await file.json()).file.content, "# Project notes");
+    const launched = await fetch(base + "/v1/desktop/launch", { method: "POST", headers, body: JSON.stringify({ app: "notepad" }) });
+    assert.deepEqual(await launched.json(), { app: "notepad", launched: true });
+    const denied = await fetch(base + "/v1/workspaces", {});
+    assert.equal(denied.status, 401);
+});
+
+test("maintenance endpoint runs only the allowlisted project checks", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-maintenance-api-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
+    const base = await withServer(t, { workspaceRoots: [root] });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const response = await fetch(base + "/v1/maintenance/run", { method: "POST", headers, body: JSON.stringify({ workspaceId: "workspace-0", check: "arbitrary-command" }) });
+    assert.equal(response.status, 403);
+});
+
+test("workspace edits require preview, apply with backup, and rollback safely", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-api-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Original content");
+    const base = await withServer(t, { workspaceRoots: [root], workspaceChangeOptions: { backupDir } });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const proposalResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "notes.md", content: "Updated content" }) });
+    assert.equal(proposalResponse.status, 202);
+    const proposal = (await proposalResponse.json()).proposal;
+    const detailResponse = await fetch(base + "/v1/workspace-proposals/" + proposal.id, { headers });
+    assert.equal(detailResponse.status, 200);
+    const detail = (await detailResponse.json()).proposal;
+    assert.equal(detail.beforePreview, "Original content");
+    assert.equal(detail.afterPreview, "Updated content");
+    assert.equal(Object.hasOwn(detail, "originalContent"), false);
+    const historyResponse = await fetch(base + "/v1/workspace-proposals", { headers });
+    assert.equal((await historyResponse.json()).proposals.length, 1);
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
+    const applied = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/apply", { method: "POST", headers, body: "{}" });
+    assert.equal((await applied.json()).result.applied, true);
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Updated content");
+    const rolledBack = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/rollback", { method: "POST", headers, body: "{}" });
+    assert.equal((await rolledBack.json()).result.rolledBack, true);
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
+});
+
+test("applied workspace changes remain rollback-capable after the manager restarts", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-persist-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-persist-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "config.json"), "{\"enabled\":false}");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const firstManager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await firstManager.propose(workspaces, "workspace-0", "config.json", "{\"enabled\":true}");
+    await firstManager.apply(workspaces, proposal.id);
+    const restartedManager = createWorkspaceChangeManager({ backupDir });
+    await restartedManager.rollback(workspaces, proposal.id);
+    assert.equal(await fs.readFile(path.join(root, "config.json"), "utf8"), "{\"enabled\":false}");
+});
+
+test("workspace proposal history can be listed after restart without exposing file contents", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-history-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-history-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Original");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const manager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await manager.propose(workspaces, "workspace-0", "notes.md", "Updated");
+    await manager.apply(workspaces, proposal.id);
+    const restarted = createWorkspaceChangeManager({ backupDir });
+    const history = await restarted.list();
+    assert.equal(history[0].status, "applied");
+    assert.equal(history[0].path, "notes.md");
+    assert.equal(Object.hasOwn(history[0], "originalContent"), false);
+});
+
+test("desktop input requires a visible session and is stopped by stop-all", async (t) => {
+    const actions = [];
+    const desktop = {
+        active: false,
+        status() { return { active: this.active }; },
+        start() { this.active = true; return this.status(); },
+        stop() { this.active = false; return this.status(); },
+        async perform(action) { if (!this.active) { const error = new Error("Start a visible desktop-control session first."); error.code = "SESSION_REQUIRED"; throw error; } actions.push(action); return { success: true }; }
+    };
+    const base = await withServer(t, { desktop });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const denied = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
+    assert.equal(denied.status, 409);
+    await fetch(base + "/v1/desktop/session/start", { method: "POST", headers, body: "{}" });
+    const action = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
+    assert.equal(action.status, 200);
+    assert.equal(actions.length, 1);
+    const stop = await fetch(base + "/v1/stop-all", { method: "POST", headers, body: "{}" });
+    assert.equal(stop.status, 200);
+    assert.equal(desktop.active, false);
+});
+
+test("workspace proposal detail returns a bounded preview without full file content", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-detail-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-detail-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Before");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const manager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await manager.propose(workspaces, "workspace-0", "notes.md", "After");
+    const detail = await manager.get(proposal.id);
+    assert.equal(detail.beforePreview, "Before");
+    assert.equal(detail.afterPreview, "After");
+    assert.equal(Object.hasOwn(detail, "originalContent"), false);
+});
+
+test("authenticated batch apply updates reviewed files together and retains individual rollback backups", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-batch-api-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-batch-api-backup-"));
+    t.after(async () => {
+        await fs.rm(root, { recursive: true, force: true });
+        await fs.rm(backupDir, { recursive: true, force: true });
+    });
+    await fs.writeFile(path.join(root, "one.js"), "const one = 1;");
+    await fs.writeFile(path.join(root, "two.js"), "const two = 2;");
+    const base = await withServer(t, { workspaceRoots: [root], workspaceChangeOptions: { backupDir } });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const firstResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "one.js", content: "const one = 10;" }) });
+    const secondResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "two.js", content: "const two = 20;" }) });
+    const first = (await firstResponse.json()).proposal;
+    const second = (await secondResponse.json()).proposal;
+    const applied = await fetch(base + "/v1/workspace-proposals/batch/apply", {
+        method: "POST", headers, body: JSON.stringify({ proposalIds: [first.id, second.id] })
+    });
+    assert.equal(applied.status, 200);
+    const result = (await applied.json()).result;
+    assert.equal(result.applied, true);
+    assert.equal(result.count, 2);
+    assert.equal(await fs.readFile(path.join(root, "one.js"), "utf8"), "const one = 10;");
+    assert.equal(await fs.readFile(path.join(root, "two.js"), "utf8"), "const two = 20;");
+    const rollbackOne = await fetch(base + "/v1/workspace-proposals/" + first.id + "/rollback", { method: "POST", headers, body: "{}" });
+    const rollbackTwo = await fetch(base + "/v1/workspace-proposals/" + second.id + "/rollback", { method: "POST", headers, body: "{}" });
+    assert.equal((await rollbackOne.json()).result.rolledBack, true);
+    assert.equal((await rollbackTwo.json()).result.rolledBack, true);
+    assert.equal(await fs.readFile(path.join(root, "one.js"), "utf8"), "const one = 1;");
+    assert.equal(await fs.readFile(path.join(root, "two.js"), "utf8"), "const two = 2;");
+});
+
+test("Companion can auto-start its worker on listening when explicitly enabled", async (t) => {
+    let starts = 0;
+    const worker = { start: () => { starts += 1; return { running: true }; }, status: () => ({ running: starts > 0 }), stop: async () => ({ running: false }) };
+    const store = { listTasks: async () => [], stopAll: async () => [], recoverInterruptedTasks: async () => 0 };
+    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, workerConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test" }) });
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(starts, 1);
+});
+
+test("Companion does not auto-start the worker when unconfigured", async (t) => {
+    let starts = 0;
+    const worker = { start: () => { starts += 1; return { running: true }; }, status: () => ({ running: false }), stop: async () => ({ running: false }) };
+    const store = { listTasks: async () => [], stopAll: async () => [], recoverInterruptedTasks: async () => 0 };
+    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, workerConfig: () => null });
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(starts, 0);
 });

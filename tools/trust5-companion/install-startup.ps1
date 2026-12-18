@@ -14,12 +14,40 @@ if (-not [string]::IsNullOrWhiteSpace($extensionId)) {
 $token = [Environment]::GetEnvironmentVariable("TRUST5_COMPANION_TOKEN", "User")
 if ([string]::IsNullOrWhiteSpace($token) -or $token.Length -lt 32) {
     $bytes = New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-    $token = [Convert]::ToHexString($bytes)
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $token = ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
     [Environment]::SetEnvironmentVariable("TRUST5_COMPANION_TOKEN", $token, "User")
 }
+$endpoint = Read-Host "OpenAI-compatible model endpoint [http://127.0.0.1:11434/v1]"
+if ([string]::IsNullOrWhiteSpace($endpoint)) { $endpoint = "http://127.0.0.1:11434/v1" }
+if ($endpoint -notmatch "^https?://") { throw "The model endpoint must use HTTP or HTTPS." }
+[Environment]::SetEnvironmentVariable("TRUST5_AI_BASE_URL", $endpoint.Trim(), "User")
+$model = Read-Host "Local Ollama model name (leave blank to configure later)"
+if (-not [string]::IsNullOrWhiteSpace($model)) {
+    [Environment]::SetEnvironmentVariable("TRUST5_AI_MODEL", $model.Trim(), "User")
+} else {
+    Write-Warning "No model selected. The worker will stay disabled until TRUST5_AI_MODEL is configured."
+}
+$autoStart = Read-Host "Automatically start the background task worker at Windows logon? This can process queued tasks and use model/API credits. (y/N)"
+if ($autoStart -match "^(y|yes)$") {
+    [Environment]::SetEnvironmentVariable("TRUST5_AUTO_START_WORKER", "1", "User")
+    Write-Host "Background worker will auto-start at Windows logon when the model is configured."
+} else {
+    [Environment]::SetEnvironmentVariable("TRUST5_AUTO_START_WORKER", "0", "User")
+    Write-Host "Background worker will require manual start from Trust5."
+}
+$workspaceRoots = Read-Host "Approved workspace folder paths separated by semicolons (optional)"
+if (-not [string]::IsNullOrWhiteSpace($workspaceRoots)) {
+    $validRoots = @($workspaceRoots.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
+    if ($validRoots.Count -eq 0) { throw "None of the workspace folders exist. No workspace access was configured." }
+    [Environment]::SetEnvironmentVariable("TRUST5_WORKSPACE_ROOTS", ($validRoots -join ";"), "User")
+    Write-Host ("Configured " + $validRoots.Count + " approved workspace folder(s).")
+}
 Write-Host "A local API token has been generated and stored in your Windows user environment."
-Write-Host "Copy this token into Trust5 Settings > Windows Companion pairing. Do not share it."
+Write-Host "PAIRING TOKEN (copy into Trust5 Settings > Windows Companion):" -ForegroundColor Yellow
+Write-Host $token -ForegroundColor Yellow
+Write-Warning "The pairing token is sensitive. Do not share it or paste it into chats."
 $action = New-ScheduledTaskAction -Execute $node -Argument ('"' + (Join-Path $root "src\server.js") + '"') -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)

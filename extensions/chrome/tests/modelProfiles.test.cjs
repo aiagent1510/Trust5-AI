@@ -46,6 +46,7 @@ test("normalization preserves editable fields but strips unknown secrets and met
     });
     assert.deepEqual(profile, {
         id: "p1", name: "Private local", provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434",
+        keyName: "", providerLabel: "Ollama · local", requiresKey: false,
     });
 });
 
@@ -81,4 +82,22 @@ test("selected provider profiles route their model and endpoint into generic cha
         } else if (provider === "anthropic") assert.equal(result.anthropicModel, defaults.model);
         else if (provider === "gemini") assert.equal(result.geminiModel, defaults.model);
     }
+});
+
+test("custom OpenAI-compatible profiles keep non-secret provider identity and a separate vault key name", () => {
+    const profile = normalizeModelProfile({
+        id: "custom-1", name: "Cloud provider", provider: "openai-compatible",
+        model: "fast-model", baseUrl: "https://api.provider.example/v1",
+        keyName: "provider_123", providerLabel: "Provider 123", requiresKey: true,
+        apiKey: "must-not-be-saved"
+    });
+    assert.equal(profile.keyName, "provider_123");
+    assert.equal(profile.providerLabel, "Provider 123");
+    assert.equal(profile.requiresKey, true);
+    assert.equal(Object.hasOwn(profile, "apiKey"), false);
+    const applied = applyModelProfile({}, profile);
+    assert.equal(applied.apiKeyName, "provider_123");
+    assert.equal(applied.apiKeyRequired, true);
+    assert.equal(applied.activeModelProfileLabel, "Provider 123");
+    assert.throws(() => normalizeModelProfile({ ...profile, keyName: "../secrets" }), /unsupported characters/);
 });
