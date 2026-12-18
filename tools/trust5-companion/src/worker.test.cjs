@@ -100,7 +100,7 @@ test("swarm runs three specialists concurrently and a manager synthesizes their 
     assert.equal(calls.length, 4);
     assert.ok(peak >= 2);
     assert.match(calls[3], /SPECIALIST REPORTS/);
-    assert.match(result, /3 specialist agents · 1 manager synthesis/);
+    assert.match(result, /3 specialist agents completed · 0 unavailable · 1 manager synthesis/);
     assert.match(result, /Manager synthesis/);
 });
 test("swarm fails closed without a configured model", async () => {
@@ -185,4 +185,28 @@ test("desktop screenshots from agent tools are passed as image input after the t
     const imageIndex = messages.findIndex((message) => message.role === "user" && Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"));
     assert.ok(toolIndex >= 0);
     assert.ok(imageIndex > toolIndex);
+});
+
+test("swarm keeps successful specialist reports when one model endpoint fails", async () => {
+    const { executeSwarmTask } = require("./worker");
+    const calls = [];
+    const result = await executeSwarmTask({ instruction: "Assess this plan" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        executeText: async (task) => {
+            calls.push(task.instruction);
+            if (task.instruction.includes("SPECIALIST ROLE: Planning specialist")) throw new Error("provider unavailable");
+            return task.instruction.includes("SPECIALIST REPORTS") ? "Manager used partial reports" : "Useful specialist report";
+        }
+    });
+    assert.match(result, /2 specialist agents completed · 1 unavailable/);
+    assert.match(calls.at(-1), /SPECIALIST UNAVAILABLE/);
+    assert.match(result, /Manager used partial reports/);
+});
+
+test("swarm stops clearly when every specialist fails", async () => {
+    const { executeSwarmTask } = require("./worker");
+    await assert.rejects(() => executeSwarmTask({ instruction: "Assess this plan" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        executeText: async () => { throw new Error("offline"); }
+    }), /All swarm specialists failed/);
 });
