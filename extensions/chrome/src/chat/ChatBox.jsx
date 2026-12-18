@@ -1297,6 +1297,17 @@ const ChatBox = ({
         setSketchOpen(false);
     };
 
+    useEffect(() => {
+        if (!workQueueOpen) return undefined;
+        const refresh = () => {
+            void refreshCompanionRuntime();
+            void refreshWorkTasks();
+        };
+        refresh();
+        const interval = setInterval(refresh, 5000);
+        return () => clearInterval(interval);
+    }, [workQueueOpen]);
+
     return (
         <div className={"chat-box"}>
             {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
