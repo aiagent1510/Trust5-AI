@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import scoutUtils from "../services/ai/scoutUtils.cjs";
 import { toolCompletion } from "../services/ai/providerRouter";
-import { toolCompletion } from "../services/ai/providerRouter";
 import "./ScoutPanel.css";
 
 const {
