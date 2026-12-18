@@ -13,6 +13,7 @@ import backup from "../services/storage/backup.js";
 import { discoverModels } from "../services/ai/networkDiscovery.js";
 import usageTracker from "../services/ai/usageTracker.js";
 import { scoutProfiles, freeOptions } from "../services/ai/providerScout.cjs";
+import { listDatabases, getDatabaseVersion } from "../services/storage/databaseMigration.cjs";
 
 const defaults = {
     provider: "ollama",
@@ -90,6 +91,8 @@ export default function Options() {
     const [usageResetting, setUsageResetting] = useState(false);
     const [scoutResults, setScoutResults] = useState(null);
     const [scoutMessage, setScoutMessage] = useState("");
+    const [dbStatus, setDbStatus] = useState(null);
+    const [dbBusy, setDbBusy] = useState(false);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -306,6 +309,21 @@ export default function Options() {
             ? "Added a " + getProviderLabel(provider) + " profile. Add its free credential in API keys, then discover/test and save. "
             : "Added a local " + getProviderLabel(provider) + " profile. Start the server, discover models, test and save. ") +
             "Free-tier limits and terms change — verify them with the provider.");
+    };
+
+    const checkDatabases = async () => {
+        setDbBusy(true);
+        const results = [];
+        for (const info of listDatabases()) {
+            try {
+                const actual = await getDatabaseVersion(info.name);
+                results.push({ ...info, actual, state: actual === info.version ? "current" : "upgrade" });
+            } catch (error) {
+                results.push({ ...info, actual: null, state: "error", error: error.message });
+            }
+        }
+        setDbStatus(results);
+        setDbBusy(false);
     };
 
     const updateModelProfile = (profileId, patch) => {
@@ -700,6 +718,23 @@ export default function Options() {
                         </div>
                         <div className="trust5-inline"><button type="button" className="danger" onClick={resetUsage} disabled={usageResetting}>{usageResetting ? "Resetting…" : "Reset usage history"}</button></div>
                     </> : <p className="trust5-footnote">No usage recorded yet. Usage is recorded when you send messages and run swarms. <button type="button" className="secondary" onClick={loadUsageSummary}>Load usage</button></p>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Data &amp; migrations</h2><p>Centralized registry for the local Knowledge, Memory and Projects databases, with idempotent schema enforcement. Upgrades run when Trust5 opens a database at a higher version.</p></div></div>
+                    <div className="trust5-inline">
+                        <button type="button" className="secondary" onClick={checkDatabases} disabled={dbBusy}>{dbBusy ? "Checking…" : "Check database versions"}</button>
+                    </div>
+                    {dbStatus && <table className="trust5-scout-table">
+                        <thead><tr><th>Database</th><th>Target</th><th>Actual</th><th>Status</th></tr></thead>
+                        <tbody>{dbStatus.map((row) => <tr key={row.name}>
+                            <td>{row.name}</td>
+                            <td>v{row.version}</td>
+                            <td>{row.actual == null ? "—" : "v" + row.actual}</td>
+                            <td>{row.state === "current" ? "current" : row.state === "upgrade" ? "upgrade on next open" : "error: " + (row.error || "unknown")}</td>
+                        </tr>)}</tbody>
+                    </table>}
+                    {!dbStatus && <p className="trust5-footnote">No version check yet. Missing stores/indexes are ensured during an upgrade; the registry is covered by unit tests.</p>}
+                    <p className="trust5-footnote">A version check opens each local database (creating an empty database only if it does not exist yet); the app applies its schema and indexes when it next opens it at the target version.</p>
                 </section>
                 </>}
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>

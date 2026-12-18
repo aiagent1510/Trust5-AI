@@ -11,13 +11,14 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 - **Local model discovery** (`src/services/ai/networkDiscovery.js`): probes loopback for known OpenAI-compatible server ports and lists exposed models. LAN scanning is implemented with an explicit subnet but is not exposed in the UI.
 - **Provider catalog**: 20 providers including Hugging Face Inference, LM Studio, llama.cpp Server, KoboldCPP and text-generation-webui, with API-key storage entries for the new providers.
 - **Provider scout and free/local options** (`src/services/ai/providerScout.cjs`): pure classification of saved profiles as local-free, free-tier or paid, credential presence without exposing secrets, and a curated list of local/free options with one-click profile creation. Wired into a new **Provider scout & free** options section with a results table and safety notes.
+- **Unified IndexedDB schema registry** (`src/services/storage/databaseMigration.cjs`): declarative Knowledge/Memory/Projects store and index definitions, upgrade plans (fail closed on downgrades/unknown DBs), idempotent schema enforcement (adds missing stores/indexes), and an options "Data & migrations" version check. Covered by 5 unit tests.
 - **Dev engine/CLI** (`tools/trust5-dev`): build/test/package plus recoverable checkpoints/rollback (Git + local snapshots, pre-rollback backup branch), with integration tests and a CI step.
 - **Advanced options section**: swarm defaults, data/backup, local discovery and usage/cost.
 
 ## Verification
 
-- Node regression suite: **93 pass / 0 fail** (`npm test` in `extensions/chrome`), including 20 new swarm/usage/backup/engine tests, 5 provider-scout tests, and the dev CLI's 3 integration tests.
-- Real Chromium 156 (headless, `--load-extension`): extracted release ZIP loads; content script injects `#opensidekick-elements-container`; options page renders the Advanced section (backup, discovery, usage); sidebar renders; background worker starts; **zero page errors**.
+- Node regression suite: **98 pass / 0 fail** (`npm test` in `extensions/chrome`), including 20 new swarm/usage/backup/engine tests, 5 provider-scout tests, 5 database-migration tests, and the dev CLI's 3 integration tests.
+- Real Chromium 156 (headless, `--load-extension`): extracted release ZIP loads; content script injects `#opensidekick-elements-container`; options page renders the Advanced section (backup, discovery, usage, data migrations), the Provider scout & free section (scout controls, free/local options, add-profile actions), and the sidebar/background render; **zero page errors**.
 - GitHub raw release URL was downloaded and matches the artifact SHA256 exactly (verified at tag `v0.1.0` and commit `601f42e`; the branch URL may serve a cached older ZIP briefly).
 
 ## Install
@@ -28,7 +29,7 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 
 ## SHA256
 
-`bbcbb196a36cb8cc905be0d549acd0890ad5a22adc04114ce2e862335352bd3c`
+`c56168bfa833deb0b9665ba7a6d61c1a3a992d7a038953f4f9822081777d4994`
 
 ## Known limitations
 
