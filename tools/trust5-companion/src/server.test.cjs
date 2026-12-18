@@ -300,7 +300,7 @@ test("Companion can auto-start its worker on listening when explicitly enabled",
     let starts = 0;
     const worker = { start: () => { starts += 1; return { running: true }; }, status: () => ({ running: starts > 0 }), stop: async () => ({ running: false }) };
     const store = { listTasks: async () => [], stopAll: async () => [], recoverInterruptedTasks: async () => 0 };
-    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, getConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test" }) });
+    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, workerConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test" }) });
     t.after(() => new Promise((resolve) => server.close(resolve)));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     await new Promise((resolve) => setImmediate(resolve));
@@ -311,7 +311,7 @@ test("Companion does not auto-start the worker when unconfigured", async (t) => 
     let starts = 0;
     const worker = { start: () => { starts += 1; return { running: true }; }, status: () => ({ running: false }), stop: async () => ({ running: false }) };
     const store = { listTasks: async () => [], stopAll: async () => [], recoverInterruptedTasks: async () => 0 };
-    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, getConfig: () => null });
+    const server = createServer({ token: TOKEN, worker, store, autoStartWorker: true, workerConfig: () => null });
     t.after(() => new Promise((resolve) => server.close(resolve)));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     await new Promise((resolve) => setImmediate(resolve));
