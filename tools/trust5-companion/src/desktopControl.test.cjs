@@ -62,6 +62,8 @@ test("PowerShell screenshot output is returned as an image payload", async () =>
             assert.equal(options.shell, false);
             const decoded = Buffer.from(args[args.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
             assert.match(decoded, /CopyFromScreen/);
+    assert.match(decoded, /System.Drawing.Bitmap\]::new/);
+    assert.match(decoded, /foreach \(\$char/);
             process.nextTick(() => {
                 child.stdout.emit("data", "TRUST5_SCREENSHOT:aGVsbG8=\\n");
                 child.emit("close", 0);
