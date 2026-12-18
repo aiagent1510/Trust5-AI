@@ -71,14 +71,14 @@ function createServer(options = {}) {
                 const workspaces = await getWorkspaces(workspaceOptions);
                 return send(res, 200, { workspaces: workspaces.map(({ id, name }) => ({ id, name })) }, origin, extensionId);
             }
-            const workspaceFilesMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/files$/.exec(req.url.split("?")[0]);
+            const workspaceFilesMatch = new RegExp("^/v1/workspaces/([^/]+)/files$").exec(req.url.split("?")[0]);
             if (req.method === "GET" && workspaceFilesMatch) {
                 const query = new URL(req.url, "http://127.0.0.1").searchParams;
                 const workspaces = await getWorkspaces(workspaceOptions);
                 const files = await listWorkspaceFiles(workspaces, decodeURIComponent(workspaceFilesMatch[1]), query.get("path") || "");
                 return send(res, 200, { files }, origin, extensionId);
             }
-            const workspaceFileMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/file$/.exec(req.url.split("?")[0]);
+            const workspaceFileMatch = new RegExp("^/v1/workspaces/([^/]+)/file$").exec(req.url.split("?")[0]);
             if (req.method === "GET" && workspaceFileMatch) {
                 const query = new URL(req.url, "http://127.0.0.1").searchParams;
                 const workspaces = await getWorkspaces(workspaceOptions);

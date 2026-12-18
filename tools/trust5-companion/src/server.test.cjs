@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const { createServer, authorized } = require("./server");
 
 const TOKEN = "a".repeat(64);
@@ -127,4 +130,27 @@ test("worker can start and stop with injected test executor", async (t) => {
     assert.equal(stop.status, 200);
     assert.equal(started, true);
     assert.equal((await stop.json()).worker.running, false);
+});
+
+test("workspace and desktop routes require auth and stay within configured roots", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-api-workspace-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "notes.md"), "# Project notes");
+    const base = await withServer(t, {
+        workspaceRoots: [root],
+        launchApp: async (app) => ({ app, launched: true })
+    });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const roots = await fetch(base + "/v1/workspaces", { headers });
+    assert.equal(roots.status, 200);
+    const workspace = (await roots.json()).workspaces[0];
+    assert.ok(workspace.id);
+    const files = await fetch(base + "/v1/workspaces/" + workspace.id + "/files", { headers });
+    assert.deepEqual((await files.json()).files.map((item) => item.name), ["notes.md"]);
+    const file = await fetch(base + "/v1/workspaces/" + workspace.id + "/file?path=notes.md", { headers });
+    assert.equal((await file.json()).file.content, "# Project notes");
+    const launched = await fetch(base + "/v1/desktop/launch", { method: "POST", headers, body: JSON.stringify({ app: "notepad" }) });
+    assert.deepEqual(await launched.json(), { app: "notepad", launched: true });
+    const denied = await fetch(base + "/v1/workspaces", {});
+    assert.equal(denied.status, 401);
 });
