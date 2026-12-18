@@ -1,0 +1,52 @@
+# Trust5 Windows installation
+
+This bundle contains the Chrome extension, the local Windows Companion and the optional Live Voice session server.
+
+## 1. Install the Chrome extension
+
+1. Extract the ZIP to a permanent folder (do not delete or move it after loading).
+2. Open Chrome and visit `chrome://extensions`.
+3. Enable **Developer mode**.
+4. Choose **Load unpacked** and select the `Chrome-Extension` folder.
+5. Copy the 32-character extension ID shown on the Trust5 card.
+
+Chrome requires the user to load an unpacked extension unless Trust5 is distributed through the Chrome Web Store. This bundle does not silently install browser extensions.
+
+## 2. Install the Windows Companion
+
+Requirements: Windows 10/11, Node.js 18 or newer and PowerShell.
+
+1. Open the `Windows-Companion` folder.
+2. Right-click `install-startup.ps1` and run with PowerShell (or open PowerShell in that folder and run `./install-startup.ps1`).
+3. Paste the Chrome extension ID when asked.
+4. Enter your local Ollama model name (for example, a model already installed in Ollama). Leave blank to configure it later.
+5. Optionally enter approved workspace folder paths separated by semicolons. Only those folders are visible to Trust5.
+6. Copy the pairing token displayed by the installer.
+7. Open Trust5 Settings → Windows Companion, paste the pairing token and test the connection.
+
+The installer registers a scheduled task to start the Companion when you sign in. Windows, Node and the model host must be running for queued work to execute.
+
+## 3. Enable the features
+
+- **Swarm:** choose Swarm in the composer, add a task to the Work queue, and start the Companion worker. By default all specialist roles use the same configured model. You can configure distinct role models/endpoints with the `TRUST5_SWARM_*_MODEL`, `_BASE_URL` and `_API_KEY` environment variables.
+- **Windows computer:** use Add → Windows computer to browse the approved folders, preview text/source files and launch the allowlisted apps. File access is read-only in this build.
+- **Maintenance checks:** select an approved workspace and run the fixed Tests, Build or Security Audit check. Review the project's package scripts before running them.
+- **Project memory:** create or select a project, save user-approved shared notes, and attach project files. Chat and Swarm receive that context while the project is active.
+- **Voice:** browser-native speech recognition/synthesis is available where Chrome supports it. Live speech-to-speech is optional and requires the separate Live Voice server and an OpenAI API key; usage may be billed.
+
+## 4. Stop and uninstall
+
+- Use **Stop worker** or **Stop all tasks** in the Work queue to stop background task processing.
+- Close the Companion process or stop the **Trust5 Windows Companion** scheduled task to disable the local runtime.
+- Run `uninstall-startup.ps1` to remove the scheduled startup task.
+- Remove the extension from `chrome://extensions` if you want to uninstall the Chrome side panel.
+
+## Privacy and limitations
+
+- The Companion binds to loopback only and requires a bearer token.
+- Workspace folders must be explicitly configured. Hidden files, common credential/key files, binaries, path traversal and symlink escapes are blocked.
+- Trust5 does not search the internet or your computer for leaked API keys. Only credentials you deliberately configure are used.
+- Project memory is local to this Chrome profile and only contains notes you choose to save.
+- The current Windows file browser is read-only. Maintenance runs only the allowlisted npm checks after you click the corresponding button; it does not execute arbitrary commands or automatically modify/deploy code.
+- Chrome may suspend extension workers. The Companion can run while Chrome is closed, but not while Windows or the Companion is stopped.
+- Cloud model and Live Voice usage may incur provider charges. No provider offers unlimited free usage by default.

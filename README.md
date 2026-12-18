@@ -31,6 +31,8 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 
 ## Local installation (developer build)
 
+A ready-to-use bundle is now produced by the `Chrome extension build` workflow as the `trust5-installable-bundle` artifact. It contains the unpacked Chrome extension, Windows Companion, optional Live Voice session server and the Windows setup guide. It is a ZIP bundle, not a signed `.exe`; Chrome still requires the user to load the unpacked extension through `chrome://extensions`.
+
 Requirements: Node.js 18 or newer and Google Chrome.
 
 ```powershell
