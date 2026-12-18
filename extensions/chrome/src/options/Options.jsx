@@ -523,7 +523,7 @@ export default function Options() {
             const saved = await save();
             if (!saved) { setCompanionStatus("Save settings and the pairing token before connecting."); return; }
             const health = await getCompanionHealth();
-            setCompanionStatus("Companion connected. " + (health.executorConfigured ? "Local worker is configured." : "Pairing works; configure a local Ollama model for Companion tasks."));
+            setCompanionStatus("Companion connected. " + (health.executorConfigured ? "Local worker is configured. " : "Pairing works; configure a local Ollama model for Companion tasks. ") + (health.workspaceEnabled ? "Scoped code proposal/review/rollback is enabled." : "Code workspace is disabled until TRUST5_WORKSPACE_ROOT is configured."));
         } catch (error) { setCompanionStatus("Companion connection failed: " + error.message); }
     };
 

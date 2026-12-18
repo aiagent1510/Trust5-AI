@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { createQueue, createLocalWorker } = require("./companion.cjs");
+const { createQueue, createLocalWorker, createLocalCodeProposalGenerator } = require("./companion.cjs");
 
 async function fixture() { const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-companion-")); return { dir, filePath: path.join(dir, "tasks.json"), cleanup: () => fs.rm(dir, { recursive: true, force: true }) }; }
 
@@ -190,6 +190,21 @@ test("local worker retries transient failures within the attempt cap", async () 
         assert.equal(saved.status, "completed");
         assert.equal(saved.attempts, 2);
     } finally { await f.cleanup(); }
+});
+
+test("code proposal generation is loopback-only, bounded, and returns replacement text without applying it", async () => {
+    const requests = [];
+    const generate = createLocalCodeProposalGenerator({ baseUrl: "http://127.0.0.1:11434", model: "code-model", fetchImpl: async (url, options) => {
+        requests.push({ url: String(url), body: JSON.parse(options.body) });
+        return new Response(JSON.stringify({ message: { content: "```js\nconst answer = 42;\n```" } }), { status: 200 });
+    } });
+    const replacement = await generate({ instruction: "Return the answer", relativePath: "src/app.js", currentContent: "const answer = 0;" });
+    assert.equal(replacement, "const answer = 42;");
+    assert.match(requests[0].url, /^http:\/\/127\.0\.0\.1:11434\/api\/chat$/);
+    assert.match(requests[0].body.messages[0].content, /will not be applied automatically/);
+    assert.match(requests[0].body.messages[1].content, /src\/app.js/);
+    assert.throws(() => createLocalCodeProposalGenerator({ baseUrl: "https://remote.example", model: "x" }), /loopback Ollama/);
+    await assert.rejects(generate({ instruction: "", relativePath: "a.js", currentContent: "x" }), /1 to 8,000/);
 });
 
 test("stop aborts a running local generation and leaves the task cancelled", async () => {

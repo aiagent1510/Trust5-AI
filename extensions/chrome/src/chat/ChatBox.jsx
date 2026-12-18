@@ -17,7 +17,7 @@ import { getActiveProjectId, listProjects, listProjectFiles } from "../services/
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
-import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask } from "../services/work/companionClient";
+import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, controlWorkspaceProposal } from "../services/work/companionClient";
 import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
 const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
 const MAX_IMAGE_TOTAL_BYTES = 4_000_000;
@@ -60,6 +60,14 @@ const ChatBox = ({
     const [companionTasks, setCompanionTasks] = useState([]);
     const [companionHealth, setCompanionHealth] = useState(null);
     const [companionError, setCompanionError] = useState("");
+    const [workspaceEnabled, setWorkspaceEnabled] = useState(false);
+    const [workspaceFiles, setWorkspaceFiles] = useState([]);
+    const [workspaceProposals, setWorkspaceProposals] = useState([]);
+    const [workspacePath, setWorkspacePath] = useState("");
+    const [workspaceReason, setWorkspaceReason] = useState("");
+    const [workspaceDraftContent, setWorkspaceDraftContent] = useState("");
+    const [workspaceReview, setWorkspaceReview] = useState(null);
+    const [workspaceStatus, setWorkspaceStatus] = useState("");
     const [taskBusy, setTaskBusy] = useState(false);
     const [screenFrame, setScreenFrame] = useState(null);
     const [imageAttachments, setImageAttachments] = useState([]);
@@ -128,6 +136,65 @@ const ChatBox = ({
             setCompanionHealth(null);
             setCompanionError(error.message);
         }
+    };
+
+    const refreshWorkspace = async () => {
+        try {
+            const state = await getWorkspaceStatus();
+            setWorkspaceEnabled(Boolean(state.enabled));
+            if (!state.enabled) { setWorkspaceStatus("Workspace tools are disabled. Set TRUST5_WORKSPACE_ROOT to an explicitly authorized project folder and restart the Companion."); return; }
+            const [files, proposals] = await Promise.all([listWorkspaceFiles(), listWorkspaceProposals()]);
+            setWorkspaceFiles(Array.isArray(files) ? files : []);
+            setWorkspaceProposals(Array.isArray(proposals) ? proposals : []);
+            setWorkspaceStatus("Scoped workspace online · " + files.length + " reviewable files · no command execution is enabled.");
+        } catch (error) { setWorkspaceEnabled(false); setWorkspaceStatus("Workspace unavailable: " + error.message); }
+    };
+    const loadWorkspaceFile = async (relativePath) => {
+        if (!relativePath) return;
+        try {
+            const file = await readWorkspaceFile(relativePath);
+            setWorkspacePath(file.path); setWorkspaceDraftContent(file.content); setWorkspaceStatus("Loaded current file for a proposed edit. Nothing has been changed.");
+        } catch (error) { setWorkspaceStatus("Could not read workspace file: " + error.message); }
+    };
+    const generateWorkspaceProposalDraft = async () => {
+        if (!workspacePath || !workspaceReason.trim() || taskBusy) return;
+        setTaskBusy(true);
+        try {
+            const proposal = await generateWorkspaceProposal(workspacePath, workspaceReason);
+            setWorkspaceStatus("Local model generated a proposal. It is staged only; inspect before/after and explicitly approve to apply.");
+            setWorkspaceReason("");
+            await refreshWorkspace();
+            setWorkspaceReview(await getWorkspaceProposal(proposal.id));
+        } catch (error) { setWorkspaceStatus("Could not generate proposal: " + error.message); }
+        finally { setTaskBusy(false); }
+    };
+    const submitWorkspaceProposal = async () => {
+        if (!workspacePath || !workspaceDraftContent || taskBusy) return;
+        setTaskBusy(true);
+        try {
+            const proposal = await createWorkspaceProposal(workspacePath, workspaceDraftContent, workspaceReason);
+            setWorkspaceStatus("Proposal created and saved. The project file has not been changed; review the diff below before approving.");
+            setWorkspaceReason("");
+            await refreshWorkspace();
+            setWorkspaceReview(await getWorkspaceProposal(proposal.id));
+        } catch (error) { setWorkspaceStatus("Could not create proposal: " + error.message); }
+        finally { setTaskBusy(false); }
+    };
+    const reviewWorkspaceProposal = async (id) => {
+        try { setWorkspaceReview(await getWorkspaceProposal(id)); }
+        catch (error) { setWorkspaceStatus("Could not load proposal diff: " + error.message); }
+    };
+    const actOnWorkspaceProposal = async (id, action) => {
+        if (action === "approve" && !window.confirm("Apply this exact reviewed patch to the selected workspace? Trust5 will create a backup first.")) return;
+        if (action === "rollback" && !window.confirm("Roll back this patch? This succeeds only if the file has not changed since approval.")) return;
+        setTaskBusy(true);
+        try {
+            await controlWorkspaceProposal(id, action);
+            setWorkspaceStatus(action === "approve" ? "Patch applied with a backup. No tests or builds were run automatically." : action === "rollback" ? "Patch rolled back from its backup." : "Proposal rejected; no file was changed.");
+            await refreshWorkspace();
+            setWorkspaceReview(await getWorkspaceProposal(id));
+        } catch (error) { setWorkspaceStatus("Workspace action failed: " + error.message); }
+        finally { setTaskBusy(false); }
     };
 
     const submitCompanionTask = async () => {
@@ -201,6 +268,7 @@ const ChatBox = ({
     useEffect(() => {
         if (!tasksOpen) return undefined;
         refreshCompanion();
+        refreshWorkspace();
         const timer = setInterval(refreshCompanion, 5000);
         return () => clearInterval(timer);
     }, [tasksOpen]);
@@ -527,6 +595,21 @@ const ChatBox = ({
             {tasksOpen && <section className="trust5-tasks-panel" aria-label="Local companion tasks">
                 <div className="trust5-knowledge-heading"><strong>Local background tasks</strong><button type="button" onClick={refreshCompanion} disabled={taskBusy}>Refresh</button></div>
                 <p className="trust5-task-privacy">The paired companion keeps working through its persistent queue while the companion process and your PC are running, even when this panel closes. Team mode runs a planner, worker and reviewer conversation on your local model with one bounded review pass. No shell, browser, network or external-action tools are available.</p>
+                <details className="trust5-workspace-proposals"><summary>Scoped code workspace · review and rollback</summary>
+                    <p>Only the Companion’s explicitly configured project root is visible. Trust5 will not change a file until you review the old/new text and approve that specific proposal. Every approved change has a backup and guarded rollback. No shell commands, tests or builds run automatically.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={refreshWorkspace}>Refresh workspace</button><span role="status">{workspaceStatus}</span></div>
+                    {workspaceEnabled && <>
+                        <label>Workspace file<select value={workspacePath} onChange={(event) => setWorkspacePath(event.target.value)}><option value="">Select a reviewable code/text file</option>{workspaceFiles.map((file) => <option key={file} value={file}>{file}</option>)}</select></label>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={() => loadWorkspaceFile(workspacePath)} disabled={!workspacePath || taskBusy}>Load current file</button><span>Only existing supported text files up to 250 KB are listed.</span></div>
+                        <label>Proposed edit · paste an AI-generated replacement here<textarea rows="10" spellCheck={false} value={workspaceDraftContent} onChange={(event) => setWorkspaceDraftContent(event.target.value)} placeholder="Load a file, then paste the full proposed replacement. Trust5 will stage it as a pending proposal, not apply it." /></label>
+                        <label>Why this edit is needed<input maxLength={1000} value={workspaceReason} onChange={(event) => setWorkspaceReason(event.target.value)} placeholder="Describe the code change to generate or add a reason for your pasted replacement" /></label>
+                        <div className="trust5-inline"><button type="button" onClick={generateWorkspaceProposalDraft} disabled={taskBusy || !workspacePath || !workspaceReason.trim()}>Generate with local Ollama · stage for review</button><button type="button" className="secondary" onClick={submitWorkspaceProposal} disabled={taskBusy || !workspacePath || !workspaceDraftContent}>Stage pasted replacement</button></div>
+                        <small>Generation sends only the selected file and task to the configured loopback Ollama model. It does not apply edits, run tools, or test the result.</small>
+                        <h4>Proposals · {workspaceProposals.length}</h4>
+                        {workspaceProposals.map((proposal) => <article className="trust5-workspace-proposal" key={proposal.id}><div><strong>{proposal.path} · {proposal.status}</strong><small>{proposal.reason || "No reason supplied"} · {new Date(proposal.updatedAt).toLocaleString()}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => reviewWorkspaceProposal(proposal.id)}>Review old/new text</button>{proposal.status === "pending" && <><button type="button" onClick={() => actOnWorkspaceProposal(proposal.id, "approve")} disabled={taskBusy}>Approve & apply</button><button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "reject")} disabled={taskBusy}>Reject</button></>}{proposal.status === "approved" && <button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "rollback")} disabled={taskBusy}>Rollback</button>}</div></article>)}
+                        {workspaceReview && <details open className="trust5-workspace-diff"><summary>Review {workspaceReview.path} · {workspaceReview.status}</summary><p>Base SHA-256 {workspaceReview.baseSha256} · proposed SHA-256 {workspaceReview.proposedSha256}</p><div className="trust5-workspace-diff-grid"><div><strong>Before</strong><pre>{workspaceReview.originalContent}</pre></div><div><strong>After</strong><pre>{workspaceReview.proposedContent}</pre></div></div><small>Audit trail: {(workspaceReview.events || []).map((event) => event.type + " at " + new Date(event.at).toLocaleString()).join(" · ")}</small></details>}
+                    </>}
+                </details>
                 {companionError && <p className="trust5-task-error" role="status">{companionError}</p>}
                 {companionHealth && <p className="trust5-task-health" role="status">Companion online · {companionHealth.executorConfigured ? "local model ready" : "Ollama model not configured"}{companionHealth.executorConfigured && (companionHealth.teamConfigured ? " · team roles ready" : " · roles share one model") }</p>}
                 <label className="trust5-task-mode-label">Work mode<select className="trust5-task-mode" value={taskMode} onChange={(event) => setTaskMode(event.target.value)}><option value="focused">Focused · one local assistant</option><option value="team">Team · planner, worker, peer review</option></select></label>

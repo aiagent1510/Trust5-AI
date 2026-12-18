@@ -4,6 +4,7 @@ const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { createWorkspaceManager } = require("./workspaceManager.cjs");
 
 function createQueue({ filePath, now = Date.now }) {
     let queue = [];
@@ -119,6 +120,31 @@ function createQueue({ filePath, now = Date.now }) {
             task.logs = task.logs.slice(-100);
             return { ...task };
         }),
+    };
+}
+
+function createLocalCodeProposalGenerator({ baseUrl = "http://127.0.0.1:11434", model, fetchImpl = fetch }) {
+    const endpoint = new URL(baseUrl);
+    if (endpoint.protocol !== "http:" || !["localhost", "127.0.0.1", "::1"].includes(endpoint.hostname.replace(/[\[\]]/g, ""))) {
+        throw new Error("The code proposal generator only permits a loopback Ollama URL.");
+    }
+    return async ({ instruction, relativePath, currentContent }) => {
+        const task = typeof instruction === "string" ? instruction.trim() : "";
+        if (!task || task.length > 8000) throw new Error("Engineering instruction must contain 1 to 8,000 characters.");
+        if (typeof currentContent !== "string" || Buffer.byteLength(currentContent, "utf8") > 250 * 1024) throw new Error("Source file exceeds the proposal context limit.");
+        if (!model) throw new Error("Configure TRUST5_OLLAMA_MODEL before generating code proposals.");
+        const response = await fetchImpl(new URL("/api/chat", endpoint), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model, stream: false, messages: [
+                { role: "system", content: "You are Trust5 Engineer. Return ONLY the complete replacement contents of the requested existing file. Do not use markdown fences, explanations, extra files, commands, or claim tests were run. Make the smallest safe change that satisfies the request. The result will be staged for human review and will not be applied automatically." },
+                { role: "user", content: `File path: ${relativePath}\nTask: ${task}\n\nCurrent complete file:\n${currentContent}` },
+            ] }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error("Local model request failed (HTTP " + response.status + ").");
+        const content = payload?.message?.content;
+        if (typeof content !== "string" || !content.trim()) throw new Error("Local model returned no replacement content.");
+        return content.replace(/^```[^\n]*\n([\s\S]*?)\n```\s*$/, "$1");
     };
 }
 
@@ -266,7 +292,15 @@ async function start() {
     const extensionOrigin = process.env.TRUST5_EXTENSION_ORIGIN;
     const queue = createQueue({ filePath: path.join(dataDir, "tasks.json") });
     const profileSyncStore = createProfileSyncStore({ filePath: path.join(dataDir, "profile-sync.json") });
+    const workspace = process.env.TRUST5_WORKSPACE_ROOT
+        ? createWorkspaceManager({ root: process.env.TRUST5_WORKSPACE_ROOT, stateDir: path.join(dataDir, "workspace") })
+        : null;
     await queue.load();
+    if (workspace) await workspace.load();
+    const generateCodeProposal = createLocalCodeProposalGenerator({
+        baseUrl: process.env.TRUST5_OLLAMA_URL || "http://127.0.0.1:11434",
+        model: process.env.TRUST5_OLLAMA_MODEL || "",
+    });
     const worker = createLocalWorker({
         queue,
         baseUrl: process.env.TRUST5_OLLAMA_URL || "http://127.0.0.1:11434",
@@ -297,12 +331,48 @@ async function start() {
         res.setHeader("Content-Type", "application/json");
         try {
             const url = new URL(req.url, "http://127.0.0.1");
-            if (req.method === "GET" && url.pathname === "/health") { res.end(JSON.stringify({ ok: true, heartbeat: Date.now(), executorConfigured: Boolean(process.env.TRUST5_OLLAMA_MODEL || process.env.TRUST5_OLLAMA_WORKER_MODEL), teamConfigured: Boolean((process.env.TRUST5_OLLAMA_PLANNER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_WORKER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_REVIEWER_MODEL || process.env.TRUST5_OLLAMA_MODEL)), queued: (await queue.list()).filter((t) => t.status === "queued").length })); return; }
+            if (req.method === "GET" && url.pathname === "/health") { res.end(JSON.stringify({ ok: true, heartbeat: Date.now(), executorConfigured: Boolean(process.env.TRUST5_OLLAMA_MODEL || process.env.TRUST5_OLLAMA_WORKER_MODEL), teamConfigured: Boolean((process.env.TRUST5_OLLAMA_PLANNER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_WORKER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_REVIEWER_MODEL || process.env.TRUST5_OLLAMA_MODEL)), workspaceEnabled: Boolean(workspace), queued: (await queue.list()).filter((t) => t.status === "queued").length })); return; }
             if (req.method === "GET" && url.pathname === "/profile-sync") { res.end(JSON.stringify(await profileSyncStore.get() || { empty: true })); return; }
             if (req.method === "PUT" && url.pathname === "/profile-sync") {
                 let body = ""; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body, "utf8") > 5 * 1024 * 1024) throw new Error("Encrypted profile snapshot exceeds the 5 MB limit."); }
                 const stored = await profileSyncStore.put(JSON.parse(body));
                 res.end(JSON.stringify({ ok: true, version: stored.version, updatedAt: stored.updatedAt })); return;
+            }
+            if (url.pathname.startsWith("/workspace")) {
+                if (!workspace) { res.writeHead(503).end(JSON.stringify({ error: "Workspace tools are disabled. Set TRUST5_WORKSPACE_ROOT to a project directory you explicitly authorize, then restart the Companion." })); return; }
+                if (req.method === "GET" && url.pathname === "/workspace/status") { res.end(JSON.stringify(await workspace.status())); return; }
+                if (req.method === "GET" && url.pathname === "/workspace/files") { res.end(JSON.stringify(await workspace.listFiles())); return; }
+                if (req.method === "GET" && url.pathname === "/workspace/file") {
+                    const relative = url.searchParams.get("path") || "";
+                    res.end(JSON.stringify(await workspace.readFile(relative))); return;
+                }
+                if (req.method === "GET" && url.pathname === "/workspace/proposals") { res.end(JSON.stringify(await workspace.listProposals())); return; }
+                const proposalMatch = url.pathname.match(/^\/workspace\/proposals\/([^/]+)(?:\/(approve|reject|rollback))?$/);
+                if (req.method === "GET" && proposalMatch && !proposalMatch[2]) {
+                    const proposal = await workspace.getProposal(decodeURIComponent(proposalMatch[1]));
+                    if (!proposal) { res.writeHead(404).end(JSON.stringify({ error: "Proposal not found." })); return; }
+                    res.end(JSON.stringify(proposal)); return;
+                }
+                if (req.method === "POST" && url.pathname === "/workspace/proposals/generate") {
+                    let body = ""; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body, "utf8") > 12 * 1024) throw new Error("Engineering request exceeds the 12 KB limit."); }
+                    const input = JSON.parse(body);
+                    const source = await workspace.readFile(input.path);
+                    const replacement = await generateCodeProposal({ instruction: input.instruction, relativePath: source.path, currentContent: source.content });
+                    res.writeHead(201); res.end(JSON.stringify(await workspace.propose(source.path, replacement, input.instruction)));
+                    return;
+                }
+                if (req.method === "POST" && url.pathname === "/workspace/proposals") {
+                    let body = ""; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body, "utf8") > 600 * 1024) throw new Error("Workspace proposal request exceeds the 600 KB limit."); }
+                    const input = JSON.parse(body);
+                    res.writeHead(201); res.end(JSON.stringify(await workspace.propose(input.path, input.content, input.reason || ""))); return;
+                }
+                if (req.method === "POST" && proposalMatch && proposalMatch[2]) {
+                    const id = decodeURIComponent(proposalMatch[1]);
+                    const action = proposalMatch[2];
+                    const result = action === "approve" ? await workspace.approve(id) : action === "reject" ? await workspace.reject(id) : await workspace.rollback(id);
+                    res.end(JSON.stringify(result)); return;
+                }
+                res.writeHead(404).end(JSON.stringify({ error: "Workspace endpoint not found." })); return;
             }
             if (req.method === "GET" && url.pathname === "/tasks") { res.end(JSON.stringify(await queue.list())); return; }
             if (req.method === "POST" && url.pathname === "/tasks") {
@@ -325,4 +395,4 @@ async function start() {
 }
 
 if (require.main === module) start().catch((error) => { console.error(error.message); process.exitCode = 1; });
-module.exports = { createQueue, createLocalWorker, createProfileSyncStore };
+module.exports = { createQueue, createLocalWorker, createProfileSyncStore, createLocalCodeProposalGenerator };

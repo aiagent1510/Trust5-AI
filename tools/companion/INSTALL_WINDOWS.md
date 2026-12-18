@@ -1,6 +1,6 @@
 # Trust5 Local Companion for Windows
 
-This optional companion is a local, authenticated service for queued text tasks and encrypted Trust5 settings/provider-key sync. It does not have shell, browser, or file-system action tools.
+This optional companion is a local, authenticated service for queued text tasks, encrypted Trust5 settings/provider-key sync, and optional project-scoped code proposals. It has no shell or browser tools. File writes are limited to an explicitly configured workspace, are staged as proposals, and require explicit approval; approved edits have guarded rollback.
 
 ## Requirements and start
 
@@ -11,10 +11,14 @@ This optional companion is a local, authenticated service for queued text tasks 
 $env:TRUST5_EXTENSION_ORIGIN = "chrome-extension://YOUR_EXTENSION_ID"
 $env:TRUST5_OLLAMA_URL = "http://127.0.0.1:11434"
 $env:TRUST5_OLLAMA_MODEL = "qwen2.5:7b"
+# Optional: explicitly select ONE project folder for scoped code proposals.
+$env:TRUST5_WORKSPACE_ROOT = "C:\Users\YOUR_NAME\source\my-project"
 node .\companion.cjs
 ```
 
 The process listens on `127.0.0.1:3216`. It creates its data and pairing token under `%LOCALAPPDATA%\Trust5\Companion` by default. Keep that directory private; the bearer token is a local secret. You can set `TRUST5_DATA_DIR` to another protected location.
+
+If `TRUST5_WORKSPACE_ROOT` is set, Trust5 exposes only existing supported text/code files under that one directory (no `.git`, dependencies, secrets, or symlinks). In the extension’s Background tasks panel, select a file and describe a change to have the configured loopback Ollama model draft a full-file replacement, or paste your own replacement. Inspect before/after text, then explicitly approve or reject. Approval creates a backup; rollback is refused if the file changed again. No tests/builds or shell commands are executed. Leaving the variable unset disables these endpoints.
 
 ## Pair and enable encrypted sync
 

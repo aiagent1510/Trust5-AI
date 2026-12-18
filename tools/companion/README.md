@@ -1,6 +1,6 @@
 # Trust5 local companion prototype
 
-This optional Node.js companion is an independent localhost task service. It persists task records to a local JSON file, recovers after restart, exposes authenticated health/task/control endpoints, and can generate draft/plan/answer results using a configured local Ollama model. It does not execute shell commands, browse sites, send messages, or perform external actions. The local model is an answer generator, not an autonomous computer-control agent.
+This optional Node.js companion is an independent localhost task service. It persists task records to a local JSON file, recovers after restart, exposes authenticated health/task/control endpoints, and can generate draft/plan/answer results using a configured local Ollama model. When `TRUST5_WORKSPACE_ROOT` is explicitly configured, it also supports reading allowed text files and staging file replacements for explicit review, approval, backup and rollback. With `TRUST5_OLLAMA_MODEL` configured, the extension can ask the loopback Ollama model to draft a full-file replacement for a selected file; the result remains a pending proposal and requires explicit human review and approval. It does not execute shell commands, run tests/builds, browse sites, send messages, or perform external actions. The local model is not an autonomous computer-control agent.
 
 ## Install and run
 
