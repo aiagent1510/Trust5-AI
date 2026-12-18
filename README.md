@@ -12,6 +12,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Multi-profile model manager: add a profile by provider, discover models exposed to the configured account or endpoint, select a model, test a real response and switch the active profile.
+- Evidence-based model intelligence: classify a requested task, run opt-in text/tool/vision capability probes across saved profiles, rank eligible models using measured latency and observed reliability, and retain the latest ranking locally. Evaluation sends small test prompts to each configured provider and may incur API charges; Trust5 never switches models without the user's choice.
 - Live model discovery for Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints; Ollama also supports streamed local model downloads.
 - Provider/model, endpoint, generation and system-prompt preferences.
 - API keys stored as AES-GCM ciphertext in the extension's local-storage category. The key is deterministically derived from the publicly visible extension ID and storage-key name; this is obfuscation against casual inspection, not a security boundary against extension inspection or access to an unlocked Chrome profile.
