@@ -754,7 +754,7 @@ const ChatBox = ({
             return;
         }
         if (workMode === "work") {
-            setScreenShareStatus("Switch to Chat or Build to ask a model about a screen capture. The 24/7 Work queue accepts text tasks only.");
+            setScreenShareStatus("Switch to Chat or Build to ask a model about a screen capture. The Work queue accepts text tasks and swarm jobs only.");
             return;
         }
         if (isOperating) return;
@@ -795,8 +795,8 @@ const ChatBox = ({
         e.preventDefault();
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
-        if (workMode === "work") {
-            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice("Accepted by Windows Companion · queued for the text worker."); await refreshCompanionRuntime(); } else { setWorkQueueNotice("Saved locally · pair the Windows Companion in Settings to sync this task."); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+        if (workMode === "work" || workMode === "swarm") {
+            try { const task = await enqueueWorkTask(instruction, { mode: workMode === "swarm" ? "swarm" : "text" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -1070,7 +1070,7 @@ const ChatBox = ({
         <div className={"chat-box"}>
             {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
             {workMode === "plan" && <div className="trust5-mode-note">Plan mode: Trust5 proposes a verifiable step-by-step plan first and waits for your approval before executing it.</div>}
-            {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet.</div>}
+            {(workMode === "work" || workMode === "swarm") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet."}</div>}
             {screenSharing && <section className="trust5-screen-sharing" aria-label="Screen sharing controls">
                 <video ref={screenVideoRef} className="trust5-screen-preview" autoPlay muted playsInline aria-label="Local preview of the shared screen" />
                 <div className="trust5-screen-share-copy">
@@ -1087,7 +1087,7 @@ const ChatBox = ({
                 <div className="trust5-queue-heading"><strong>Work queue</strong><span>Chrome + Windows Companion</span></div>
                 <div className="trust5-companion-worker">
                     <div className="trust5-companion-worker-heading"><strong>Windows AI worker</strong><span className={companionWorker?.running ? "is-running" : "is-stopped"}>{companionWorker?.state || (companionRuntimeError ? "not connected" : "checking")}</span></div>
-                    <p>{companionWorker?.configured === false ? "Connected, but no model is configured. Set TRUST5_AI_MODEL on the Windows Companion." : companionRuntimeError || "Processes queued text tasks using the model configured on the Windows Companion."}</p>
+                    <p>{companionWorker?.configured === false ? "Connected, but no model is configured. Set TRUST5_AI_MODEL on the Windows Companion." : companionRuntimeError || "Processes queued text tasks or multi-agent swarm jobs using the model configured on the Windows Companion."}</p>
                     <div className="trust5-companion-worker-actions">
                         <button type="button" onClick={() => controlCompanionWorker(companionWorker?.running ? "stop" : "start")} disabled={workerActionBusy || (!companionWorker && !!companionRuntimeError) || (!companionWorker?.running && companionWorker?.configured === false)}>{workerActionBusy ? "Working…" : companionWorker?.running ? "Stop worker" : "Start worker"}</button>
                         <button type="button" onClick={() => controlCompanionWorker("stop-all")} disabled={workerActionBusy || !companionWorker}>Stop all tasks</button>
@@ -1218,7 +1218,7 @@ const ChatBox = ({
                         value={inputValue}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" ? "Give Trust5 a goal to add to the work queue…" : "Message Trust5…"}
+                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" || workMode === "swarm" ? (workMode === "swarm" ? "Give the Trust5 swarm a goal to investigate and solve…" : "Give Trust5 a goal to add to the work queue…") : "Message Trust5…"}
                         disabled={isOperating}
                         className={inputValue ? "has-text" : ""}
                         rows="1"
@@ -1292,18 +1292,19 @@ const ChatBox = ({
                             onChange={(event) => {
                                 const nextMode = event.target.value;
                                 setWorkMode(nextMode);
-                                if (nextMode === "work") {
+                                if (nextMode === "work" || nextMode === "swarm") {
                                     setWorkQueueOpen(true);
                                     refreshWorkTasks();
                                 }
                             }}
                             aria-label="Trust5 working mode"
-                            title="Choose Chat, Plan, Build or 24/7 Work"
+                            title="Choose Chat, Plan, Build, 24/7 Work or Swarm"
                         >
                             <option value="chat">Chat</option>
                             <option value="plan">Plan</option>
                             <option value="build">Build</option>
                             <option value="work">24/7 Work</option>
+                            <option value="swarm">Swarm · 3 specialists</option>
                         </select>
                         <button
                             type="button"
@@ -1330,8 +1331,8 @@ const ChatBox = ({
                             <button
                                 type="submit"
                                 className="send-button"
-                                disabled={!inputValue.trim() || (workMode !== "work" && hasApiKeys === false)}
-                                title={workMode === "work" ? "Add task to the work queue" : "Send message"}
+                                disabled={!inputValue.trim() || (workMode !== "work" && workMode !== "swarm" && hasApiKeys === false)}
+                                title={workMode === "work" || workMode === "swarm" ? "Add task to the work queue" : "Send message"}
                             >
                                 <SendSvg />
                             </button>

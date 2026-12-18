@@ -9,6 +9,7 @@ function createWorkTask(instruction, options = {}) {
     return {
         id: options.id || "work_" + now.toString(36) + "_" + Math.random().toString(36).slice(2, 8),
         instruction: text,
+        mode: options.mode === "swarm" ? "swarm" : "text",
         status: "queued",
         priority: Number.isFinite(options.priority) ? Math.max(0, Math.min(5, Math.round(options.priority))) : 2,
         assignedAgent: null,

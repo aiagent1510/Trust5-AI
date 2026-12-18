@@ -44,9 +44,8 @@ async function addTask(input) {
     const existing = tasks.find((task) => task.id === input.id);
     if (existing) return existing;
     const now = Date.now();
-    const mode = input.mode === "swarm" ? "swarm" : "text";
     const task = {
-        id: input.id, instruction: input.instruction.trim(), mode, status: "queued",
+        id: input.id, instruction: input.instruction.trim(), status: "queued",
         priority: Number.isInteger(input.priority) ? Math.max(0, Math.min(5, input.priority)) : 2,
         approvalPolicy: "ask-for-consequential-actions", progress: 0, attempts: 0, maxAttempts: 2,
         createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now, updatedAt: now,

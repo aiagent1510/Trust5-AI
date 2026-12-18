@@ -21,9 +21,9 @@ For Ollama, the default endpoint is `http://127.0.0.1:11434/v1`. For another Ope
 - `GET /v1/worker/status`, `POST /v1/worker/start`, `POST /v1/worker/stop` control the worker.
 - `POST /v1/stop-all` stops the worker and pauses queued/running tasks.
 
-The worker processes one queued task at a time, stores results in the task record and retries failed tasks within the task's retry limit. Standard tasks use one model response. Swarm tasks use three concurrent specialist passes (research, planning and critical review), followed by a manager synthesis pass. The first version uses the configured model endpoint for all four roles; separate provider/model assignment is a later extension. This is multi-agent orchestration, not four independent frontier models. Interrupted running tasks are returned to the queue on restart.
+The worker processes one text task at a time, stores results in the task record and retries failed tasks within the task's retry limit. Interrupted running tasks are returned to the queue on restart.
 
 ## Security and current scope
 Use a random bearer token of at least 32 characters and pair only the exact Chrome extension ID through `TRUST5_EXTENSION_ID`. The Companion is bound to loopback and should not be exposed to other devices. The configured AI endpoint is an explicit administrator setting; credentials belong in `TRUST5_AI_API_KEY`, never in the URL.
 
-This version executes **text-only** tasks through an OpenAI-compatible chat-completions API, including bounded multi-agent swarm tasks. It does not run shell commands, edit local files, browse authenticated sites, control the desktop, or perform account/financial actions. It is not a 24/7 guarantee: Windows, the Companion and the model endpoint must remain available. Desktop/browser automation and wider agent tools are separate features that need explicit, scoped permissions and a visible emergency stop.
+This version executes **text-only** tasks through an OpenAI-compatible chat-completions API. It does not run shell commands, edit local files, browse authenticated sites, control the desktop, or perform account/financial actions. It is not a 24/7 guarantee: Windows, the Companion and the model endpoint must remain available. Desktop/browser automation and wider agent tools are separate features that need explicit, scoped permissions and a visible emergency stop.

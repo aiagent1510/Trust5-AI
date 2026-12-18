@@ -64,6 +64,7 @@ export async function syncWorkTaskToCompanion(task) {
     const payload = {
         id: task.id,
         instruction: task.instruction,
+        mode: task.mode === "swarm" ? "swarm" : "text",
         priority: task.priority,
         createdAt: task.createdAt,
     };
