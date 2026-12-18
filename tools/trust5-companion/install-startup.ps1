@@ -29,8 +29,8 @@ if (-not [string]::IsNullOrWhiteSpace($model)) {
 } else {
     Write-Warning "No model selected. The worker will stay disabled until TRUST5_AI_MODEL is configured."
 }
-$autoStart = Read-Host "Automatically start the background task worker at Windows logon? This can process queued tasks and use model/API credits. (y/N)"
-if ($autoStart -match "^(y|yes)$") {
+$autoStart = Read-Host "Automatically start the background task worker at Windows logon? This can process queued tasks and use model/API credits. (Y/n)"
+if ([string]::IsNullOrWhiteSpace($autoStart) -or $autoStart -match "^(y|yes)$") {
     [Environment]::SetEnvironmentVariable("TRUST5_AUTO_START_WORKER", "1", "User")
     Write-Host "Background worker will auto-start at Windows logon when the model is configured."
 } else {
