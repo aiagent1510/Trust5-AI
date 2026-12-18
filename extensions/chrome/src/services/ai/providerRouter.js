@@ -306,7 +306,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
 export async function testModelProfileCapabilities(profile, apiKeyOverride = "", options = {}) {
     const selected = normalizeModelProfile(profile);
     const { signal, onProgress = () => {} } = options;
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
     const provider = selected.provider;
     const model = selected.model;
@@ -617,9 +617,10 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
-        if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
@@ -798,9 +799,10 @@ const providerCooldowns = new Map();
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
-        if (providerRequiresApiKey(provider) && !hasKey) return false;
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !hasKey) return false;
         if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
     }
