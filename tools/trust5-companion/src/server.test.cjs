@@ -239,3 +239,19 @@ test("desktop input requires a visible session and is stopped by stop-all", asyn
     assert.equal(stop.status, 200);
     assert.equal(desktop.active, false);
 });
+
+test("workspace proposal detail returns a bounded preview without full file content", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-detail-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-detail-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Before");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const manager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await manager.propose(workspaces, "workspace-0", "notes.md", "After");
+    const detail = await manager.get(proposal.id);
+    assert.equal(detail.beforePreview, "Before");
+    assert.equal(detail.afterPreview, "After");
+    assert.equal(Object.hasOwn(detail, "originalContent"), false);
+});

@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionWorkspaceProposal, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -458,6 +458,24 @@ const ChatBox = ({
             setComputerProposalHistory(await listCompanionWorkspaceProposals());
             setComputerNotice("Original file restored from backup.");
         } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+
+
+    const reviewSavedComputerChange = async (proposal) => {
+        if (!proposal || proposal.status !== "pending" || computerEditBusy) return;
+        setComputerEditBusy(true);
+        try {
+            if (proposal.workspaceId !== computerWorkspaceId) setComputerWorkspaceId(proposal.workspaceId);
+            const [details, file] = await Promise.all([
+                getCompanionWorkspaceProposal(proposal.id),
+                readCompanionWorkspaceFile(proposal.workspaceId, proposal.path)
+            ]);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal(details);
+            setComputerNotice("Review the proposed change below. Nothing is written until you confirm Apply.");
+        } catch (error) { setComputerNotice("Could not load edit proposal · " + error.message); }
         finally { setComputerEditBusy(false); }
     };
 
@@ -1438,7 +1456,7 @@ const ChatBox = ({
 
                 {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).length > 0 && <div className="trust5-project-files">
                     <div className="trust5-panel-subheading">Saved change history</div>
-                    <ul>{computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).slice(0, 10).map((proposal) => <li key={proposal.id}><span><strong>{proposal.path}</strong><small>{proposal.status} · {new Date(proposal.createdAt).toLocaleString()}</small></span>{proposal.status === "applied" && <button type="button" onClick={() => rollbackSavedComputerChange(proposal)} disabled={computerEditBusy}>Rollback</button>}</li>)}</ul>
+                    <ul>{computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).slice(0, 10).map((proposal) => <li key={proposal.id}><span><strong>{proposal.path}</strong><small>{proposal.status} · {new Date(proposal.createdAt).toLocaleString()}</small></span>{{proposal.status === "pending" && <button type="button" onClick={() => reviewSavedComputerChange(proposal)} disabled={computerEditBusy}>Review</button>}{proposal.status === "applied" && <button type="button" onClick={() => rollbackSavedComputerChange(proposal)} disabled={computerEditBusy}>Rollback</button>}}</li>)}</ul>
                 </div>}
                 {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
                     <div className="trust5-panel-actions">

@@ -118,6 +118,20 @@ function createWorkspaceChangeManager(options = {}) {
         return { id: proposal.id, path: proposal.relativePath, rolledBack: true };
     }
 
+    async function get(proposalId) {
+        await ensureLoaded();
+        const item = proposals.get(String(proposalId));
+        if (!item) throw codedError("Edit proposal not found.", "NOT_FOUND");
+        return {
+            id: item.id, workspaceId: item.workspaceId, path: item.relativePath,
+            status: item.status, createdAt: item.createdAt,
+            originalHash: item.originalHash, proposedHash: item.proposedHash,
+            beforePreview: item.originalContent.slice(0, 8000),
+            afterPreview: item.proposedContent.slice(0, 8000),
+            truncated: item.originalContent.length > 8000 || item.proposedContent.length > 8000,
+        };
+    }
+
     async function list() {
         await ensureLoaded();
         return [...proposals.values()].map((item) => ({
@@ -135,6 +149,6 @@ function createWorkspaceChangeManager(options = {}) {
         await persist();
         return true;
     }
-    return { propose, apply, rollback, discard, list };
+    return { propose, apply, rollback, discard, list, get };
 }
 module.exports = { createWorkspaceChangeManager, MAX_EDIT_BYTES };

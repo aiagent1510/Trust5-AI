@@ -199,3 +199,9 @@ export async function sendCompanionDesktopAction(action) {
     const result = await request(baseUrl, token, "/v1/desktop/action", { method: "POST", body: JSON.stringify(action) });
     return result.result || null;
 }
+
+export async function getCompanionWorkspaceProposal(proposalId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId));
+    return result.proposal || null;
+}
