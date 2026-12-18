@@ -1,6 +1,6 @@
 # Trust5 Companion API contract
 
-Status: proposed integration contract for the Windows Companion and Chrome extension.
+Status: implemented API contract for the Windows Companion and Chrome extension (v1.0.0 integration).
 
 The Companion is the persistent runtime. The Manifest V3 extension is the user interface and must not pretend that a queued task is running until the Companion acknowledges it.
 
@@ -23,12 +23,34 @@ Returns:
 {
   "ok": true,
   "service": "trust5-companion",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "runtime": "windows",
   "queue": { "queued": 0, "running": 0, "paused": 0, "failed": 0 },
-  "capabilities": ["persistent-queue", "task-control"]
+  "capabilities": ["persistent-queue", "task-control", "portable-aes-gcm-provider-vault"]
 }
 ```
+
+### GET /v1/provider
+
+Returns the configured OpenAI-compatible endpoint/model, whether the worker can start, whether an API key is available and the portable vault status.
+
+### PUT /v1/provider
+
+Saves the endpoint URL, exact model ID and keyless setting. API keys are encrypted in the portable provider vault and are never written to `provider.json`.
+
+### POST /v1/provider/unlock
+### POST /v1/provider/lock
+
+Unlocks the portable AES-256-GCM vault with a passphrase or clears the in-memory passphrase.
+
+### POST /v1/providers/models
+
+Queries the configured provider's live `/models` endpoint. Public endpoints must use HTTPS; HTTP is allowed only for local/private-network model servers.
+
+### GET /v1/provider/vault/export
+### PUT /v1/provider/vault/import
+
+Exports or imports the encrypted provider-vault payload. The vault is portable between authorised PCs when the same passphrase is known.
 
 ### POST /v1/pair
 
@@ -84,4 +106,4 @@ Optional Server-Sent Events stream for task progress. The extension must reconne
 - Use request timeouts and bounded retries. Do not retry non-idempotent operations without an idempotency key.
 - Store the pairing token only in extension local storage and never expose it to content scripts.
 
-This contract is the integration target; it does not claim the Companion implementation already exists.
+The current implementation exposes the routes above. The API remains local-only and requires the paired bearer token and exact extension Origin.
