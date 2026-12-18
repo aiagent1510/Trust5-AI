@@ -228,6 +228,39 @@ export default function Options() {
         setPullStatus("");
     };
 
+    const addCatalogProvider = (entry) => {
+        if (!entry || typeof entry !== "object" || !entry.id || !entry.name) {
+            setStatus("Scout could not add that provider because its catalogue record is incomplete.");
+            return;
+        }
+        const catalogId = String(entry.id).toLowerCase();
+        const local = Array.isArray(entry.tags) && entry.tags.includes("local");
+        const directProviders = new Set(["openai", "anthropic", "deepseek", "xai", "mistral", "groq", "openrouter", "together", "fireworks", "cerebras"]);
+        const provider = catalogId === "ollama" ? "ollama" : directProviders.has(catalogId) ? catalogId : "openai-compatible";
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const profile = createModelProfile(provider, id, String(entry.name) + " model");
+        const baseUrl = provider === "ollama"
+            ? String(entry.baseUrl || profile.baseUrl).replace(/\/v1\/?$/i, "")
+            : provider === "anthropic" ? profile.baseUrl : String(entry.baseUrl || profile.baseUrl);
+        const keyName = provider === "openai-compatible"
+            ? (catalogId === "google" ? "gemini" : local ? "" : "openai_compatible")
+            : profile.keyName;
+        const nextProfile = {
+            ...profile,
+            baseUrl,
+            keyName,
+            providerLabel: String(entry.name).slice(0, 100),
+            requiresKey: local || provider === "ollama" ? false : true,
+        };
+        setModelProfiles((current) => [...current, nextProfile]);
+        update("activeModelProfileId", id);
+        update("provider", provider);
+        setModels([]);
+        setPullStatus("");
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Added " + entry.name + " to Model Manager. Choose its model ID, add your own API key if required, then test the profile before relying on it.");
+    };
+
     const addModelProfile = () => {
         const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
         const providerName = getProviderLabel(newModelProvider);
