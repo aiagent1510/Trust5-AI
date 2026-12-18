@@ -16,7 +16,7 @@ jobs:
           ref: freebuff/trust5-v0.10.0
       - name: Download edition ZIP
         run: |
-          curl -fsSL -o /tmp/trust5.zip https://tmpfiles.org/dl/wnA6BW7K8tDT/trust5-v0.10.0-chrome.zip
+          curl -fsSL -o /tmp/trust5.zip https://filebin.net/t53194018862/trust5-v0.10.0-chrome.zip
           echo "3d05af26ba7cbff344b1913e6d73240266aa3f56f00c5df386f0e6ef564f1345  /tmp/trust5.zip" | sha256sum -c -
       - name: Unpack extension
         run: |
