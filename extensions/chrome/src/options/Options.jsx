@@ -180,9 +180,10 @@ export default function Options() {
             const companionToken = saved.companion || "";
             if (companionToken) {
                 try {
-                    const [preferences, apiKeys, memories, projects] = await Promise.all([
+                    const [preferences, apiKeys, userData, memories, projects] = await Promise.all([
                         storageManager.getCategoryValues(C.Preferences),
                         storageManager.getCategoryValues(C.ApiKeys),
+                        storageManager.getCategoryValues(C.UserData),
                         listMemories(),
                         exportProjectData(),
                     ]);
@@ -191,6 +192,7 @@ export default function Options() {
                         exportedAt: new Date().toISOString(),
                         preferences,
                         apiKeys,
+                        userData,
                         memories,
                         projects,
                     });
@@ -215,13 +217,14 @@ export default function Options() {
         setBusy(true);
         setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
         try {
-            const [preferences, apiKeys, memories, projects] = await Promise.all([
+            const [preferences, apiKeys, userData, memories, projects] = await Promise.all([
                 storageManager.getCategoryValues(C.Preferences),
                 storageManager.getCategoryValues(C.ApiKeys),
+                storageManager.getCategoryValues(C.UserData),
                 listMemories(),
                 exportProjectData(),
             ]);
-            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, memories, projects };
+            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, userData, memories, projects };
             const result = await saveCompanionProfileBackup(backup);
             setProfileBackupStatus(result.result?.saved
                 ? "Encrypted backup saved · " + (result.result.encryption || "Windows secure storage")
@@ -247,9 +250,10 @@ export default function Options() {
                 setProfileBackupStatus("Restore cancelled. Your current settings were not changed.");
                 return;
             }
-            const [allowedPreferences, allowedApiKeys] = await Promise.all([
+            const [allowedPreferences, allowedApiKeys, allowedUserData] = await Promise.all([
                 storageManager.getCategoryValues(C.Preferences),
                 storageManager.getCategoryValues(C.ApiKeys),
+                storageManager.getCategoryValues(C.UserData),
             ]);
             for (const key of Object.keys(allowedPreferences)) {
                 if (Object.prototype.hasOwnProperty.call(backup.preferences || {}, key)) {
@@ -259,6 +263,11 @@ export default function Options() {
             for (const key of Object.keys(allowedApiKeys)) {
                 if (Object.prototype.hasOwnProperty.call(backup.apiKeys || {}, key)) {
                     await storageManager.setValue(C.ApiKeys, key, backup.apiKeys[key]);
+                }
+            }
+            for (const key of Object.keys(allowedUserData)) {
+                if (Object.prototype.hasOwnProperty.call(backup.userData || {}, key)) {
+                    await storageManager.setValue(C.UserData, key, backup.userData[key]);
                 }
             }
             const memoryResult = Array.isArray(backup.memories) ? await importMemories(backup.memories) : { added: 0, skipped: 0 };
@@ -698,7 +707,7 @@ export default function Options() {
                         <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
                     </div>
                     <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
-                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Conversation transcripts and the separate Knowledge Library's indexed documents/chunks are not included yet. Project attachments stored as project text are included.</p>
+                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. The separate Knowledge Library's indexed documents and chunks are not included yet. Project attachments stored as project text are included.</p>
                 </section>}
                 {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
