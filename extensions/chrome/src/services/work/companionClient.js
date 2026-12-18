@@ -218,3 +218,17 @@ export async function getCompanionWorkspaceProposal(proposalId) {
     const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId));
     return result.proposal || null;
 }
+
+
+export async function saveCompanionProfileBackup(backup) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/profile-backup", {
+        method: "PUT",
+        body: JSON.stringify({ backup }),
+    });
+}
+
+export async function loadCompanionProfileBackup() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/profile-backup");
+}
