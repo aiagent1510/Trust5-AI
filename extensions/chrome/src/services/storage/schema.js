@@ -69,8 +69,6 @@ export const STORAGE_SCHEMA = {
         modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
         activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
-        autoModelRouting: { description: "Automatically select the best recently tested model for text requests", defaultValue: false, sensitive: false },
-        modelIntelligenceResults: { description: "Latest locally saved model capability and health evaluation results", defaultValue: [], sensitive: false },
         fallbackProviders: { description: "Ordered backup AI providers", defaultValue: [], sensitive: false },
         allowCloudFallback: { description: "Allow local Ollama prompts to be sent to configured cloud backup providers", defaultValue: false, sensitive: false },
         model: { description: "Selected local model name", defaultValue: "gemma4:e4b", sensitive: false },

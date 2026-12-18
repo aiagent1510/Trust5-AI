@@ -82,3 +82,27 @@ test("worker releases a claimed task if stop arrives before execution begins", a
     assert.equal(releaseCount, 1);
     assert.equal(executeCount, 0);
 });
+
+test("swarm runs three specialists concurrently and a manager synthesizes their reports", async () => {
+    const { executeSwarmTask } = require("./worker");
+    const calls = [];
+    let active = 0, peak = 0;
+    const result = await executeSwarmTask({ instruction: "Compare three approaches" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        executeText: async (task) => {
+            active++; peak = Math.max(peak, active);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            active--; calls.push(task.instruction);
+            return calls.length <= 3 ? "Specialist report " + calls.length : "Manager synthesis";
+        }
+    });
+    assert.equal(calls.length, 4);
+    assert.ok(peak >= 2);
+    assert.match(calls[3], /SPECIALIST REPORTS/);
+    assert.match(result, /3 specialist agents · 1 manager synthesis/);
+    assert.match(result, /Manager synthesis/);
+});
+test("swarm fails closed without a configured model", async () => {
+    const { executeSwarmTask } = require("./worker");
+    await assert.rejects(() => executeSwarmTask({ instruction: "x" }, { env: {} }), /not configured/);
+});
