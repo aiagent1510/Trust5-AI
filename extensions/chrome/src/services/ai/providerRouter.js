@@ -321,7 +321,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
     if (["openai", "anthropic", "gemini"].includes(provider) && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
     }
-    const auth = provider === "openai" || provider === "openai-compatible"
+    const auth = provider === "openai" || isOpenAICompatibleProvider(provider)
         ? (key ? { Authorization: "Bearer " + key } : {})
         : provider === "anthropic" ? {
             "x-api-key": key,
@@ -345,7 +345,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         } else if (provider === "openai" || provider === "openai-compatible") {
             const d = await request(base + "/chat/completions", {
                 model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
-            }, provider);
+            }, provider, auth);
             reply = d.choices?.[0]?.message?.content || "";
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
@@ -385,7 +385,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 model, messages: [{ role: "user", content: toolPrompt }], temperature: 0, max_tokens: 128,
                 tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
                 tool_choice: { type: "function", function: { name: "trust5_echo" } },
-            }, provider);
+            }, provider, auth);
             called = Boolean(d.choices?.[0]?.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
@@ -431,7 +431,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                     { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
                     { type: "image_url", image_url: { url: "data:image/png;base64," + redPng } },
                 ] }],
-            }, provider);
+            }, provider, auth);
             reply = d.choices?.[0]?.message?.content || "";
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
