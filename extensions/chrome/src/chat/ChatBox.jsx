@@ -415,7 +415,8 @@ const ChatBox = ({
             const result = await runCompanionMaintenanceCheck(computerWorkspaceId, check);
             setComputerCheckResult(result);
             setComputerNotice(result?.success ? check + " check passed." : check + " check finished with errors.");
-        } catch (error) { setComputerNotice("Maintenance check failed · " + error.message); }
+            return result;
+        } catch (error) { setComputerNotice("Maintenance check failed · " + error.message); return null; }
         finally { setComputerCheckBusy(""); }
     };
 
@@ -430,9 +431,9 @@ const ChatBox = ({
         } catch (error) { setComputerNotice("Could not prepare edit preview · " + error.message); }
         finally { setComputerEditBusy(false); }
     };
-    const applyComputerFileChange = async () => {
+    const applyComputerFileChange = async (runTestsAfterApply = false) => {
         if (!computerProposal || computerProposal.status !== "pending" || computerEditBusy) return;
-        if (!window.confirm("Apply the reviewed change to " + computerProposal.path + "? Trust5 will save a backup first.")) return;
+        if (!window.confirm("Apply the reviewed change to " + computerProposal.path + "? Trust5 will save a backup first." + (runTestsAfterApply ? " Then run the project tests." : ""))) return;
         setComputerEditBusy(true);
         try {
             await applyCompanionWorkspaceChange(computerProposal.id);
@@ -442,6 +443,10 @@ const ChatBox = ({
             setComputerProposal({ ...computerProposal, status: "applied" });
             setComputerProposalHistory(await listCompanionWorkspaceProposals());
             setComputerNotice("Change applied. A backup is available for rollback.");
+            if (runTestsAfterApply) {
+                const testResult = await runComputerCheck("tests");
+                setComputerNotice(testResult?.success ? "Change applied and project tests passed. A backup is available for rollback." : "Change applied but project tests did not pass. Review the output or roll back the change.");
+            }
         } catch (error) { setComputerNotice("Change was not applied · " + error.message); }
         finally { setComputerEditBusy(false); }
     };
@@ -1462,7 +1467,7 @@ const ChatBox = ({
                 {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
                     <div className="trust5-panel-actions">
                         <button type="button" onClick={previewComputerFileChange} disabled={computerEditBusy || computerFileDraft === computerFile.content}>{computerEditBusy ? "Working…" : "Preview changes"}</button>
-                        {computerProposal?.status === "pending" && <><button type="button" onClick={applyComputerFileChange} disabled={computerEditBusy}>Apply reviewed change</button><button type="button" onClick={discardComputerFileChange} disabled={computerEditBusy}>Discard</button></>}
+                        {computerProposal?.status === "pending" && <><button type="button" onClick={() => applyComputerFileChange(false)} disabled={computerEditBusy}>Apply reviewed change</button><button type="button" onClick={() => applyComputerFileChange(true)} disabled={computerEditBusy || !!computerCheckBusy}>Apply & run tests</button><button type="button" onClick={discardComputerFileChange} disabled={computerEditBusy}>Discard</button></>}
                         {computerProposal?.status === "applied" && <button type="button" onClick={rollbackComputerFileChange} disabled={computerEditBusy}>Rollback from backup</button>}
                         <button type="button" onClick={() => { setComputerFile(null); setComputerFileDraft(""); setComputerProposal(null); }}>Close editor</button>
                     </div>
