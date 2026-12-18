@@ -18,7 +18,7 @@ import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFi
 import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
-import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
+import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
 
@@ -80,6 +80,9 @@ const ChatBox = ({
     const [projectMode, setProjectMode] = useState(false);
     const [projectFiles, setProjectFiles] = useState([]);
     const [projectNotice, setProjectNotice] = useState("");
+    const [projectMemoryNotes, setProjectMemoryNotes] = useState([]);
+    const [projectMemoryLabel, setProjectMemoryLabel] = useState("");
+    const [projectMemoryDraft, setProjectMemoryDraft] = useState("");
     const [connectorsOpen, setConnectorsOpen] = useState(false);
     const [connectors, setConnectors] = useState([]);
     const [connectorNameDraft, setConnectorNameDraft] = useState("");
@@ -179,6 +182,7 @@ const ChatBox = ({
             setProjects(projectList);
             setActiveProjectIdState(activeId);
             setProjectFiles(files);
+            setProjectMemoryNotes(activeId ? await listProjectMemory(activeId) : []);
             const selected = projectList.find((profile) => String(profile.id) === String(activeId));
             setProjectInstructionsDraft(selected ? selected.instructions || "" : "");
         } catch (error) {
@@ -847,7 +851,7 @@ const ChatBox = ({
                 const taskContextParts = [];
                 if (goalText) taskContextParts.push(formatGoalDirective(goalText));
                 const activeTaskProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
-                if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles));
+                if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles, projectMemoryNotes));
                 const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
                 const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
                 const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
@@ -858,7 +862,7 @@ const ChatBox = ({
             const contextPrefixes = [];
             if (goalText) contextPrefixes.push(formatGoalDirective(goalText));
             const activeProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
-            if (activeProject) contextPrefixes.push(buildProjectContext(activeProject, projectFiles));
+            if (activeProject) contextPrefixes.push(buildProjectContext(activeProject, projectFiles, projectMemoryNotes));
             const contextPrefix = contextPrefixes.length ? contextPrefixes.join("\n\n") + "\n\n" : "";
             const modePrefixes = {
                 plan: "PLAN MODE: Respond with a numbered step-by-step plan for this request before doing any of it. List the steps, the files, data or permissions needed, the risks, and how each step can be verified. Do not execute the steps and do not claim anything was changed until I approve the plan. ",
@@ -991,6 +995,25 @@ const ChatBox = ({
         } catch (error) {
             setProjectNotice(error.message || "Could not delete the project.");
         }
+    };
+
+
+    const saveProjectMemoryHandler = async () => {
+        if (!activeProjectId) return;
+        try {
+            await addProjectMemory(activeProjectId, projectMemoryLabel, projectMemoryDraft);
+            setProjectMemoryLabel("");
+            setProjectMemoryDraft("");
+            setProjectMemoryNotes(await listProjectMemory(activeProjectId));
+            setProjectNotice("Shared project memory saved locally. It will be included for agents working in this project.");
+        } catch (error) { setProjectNotice(error.message || "Could not save project memory."); }
+    };
+    const removeProjectMemoryHandler = async (memoryId) => {
+        try {
+            await deleteProjectMemory(memoryId);
+            setProjectMemoryNotes(await listProjectMemory(activeProjectId));
+            setProjectNotice("Project memory note deleted.");
+        } catch (error) { setProjectNotice(error.message || "Could not delete project memory."); }
     };
 
     const removeProjectFileHandler = async (fileId) => {
@@ -1217,6 +1240,15 @@ const ChatBox = ({
                         </span>
                     </li>)}
                 </ul>}
+
+                {activeProjectId && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Shared project memory · {projectMemoryNotes.length}/100 notes</div>
+                    <p className="trust5-panel-note">Save approved project facts and decisions here. Chat, Build and Swarm agents receive these notes when this project is active. Nothing is captured automatically.</p>
+                    <input type="text" value={projectMemoryLabel} onChange={(event) => setProjectMemoryLabel(event.target.value)} placeholder="Memory title…" aria-label="Project memory title" />
+                    <textarea rows="2" value={projectMemoryDraft} onChange={(event) => setProjectMemoryDraft(event.target.value)} placeholder="A decision, technical fact or project detail to share with agents…" aria-label="Project memory note" />
+                    <button type="button" onClick={saveProjectMemoryHandler} disabled={!projectMemoryLabel.trim() || !projectMemoryDraft.trim() || projectMemoryNotes.length >= 100}>Save shared memory</button>
+                    {projectMemoryNotes.length > 0 && <ul>{projectMemoryNotes.map((note) => <li key={note.id}><span><strong>{note.label}</strong><small>{note.content}</small></span><button type="button" onClick={() => removeProjectMemoryHandler(note.id)}>Delete</button></li>)}</ul>}
+                </div>}
                 {activeProjectId && <div className="trust5-project-files">
                     <div className="trust5-panel-subheading">Project files</div>
                     {projectFiles.filter((file) => file.projectId === String(activeProjectId)).length === 0 ? <p className="trust5-panel-empty">No files yet. Turn on “Attach files into project” and use Add → Attach files.</p> : <ul>{projectFiles.filter((file) => file.projectId === String(activeProjectId)).map((file) => <li key={file.id}><span><strong>{file.name}</strong><small>{Math.max(1, Math.round(file.text.length / 1024))} KB of text</small></span><button type="button" onClick={() => removeProjectFileHandler(file.id)}>Remove</button></li>)}</ul>}
