@@ -1,12 +1,13 @@
 const { searchCatalog, catalogEntry } = require("./providerCatalog.cjs");
+const { searchDirectory, directoryCount, formatDirectoryHits } = require("./freeApiDirectory.cjs");
 
 const MAX_SCOUT_ROUNDS = 6;
 const SCOUT_SYSTEM_PROMPT = `You are Scout, Trust5's direct provider-research assistant.
 Help the user discover model providers, official APIs, genuinely available free tiers, local inference options and current setup instructions. Be concise, practical and evidence-led. Do not add unnecessary refusals, but follow applicable safety and privacy boundaries.
-Use catalog_search to discover candidates, then web_search official documentation to verify current endpoints, free quotas, model availability, API-key requirements and data terms. The bundled catalogue is a discovery snapshot, not proof that a free tier or endpoint still works. Never invent a quota, free allowance, endpoint or capability; say "not verified" when evidence is missing.
+Use catalog_search to discover model providers and directory_search to discover public APIs across weather, maps, finance, data, search, media and infrastructure. Then use web_search official documentation to verify current endpoints, free quotas, model availability, API-key requirements and data terms. The bundled catalogue is a discovery snapshot, not proof that a free tier or endpoint still works. Never invent a quota, free allowance, endpoint or capability; say "not verified" when evidence is missing.
 Never search for, scrape, collect, test, publish or import leaked API keys or credentials from GitHub, websites, logs or other people's files. Do not harvest keys. Direct the user to official signup pages and let them enter their own credentials in Trust5's vault.
 Do not claim a provider is keyless unless the current official documentation confirms it. Public/community gateways may receive prompts; warn the user before recommending them for private data. Local endpoints should be preferred when the user asks for privacy.
-Reply with exactly one JSON object per turn. For a tool call use {"type":"tool_call","tool":"catalog_search|free_providers|web_search","arguments":{...}}. For a final answer use {"type":"final","answer":"...","providerIds":["..."]}. Do not wrap the JSON in markdown fences.`;
+Reply with exactly one JSON object per turn. For a tool call use {"type":"tool_call","tool":"catalog_search|free_providers|directory_search|web_search","arguments":{...}}. For a final answer use {"type":"final","answer":"...","providerIds":["..."]}. Do not wrap the JSON in markdown fences.`;
 
 function decodeHtml(value) {
     return String(value || "")
@@ -86,7 +87,7 @@ function parseScoutReply(raw) {
         try {
             const value = JSON.parse(candidate);
             if (value && typeof value === "object") {
-                if (value.type === "tool_call" && ["catalog_search", "free_providers", "web_search"].includes(value.tool)) return value;
+                if (value.type === "tool_call" && ["catalog_search", "free_providers", "directory_search", "web_search"].includes(value.tool)) return value;
                 if (value.type === "final" && typeof value.answer === "string") return value;
             }
         } catch (_) {}
@@ -96,10 +97,11 @@ function parseScoutReply(raw) {
 async function executeScoutTool(name, args = {}, options = {}) {
     if (name === "catalog_search") return searchCatalog(args.query || "", { freeOnly: args.freeOnly === true, limit: args.limit || 10 });
     if (name === "free_providers") return searchCatalog("", { freeOnly: true, limit: args.limit || 20 });
+    if (name === "directory_search") { const entries = searchDirectory(args.query || "", { category: args.category || "", limit: args.limit || 12 }); return { count: directoryCount(), entries, formatted: formatDirectoryHits(entries) }; }
     if (name === "web_search") return webSearch(args.query || "", options);
     throw new Error("Scout tool is not available.");
 }
 module.exports = {
     MAX_SCOUT_ROUNDS, SCOUT_SYSTEM_PROMPT, decodeHtml, stripHtml, unwrapSearchUrl,
-    parseDuckDuckGoResults, parseBingResults, webSearch, searchCatalog, parseScoutReply, executeScoutTool, catalogEntry
+    parseDuckDuckGoResults, parseBingResults, webSearch, searchCatalog, searchDirectory, directoryCount, formatDirectoryHits, parseScoutReply, executeScoutTool, catalogEntry
 };
