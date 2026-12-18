@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -95,6 +95,9 @@ const ChatBox = ({
     const [computerPath, setComputerPath] = useState("");
     const [computerFiles, setComputerFiles] = useState([]);
     const [computerFile, setComputerFile] = useState(null);
+    const [computerFileDraft, setComputerFileDraft] = useState("");
+    const [computerProposal, setComputerProposal] = useState(null);
+    const [computerEditBusy, setComputerEditBusy] = useState(false);
     const [computerCheckBusy, setComputerCheckBusy] = useState("");
     const [computerCheckResult, setComputerCheckResult] = useState(null);
     const [computerNotice, setComputerNotice] = useState("");
@@ -379,6 +382,8 @@ const ChatBox = ({
             setComputerPath(relativePath);
             setComputerFiles(files);
             setComputerFile(null);
+            setComputerFileDraft("");
+            setComputerProposal(null);
         } catch (error) { setComputerNotice("Could not open folder · " + error.message); }
     };
     const openComputerFile = async (entry) => {
@@ -386,7 +391,9 @@ const ChatBox = ({
             const relative = computerPath ? computerPath + "/" + entry.name : entry.name;
             const file = await readCompanionWorkspaceFile(computerWorkspaceId, relative);
             setComputerFile(file);
-            setComputerNotice("Read-only preview · " + file.name);
+            setComputerFileDraft(file.content);
+            setComputerProposal(null);
+            setComputerNotice("File opened · " + file.name);
         } catch (error) { setComputerNotice("Could not read file · " + error.message); }
     };
 
@@ -401,6 +408,54 @@ const ChatBox = ({
             setComputerNotice(result?.success ? check + " check passed." : check + " check finished with errors.");
         } catch (error) { setComputerNotice("Maintenance check failed · " + error.message); }
         finally { setComputerCheckBusy(""); }
+    };
+
+
+    const previewComputerFileChange = async () => {
+        if (!computerFile || !computerWorkspaceId || computerEditBusy) return;
+        setComputerEditBusy(true);
+        try {
+            const proposal = await proposeCompanionWorkspaceChange(computerWorkspaceId, computerFile.path, computerFileDraft);
+            setComputerProposal(proposal);
+            setComputerNotice("Edit preview ready. The file has not been changed.");
+        } catch (error) { setComputerNotice("Could not prepare edit preview · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+    const applyComputerFileChange = async () => {
+        if (!computerProposal || computerProposal.status !== "pending" || computerEditBusy) return;
+        if (!window.confirm("Apply the reviewed change to " + computerProposal.path + "? Trust5 will save a backup first.")) return;
+        setComputerEditBusy(true);
+        try {
+            await applyCompanionWorkspaceChange(computerProposal.id);
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, computerProposal.path);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal({ ...computerProposal, status: "applied" });
+            setComputerNotice("Change applied. A backup is available for rollback.");
+        } catch (error) { setComputerNotice("Change was not applied · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+    const rollbackComputerFileChange = async () => {
+        if (!computerProposal || computerProposal.status !== "applied" || computerEditBusy) return;
+        if (!window.confirm("Restore the original backup for " + computerProposal.path + "?")) return;
+        setComputerEditBusy(true);
+        try {
+            await rollbackCompanionWorkspaceChange(computerProposal.id);
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, computerProposal.path);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal({ ...computerProposal, status: "rolled-back" });
+            setComputerNotice("Original file restored from backup.");
+        } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+    const discardComputerFileChange = async () => {
+        if (!computerProposal || computerProposal.status !== "pending") return;
+        try {
+            await discardCompanionWorkspaceChange(computerProposal.id);
+            setComputerProposal(null);
+            setComputerNotice("Pending edit discarded. The file was not changed.");
+        } catch (error) { setComputerNotice("Could not discard edit · " + error.message); }
     };
 
     const launchDesktopApp = async (app) => {
@@ -1294,7 +1349,14 @@ const ChatBox = ({
                     </div>
                     <ul className="trust5-project-list">{computerFiles.map((entry) => <li key={entry.name}><span className="trust5-project-copy"><strong>{entry.type === "directory" ? "▸ " : "▤ "}{entry.name}</strong><small>{entry.type === "directory" ? "Folder" : "Text/source file"}</small></span><button type="button" onClick={() => entry.type === "directory" ? browseComputerFolder(computerWorkspaceId, computerPath ? computerPath + "/" + entry.name : entry.name) : openComputerFile(entry)}>{entry.type === "directory" ? "Open" : "Preview"}</button></li>)}</ul>
                 </div>}
-                {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><pre className="trust5-computer-file-preview">{computerFile.content}</pre><button type="button" onClick={() => setComputerFile(null)}>Close preview</button></div>}
+                {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={previewComputerFileChange} disabled={computerEditBusy || computerFileDraft === computerFile.content}>{computerEditBusy ? "Working…" : "Preview changes"}</button>
+                        {computerProposal?.status === "pending" && <><button type="button" onClick={applyComputerFileChange} disabled={computerEditBusy}>Apply reviewed change</button><button type="button" onClick={discardComputerFileChange} disabled={computerEditBusy}>Discard</button></>}
+                        {computerProposal?.status === "applied" && <button type="button" onClick={rollbackComputerFileChange} disabled={computerEditBusy}>Rollback from backup</button>}
+                        <button type="button" onClick={() => { setComputerFile(null); setComputerFileDraft(""); setComputerProposal(null); }}>Close editor</button>
+                    </div>
+                    {computerProposal && <div className="trust5-project-files"><strong>Review · {computerProposal.status} · {computerProposal.path}</strong><pre className="trust5-computer-file-preview">--- original\n{computerProposal.beforePreview}\n+++ proposed\n{computerProposal.afterPreview}</pre>{computerProposal.truncated && <small>Preview truncated to 8,000 characters per version. Full file content is retained for apply.</small>}</div>}</div>}
             </div>}
 
             {connectorsOpen && <div className="trust5-connectors-panel" aria-label="Tools and connectors">

@@ -29,7 +29,7 @@ The installer registers a scheduled task to start the Companion when you sign in
 ## 3. Enable the features
 
 - **Swarm:** choose Swarm in the composer, add a task to the Work queue, and start the Companion worker. By default all specialist roles use the same configured model. You can configure distinct role models/endpoints with the `TRUST5_SWARM_*_MODEL`, `_BASE_URL` and `_API_KEY` environment variables.
-- **Windows computer:** use Add → Windows computer to browse the approved folders, preview text/source files and launch the allowlisted apps. File access is read-only in this build.
+- **Windows computer:** use Add → Windows computer to browse the approved folders, preview text/source files and launch the allowlisted apps. File browsing is read-only until you explicitly edit a file in the editor. Edits must be previewed, separately applied after confirmation and can be rolled back from a saved backup. File creation/deletion is not supported.
 - **Maintenance checks:** select an approved workspace and run the fixed Tests, Build or Security Audit check. Review the project's package scripts before running them.
 - **Project memory:** create or select a project, save user-approved shared notes, and attach project files. Chat and Swarm receive that context while the project is active.
 - **Voice:** browser-native speech recognition/synthesis is available where Chrome supports it. Live speech-to-speech is optional and requires the separate Live Voice server and an OpenAI API key; usage may be billed.
