@@ -60,12 +60,12 @@ function transitionWorkTask(task, nextStatus, options = {}) {
 
 function redactProjectHistoryText(value, maxChars) {
     return String(value || "")
-        .replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\\s\\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
-        .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\\b/g, "[REDACTED]")
-        .replace(/(authorization\\s*[:=]\\s*)(?:bearer\\s+)?[^\\s,;]+/gi, "$1[REDACTED]")
-        .replace(/((?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|password|passwd|secret|cookie|token)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
-        .replace(/([?&](?:key|token|api_key|access_token)=)[^&#\\s]+/gi, "$1[REDACTED]")
-        .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, " ")
+        .replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+        .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/g, "[REDACTED]")
+        .replace(/(authorization\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+/gi, "$1[REDACTED]")
+        .replace(/((?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|password|passwd|secret|cookie|token)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+        .replace(/([?&](?:key|token|api_key|access_token)=)[^&#\s]+/gi, "$1[REDACTED]")
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ")
         .slice(0, maxChars);
 }
 
