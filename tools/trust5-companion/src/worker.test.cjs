@@ -165,3 +165,24 @@ test("swarm specialists get read-only tools while the manager receives edit and 
     assert.ok(toolSets[3].includes("propose_edit"));
     assert.ok(toolSets[3].includes("run_check"));
 });
+
+test("desktop screenshots from agent tools are passed as image input after the tool result", async () => {
+    const { executeAgentTask } = require("./worker");
+    const requests = [];
+    let count = 0;
+    await executeAgentTask({ instruction: "Inspect the desktop" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "vision-model", apiKey: "test" },
+        toolHandler: async () => ({ success: true, screenshotBase64: "aGVsbG8=" }),
+        fetch: async (_url, options) => {
+            requests.push(JSON.parse(options.body));
+            count++;
+            if (count === 1) return { ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ id: "screen-1", function: { name: "desktop_action", arguments: "{\"action\":\"screenshot\"}" } }] } }] }) };
+            return { ok: true, json: async () => ({ choices: [{ message: { content: "I can see the desktop." } }] }) };
+        }
+    });
+    const messages = requests[1].messages;
+    const toolIndex = messages.findIndex((message) => message.role === "tool" && message.tool_call_id === "screen-1");
+    const imageIndex = messages.findIndex((message) => message.role === "user" && Array.isArray(message.content) && message.content.some((part) => part.type === "image_url"));
+    assert.ok(toolIndex >= 0);
+    assert.ok(imageIndex > toolIndex);
+});
