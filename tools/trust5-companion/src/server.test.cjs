@@ -49,7 +49,7 @@ test("extension origin is allowlisted and receives CORS headers", async (t) => {
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
     const health = await allowed.json();
-    assert.equal(health.taskExecution, "openai-compatible-text-only");
+    assert.equal(health.taskExecution, "openai-compatible-tool-worker");
     assert.equal(health.alwaysOnWorker, false);
     assert.equal(health.worker.configured, false);
     const denied = await fetch(base + "/v1/health", { headers: { Origin: "https://evil.example" } });
@@ -336,4 +336,60 @@ test("profile backup API requires authentication and stores an encrypted-backup 
     assert.equal((await write.json()).result.encrypted, true);
     const read = await fetch(base + "/v1/profile-backup", { headers });
     assert.deepEqual((await read.json()).backup, backup);
+});
+
+test("provider settings persist without plaintext keys and use the portable encrypted vault", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-provider-api-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    let upstreamAuthorization = "";
+    const base = await withServer(t, {
+        providerConfigFile: path.join(root, "provider.json"),
+        providerVaultFile: path.join(root, "provider.vault.json"),
+        fetch: async (_url, options) => {
+            upstreamAuthorization = options.headers.authorization || "";
+            return { ok: true, status: 200, json: async () => ({ data: [{ id: "model-live", owned_by: "test-provider" }] }) };
+        }
+    });
+    const origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json", Origin: origin };
+    let response = await fetch(base + "/v1/provider", { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "authorization,content-type" } });
+    assert.equal(response.status, 204);
+    assert.match(response.headers.get("access-control-allow-methods"), /PUT/);
+    response = await fetch(base + "/v1/provider", { method: "PUT", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1", model: "model-live", keyless: false }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, false);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "portable provider passphrase" }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { method: "PUT", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1", model: "model-live", apiKey: "provider-secret-value", keyless: false }) });
+    assert.equal(response.status, 200);
+    assert.equal((await fs.readFile(path.join(root, "provider.json"), "utf8")).includes("provider-secret-value"), false);
+    assert.equal((await fs.readFile(path.join(root, "provider.vault.json"), "utf8")).includes("provider-secret-value"), false);
+    response = await fetch(base + "/v1/providers/models", { method: "POST", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1" }) });
+    assert.equal(response.status, 200);
+    assert.equal(upstreamAuthorization, "Bearer provider-secret-value");
+    assert.deepEqual((await response.json()).models, [{ id: "model-live", owned_by: "test-provider" }]);
+    response = await fetch(base + "/v1/provider/vault/export", { headers });
+    assert.equal(response.status, 200);
+    const backup = await response.json();
+    assert.equal(typeof backup.encryptedVault, "string");
+    assert.equal(backup.encryptedVault.includes("provider-secret-value"), false);
+    response = await fetch(base + "/v1/provider/lock", { method: "POST", headers });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, false);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "wrong provider passphrase" }) });
+    assert.equal(response.status, 401);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "portable provider passphrase" }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, true);
+});
+
+test("provider configuration requires HTTPS for public endpoints but allows local model servers", () => {
+    const { validateProviderConfig } = require("./server");
+    assert.equal(validateProviderConfig("http://127.0.0.1:11434/v1", "gemma4:e4b").baseUrl, "http://127.0.0.1:11434/v1");
+    assert.equal(validateProviderConfig("http://192.168.1.25:1234/v1", "local-model").baseUrl, "http://192.168.1.25:1234/v1");
+    assert.throws(() => validateProviderConfig("http://public.example/v1", "remote-model"), /Use HTTPS/);
+    assert.equal(validateProviderConfig("https://api.example/v1", "remote-model").baseUrl, "https://api.example/v1");
 });
