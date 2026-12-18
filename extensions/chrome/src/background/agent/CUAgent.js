@@ -9,6 +9,7 @@ import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
 import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
+import { stopCompanionDesktopSession } from "../../services/work/companionClient";
 
 // Singleton instance
 let instance = null;
@@ -105,9 +106,14 @@ export class CUAgent {
                 if (this.cancelRequest) break;
 
                 const actionPayload = this.parser.convertToActionData(realAction.input);
-                const [result, type] = state.isCopilotMode && actionPayload.name !== "read_page"
-                    ? await this.actions.copilotAction(actionPayload)
-                    : await this.actions.sendAction(actionPayload);
+                if (state.isCopilotMode && realAction.name === "windows_desktop") {
+                    throw new Error("Windows desktop actions are disabled in Copilot mode. Switch to Autopilot after starting the visible desktop-control session.");
+                }
+                const [result, type] = realAction.name === "windows_desktop"
+                    ? await this.actions.sendDesktopAction(actionPayload)
+                    : state.isCopilotMode && actionPayload.name !== "read_page"
+                        ? await this.actions.copilotAction(actionPayload)
+                        : await this.actions.sendAction(actionPayload);
 
                 if (this.cancelRequest) break;
 
@@ -125,6 +131,7 @@ export class CUAgent {
                     role: "user",
                     content: [{
                         type: "tool_result",
+                        name: realAction.name,
                         tool_use_id: realAction.id,
                         content,
                     }],
@@ -179,6 +186,7 @@ export class CUAgent {
 
         this.cancelRequest = true;
         try {
+            await stopCompanionDesktopSession().catch(() => {});
             await this.performStopCleanup();
         } catch (error) {
             console.error("[CUAgent] Stop cleanup failed:", error);

@@ -4,6 +4,7 @@ import { state } from "./state";
 import { initializeDebuggerHandler } from "../mainBackground";
 import { getDebuggerInstance } from "../debuggerActions";
 import { readPage, actOnPageRef } from "./pageMap";
+import { getCompanionDesktopStatus, sendCompanionDesktopAction } from "../../services/work/companionClient";
 
 // Constants for result types
 export const RESULT_SCREENSHOT = "screenshot";
@@ -25,6 +26,17 @@ export class ActionHandler {
      * @param {Object} action - The action to perform { name, params }
      * @returns {Promise<Array>} [result, resultType]
      */
+    async sendDesktopAction(action) {
+        const status = await getCompanionDesktopStatus();
+        if (!status.active) throw new Error("Start the visible Windows desktop-control session in Trust5 before asking the agent to control Windows.");
+        const result = await sendCompanionDesktopAction({ action: action.name, ...action.params });
+        if (action.name === "screenshot") {
+            if (!result?.screenshotBase64) throw new Error("Windows did not return a desktop screenshot.");
+            return [result.screenshotBase64, RESULT_SCREENSHOT];
+        }
+        return [JSON.stringify(result), RESULT_TEXT];
+    }
+
     async sendAction(action) {
         let result;
         let resultType;

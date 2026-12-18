@@ -147,6 +147,23 @@ class LLMConnector {
                                 display_width_px: 1024,
                                 display_height_px: 768,
                             },
+
+                            {
+                                name: "windows_desktop",
+                                description: "Control the user's Windows desktop only while the user has explicitly started the visible 10-minute Trust5 desktop-control session. Actions: screenshot, type_text, key, click, move. Use one action at a time and stop if the session is inactive.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        action: { type: "string", enum: ["screenshot", "type_text", "key", "click", "move"] },
+                                        text: { type: "string" },
+                                        key: { type: "string", enum: ["ENTER","TAB","ESC","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","HOME","END","PAGEUP","PAGEDOWN","CTRL_A","CTRL_C","CTRL_V","CTRL_S","CTRL_Z","CTRL_Y","ALT_F4","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"] },
+                                        x: { type: "integer", minimum: 0, maximum: 10000 },
+                                        y: { type: "integer", minimum: 0, maximum: 10000 }
+                                    },
+                                    required: ["action"]
+                                }
+                            },
+
                         ],
                         messages: modifiedConversation,
                         betas: ["computer-use-2025-01-24"],
