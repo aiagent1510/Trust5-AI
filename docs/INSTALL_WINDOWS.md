@@ -10,7 +10,7 @@ This bundle contains the Chrome extension, the local Windows Companion and the o
 4. Choose **Load unpacked** and select the `Chrome-Extension` folder.
 5. Copy the 32-character extension ID shown on the Trust5 card.
 
-Chrome requires the user to load an unpacked extension unless Trust5 is distributed through the Chrome Web Store. This bundle does not silently install browser extensions.
+Chrome requires an extracted folder for **Load unpacked**; do not select a ZIP file. For Chrome Web Store Developer Dashboard submission, upload the separate `Trust5-Chrome-Extension.zip` artifact named `trust5-chrome-webstore-upload`. Do not upload the all-in-one `trust5-installable-bundle` artifact: that is a nested installer bundle containing the extension, Windows Companion and Live Voice server. This bundle does not silently install browser extensions.
 
 ## 2. Install the Windows Companion
 
@@ -51,3 +51,12 @@ The installer registers a scheduled task to start the Companion when you sign in
 - Workspace browsing is read-only unless you explicitly stage and apply a reviewed single-file edit. Maintenance runs only the allowlisted npm checks after you click the corresponding button or explicitly ask the Autopilot agent; it does not execute arbitrary commands or automatically deploy code. Queue agents can stage edit proposals, but cannot apply them without separate user approval.
 - Chrome may suspend extension workers. The Companion can run while Chrome is closed, but not while Windows or the Companion is stopped.
 - Cloud model and Live Voice usage may incur provider charges. No provider offers unlimited free usage by default.
+
+
+## Which download should I use?
+
+- **Chrome Web Store upload:** download the single-file artifact named `trust5-chrome-webstore-upload` and upload `Trust5-Chrome-Extension.zip` in the Chrome Web Store Developer Dashboard. The ZIP has `manifest.json` at its root.
+- **Chrome Developer Mode / Load unpacked:** download and extract `trust5-chrome-webstore-upload`, then select the extracted folder containing `manifest.json`; alternatively use the extracted `Trust5/Chrome-Extension` folder from the all-in-one bundle.
+- **Full Windows installation:** download `trust5-installable-bundle`, extract the outer artifact ZIP, then extract `Trust5-Installer-Bundle.zip` inside it. Follow this document from the resulting `Trust5` folder.
+
+The CI packaging check verifies Manifest V3 and every local file referenced by the manifest before producing the Chrome ZIP. A passing CI check verifies archive structure; final Chrome Web Store acceptance and browser installation still need to be confirmed in the target Chrome account/device.
