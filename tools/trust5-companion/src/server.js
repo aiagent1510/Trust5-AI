@@ -3,11 +3,13 @@ const crypto = require("node:crypto");
 const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
+const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
+const MAX_WORKSPACE_CHANGE_BODY = 1024 * 1024 + 12000;
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
@@ -26,11 +28,11 @@ function authorized(req, token = TOKEN) {
     const supplied = Buffer.from(match[1]); const expected = Buffer.from(token);
     return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 }
-async function bodyJson(req) {
+async function bodyJson(req, maxBytes = MAX_BODY) {
     let raw = "";
     for await (const chunk of req) {
         raw += chunk;
-        if (Buffer.byteLength(raw, "utf8") > MAX_BODY) throw codedError("Request body too large.", "BODY_TOO_LARGE");
+        if (Buffer.byteLength(raw, "utf8") > maxBytes) throw codedError("Request body too large.", "BODY_TOO_LARGE");
     }
     if (!raw) return {};
     const parsed = JSON.parse(raw);
@@ -45,6 +47,7 @@ function createServer(options = {}) {
     const getConfig = options.workerConfig || getWorkerConfig;
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;
+    const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
@@ -84,6 +87,23 @@ function createServer(options = {}) {
                 const workspaces = await getWorkspaces(workspaceOptions);
                 const file = await readWorkspaceFile(workspaces, decodeURIComponent(workspaceFileMatch[1]), query.get("path") || "");
                 return send(res, 200, { file }, origin, extensionId);
+            }
+
+            const proposalMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/proposals$/.exec(req.url.split("?")[0]);
+            if (req.method === "POST" && proposalMatch) {
+                const body = await bodyJson(req, MAX_WORKSPACE_CHANGE_BODY);
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const proposal = await workspaceChanges.propose(workspaces, decodeURIComponent(proposalMatch[1]), String(body.path || ""), body.content);
+                return send(res, 202, { proposal }, origin, extensionId);
+            }
+            const proposalActionMatch = /^\\/v1\\/workspace-proposals\\/([^/]+)\\/(apply|rollback|discard)$/.exec(req.url.split("?")[0]);
+            if (req.method === "POST" && proposalActionMatch) {
+                const action = proposalActionMatch[2];
+                const id = decodeURIComponent(proposalActionMatch[1]);
+                if (action === "discard") return send(res, 200, { discarded: workspaceChanges.discard(id) }, origin, extensionId);
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const result = action === "apply" ? await workspaceChanges.apply(workspaces, id) : await workspaceChanges.rollback(workspaces, id);
+                return send(res, 200, { result }, origin, extensionId);
             }
             if (req.method === "POST" && req.url === "/v1/maintenance/run") {
                 const body = await bodyJson(req);

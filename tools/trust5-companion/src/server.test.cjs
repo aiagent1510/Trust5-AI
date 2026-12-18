@@ -164,3 +164,22 @@ test("maintenance endpoint runs only the allowlisted project checks", async (t) 
     const response = await fetch(base + "/v1/maintenance/run", { method: "POST", headers, body: JSON.stringify({ workspaceId: "workspace-0", check: "arbitrary-command" }) });
     assert.equal(response.status, 403);
 });
+
+test("workspace edits require preview, apply with backup, and rollback safely", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-api-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Original content");
+    const base = await withServer(t, { workspaceRoots: [root], workspaceChangeOptions: { backupDir } });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const proposalResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "notes.md", content: "Updated content" }) });
+    assert.equal(proposalResponse.status, 202);
+    const proposal = (await proposalResponse.json()).proposal;
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
+    const applied = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/apply", { method: "POST", headers, body: "{}" });
+    assert.equal((await applied.json()).result.applied, true);
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Updated content");
+    const rolledBack = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/rollback", { method: "POST", headers, body: "{}" });
+    assert.equal((await rolledBack.json()).result.rolledBack, true);
+    assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
+});
