@@ -36,6 +36,9 @@ export class ActionHandler {
                 break;
             case "read_file":
                 result = await readCompanionWorkspaceFile(String(params.workspaceId || ""), String(params.path || ""));
+                if (result?.content && result.content.length > 40000) {
+                    result = { ...result, originalLength: result.content.length, content: result.content.slice(0, 40000), truncated: true };
+                }
                 break;
             case "propose_edit":
                 result = await proposeCompanionWorkspaceChange(String(params.workspaceId || ""), String(params.path || ""), String(params.content || ""));
