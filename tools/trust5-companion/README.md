@@ -30,7 +30,7 @@ Invoke-RestMethod http://127.0.0.1:43127/v1/tasks -Headers $headers
 
 Run `install-startup.ps1` from PowerShell. It creates a random 256-bit bearer token in the current Windows user's environment and registers a Task Scheduler logon task. Sign out and back in, or start **Trust5 Windows Companion** in Task Scheduler.
 
-The extension includes a Windows Companion pairing panel. During installation, enter the 32-character extension ID shown by `chrome://extensions` so the service can allow only that exact extension origin. Copy the generated token from the Windows user environment into Trust5 Settings > Windows Companion pairing. The scheduled task reads the user environment after the next sign-in. This pairs task storage and controls only; it does not make AI tasks execute in the background.
+The extension includes a Windows Companion pairing panel. During installation, enter the 32-character extension ID shown by `chrome://extensions` so the service can allow only that exact extension origin. Copy the generated token from the Windows user environment into Trust5 Settings > Windows Companion pairing. The scheduled task reads the user environment after the next sign-in. This pairs task storage and controls only; it does not make AI tasks execute in the background. The Companion currently persists and controls queue records only. It does not run an AI model, schedule autonomous task execution, or continue AI work while Chrome is closed.
 
 ## Current capabilities
 

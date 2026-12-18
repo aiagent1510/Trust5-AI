@@ -60,7 +60,7 @@ function createServer(options = {}) {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"] }, origin, extensionId);
+                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"], taskExecution: "not-implemented", alwaysOnWorker: false }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);

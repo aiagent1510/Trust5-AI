@@ -45,6 +45,9 @@ test("extension origin is allowlisted and receives CORS headers", async (t) => {
     const allowed = await fetch(base + "/v1/health", { headers: { Origin: origin } });
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+    const health = await allowed.json();
+    assert.equal(health.taskExecution, "not-implemented");
+    assert.equal(health.alwaysOnWorker, false);
     const denied = await fetch(base + "/v1/health", { headers: { Origin: "https://evil.example" } });
     assert.equal(denied.status, 403);
 });

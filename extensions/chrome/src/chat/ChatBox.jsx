@@ -11,7 +11,7 @@ import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { startListening, stopListening } from "../services/voice/voiceManager";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
-import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
+import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories, importMemories } from "../services/memory/memoryStore";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
@@ -51,6 +51,8 @@ const ChatBox = ({
     const [memoryDraft, setMemoryDraft] = useState("");
     const [memoryEntries, setMemoryEntries] = useState([]);
     const [memoryEnabled, setMemoryEnabled] = useState(false);
+    const [memoryEditingId, setMemoryEditingId] = useState("");
+    const [memoryNotice, setMemoryNotice] = useState("");
     const [hasApiKeys, setHasApiKeys] = useState(null);
     const [knowledgeMode, setKnowledgeMode] = useState(false);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
@@ -93,6 +95,7 @@ const ChatBox = ({
     const modelPickerRef = useRef(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const folderInputRef = useRef(null);
+    const memoryImportRef = useRef(null);
     const sketchCanvasRef = useRef(null);
     const sketchDrawingRef = useRef(null);
     const isTyping = inputValue.trim().length > 0;
@@ -333,17 +336,74 @@ const ChatBox = ({
     const saveMemoryNote = async () => {
         if (!memoryDraft.trim()) return;
         try {
-            await addMemory(memoryDraft);
+            if (memoryEditingId) await updateMemory(memoryEditingId, memoryDraft);
+            else await addMemory(memoryDraft);
             setMemoryDraft("");
+            setMemoryEditingId("");
+            setMemoryNotice(memoryEditingId ? "Memory note updated." : "Memory note saved.");
             await refreshMemories();
         } catch (error) {
-            window.alert("Could not save memory: " + error.message);
+            setMemoryNotice("Could not save memory: " + error.message);
+        }
+    };
+
+    const editMemoryNote = (item) => {
+        setMemoryEditingId(item.id);
+        setMemoryDraft(item.content);
+        setMemoryNotice("Editing saved note. Save changes or cancel.");
+    };
+
+    const exportMemoryBackup = async () => {
+        try {
+            const memories = await listMemories();
+            const backup = { format: "trust5-memory-backup-v1", exportedAt: new Date().toISOString(), memories };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = "trust5-memory-backup.json";
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+            setMemoryNotice("Memory backup exported. The file contains your saved notes; keep it private.");
+        } catch (error) {
+            setMemoryNotice("Could not export memory: " + error.message);
+        }
+    };
+
+    const importMemoryBackup = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        try {
+            if (file.size > 2 * 1024 * 1024) throw new Error("Memory backup must be 2 MB or smaller.");
+            const result = await importMemories(JSON.parse(await file.text()));
+            await refreshMemories();
+            setMemoryNotice("Imported " + result.added + " notes; skipped " + result.skipped + " duplicates.");
+        } catch (error) {
+            setMemoryNotice("Could not import memory backup: " + error.message);
+        } finally {
+            event.target.value = "";
+        }
+    };
+
+    const removeAllMemoryNotes = async () => {
+        if (!window.confirm("Delete every saved Trust5 memory note from this Chrome profile? This cannot be undone unless you exported a backup.")) return;
+        try {
+            await deleteAllMemories();
+            setMemoryEntries([]);
+            setMemoryDraft("");
+            setMemoryEditingId("");
+            setMemoryNotice("All local memory notes deleted.");
+        } catch (error) {
+            setMemoryNotice("Could not delete memory notes: " + error.message);
         }
     };
 
     const removeMemoryNote = async (memoryId) => {
         try {
             await deleteMemory(memoryId);
+            if (memoryEditingId === memoryId) { setMemoryEditingId(""); setMemoryDraft(""); }
             await refreshMemories();
         } catch (error) {
             window.alert("Could not remove memory: " + error.message);
@@ -1009,8 +1069,19 @@ const ChatBox = ({
                 <label className="trust5-memory-toggle"><input type="checkbox" checked={memoryEnabled} onChange={(e) => toggleMemoryUse(e.target.checked)} /> Use relevant notes in assistant answers</label>
                 <p>Stored locally in this Chrome profile and not encrypted at rest. Do not save passwords or API keys.</p>
                 <textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="Add a preference, project detail or instruction you want Trust5 to remember…" />
-                <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>Save memory note</button>
-                {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
+                <div className="trust5-panel-actions">
+                    <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>{memoryEditingId ? "Save changes" : "Save memory note"}</button>
+                    {memoryEditingId && <button type="button" onClick={() => { setMemoryEditingId(""); setMemoryDraft(""); setMemoryNotice(""); }}>Cancel edit</button>}
+                </div>
+                {memoryNotice && <p role="status">{memoryNotice}</p>}
+                <div className="trust5-panel-actions">
+                    <button type="button" onClick={exportMemoryBackup}>Export backup</button>
+                    <button type="button" onClick={() => memoryImportRef.current?.click()}>Import backup</button>
+                    {memoryEntries.length > 0 && <button type="button" onClick={removeAllMemoryNotes}>Delete all</button>}
+                    <input ref={memoryImportRef} type="file" accept="application/json,.json" hidden onChange={importMemoryBackup} />
+                </div>
+                <p>Backups contain your saved notes. Review the file before sharing it; never store passwords, API keys or sensitive page contents in memory.</p>
+                {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><span className="trust5-task-actions"><button type="button" onClick={() => editMemoryNote(item)} title="Edit memory note">Edit</button><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></span></li>)}</ul>}
             </div>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {goalText && !goalOpen && <div className="trust5-goal-chip" role="status">

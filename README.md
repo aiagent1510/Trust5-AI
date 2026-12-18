@@ -19,7 +19,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Tab-scoped conversations ignore stale async loads and stop active work when you switch target tabs, preventing cross-tab reply leakage.
 - Permission-based Screen Vision: the user starts Chrome's native screen chooser, sees a local preview and persistent Stop sharing control, and manually sends a still frame to the active vision-capable model. No audio or automatic frame streaming is captured; screenshots are not saved in chat history, and image requests never automatically fail over to another provider.
 - Assistant conversations persisted separately by browser tab.
-- Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
+- Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval, per-note editing/deletion, delete-all, and explicit JSON backup import/export.
 - A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives. Imports are limited to 25 MB per file, 200 PDF pages, 100 ZIP entries, 15 MB per expanded ZIP entry, 50 MB total expanded archive data, and 2 MB of extracted text.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
@@ -105,7 +105,7 @@ The helper requires Node.js 18+, an OpenAI API key with GPT-Live access, and the
 
 ## Local Memory
 
-Memory notes are created only when the user explicitly adds them in the Memory panel. They remain in the local Chrome profile's IndexedDB store and are not uploaded as a library or profile sync service. When **Use relevant notes in assistant answers** is enabled, matching notes are included in the prompt sent to the selected AI provider. Delete individual notes in the panel or disable retrieval in settings. Memory data is not currently encrypted at rest.
+Memory notes are created only when the user explicitly adds them in the Memory panel. They remain in the local Chrome profile's IndexedDB store and are not uploaded as a library or profile sync service. When **Use relevant notes in assistant answers** is enabled, matching notes are included in the prompt sent to the selected AI provider. Notes can be edited or deleted individually; Delete all is available in the panel. Export creates a JSON backup containing the notes, and import merges notes while skipping duplicate content. Keep exported backups private: memory data is not encrypted at rest. Do not save passwords, API keys, payment data, authentication cookies or sensitive page contents as memories.
 
 ## Security and privacy notes
 
