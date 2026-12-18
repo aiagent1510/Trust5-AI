@@ -16,7 +16,7 @@ if ([string]::IsNullOrWhiteSpace($token) -or $token.Length -lt 32) {
     $bytes = New-Object byte[] 32
     $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    $token = [Convert]::ToHexString($bytes)
+    $token = ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
     [Environment]::SetEnvironmentVariable("TRUST5_COMPANION_TOKEN", $token, "User")
 }
 $endpoint = Read-Host "OpenAI-compatible model endpoint [http://127.0.0.1:11434/v1]"

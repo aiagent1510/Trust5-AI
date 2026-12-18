@@ -63,3 +63,10 @@ jobs:
           node-version: 24
       - name: Test Windows Companion on Windows
         run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: Parse Windows installer script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/trust5-companion/install-startup.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
