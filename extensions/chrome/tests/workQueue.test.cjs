@@ -54,3 +54,32 @@ test("queue normalization rejects malformed entries and bounds history", () => {
     assert.equal(normalized.length, 100);
     assert.equal(normalized[0].id, "id-5");
 });
+
+test("project history shares only completed results from the selected project", () => {
+    const { buildProjectHistoryContext } = require("../src/services/work/workQueueUtils.cjs");
+    const tasks = [
+        { projectId: "p1", status: "completed", instruction: "Build API", result: "API built", completedAt: 10 },
+        { projectId: "p2", status: "completed", instruction: "Other project", result: "Private unrelated result", completedAt: 30 },
+        { projectId: "p1", status: "running", instruction: "Current task", result: "Should not appear", completedAt: 40 },
+        { projectId: "p1", status: "completed", instruction: "Write tests", result: "All tests passed", completedAt: 20 },
+    ];
+    const context = buildProjectHistoryContext(tasks, "p1");
+    assert.match(context, /Build API/);
+    assert.match(context, /All tests passed/);
+    assert.doesNotMatch(context, /Other project|Private unrelated|Should not appear/);
+    assert.ok(context.indexOf("Build API") < context.indexOf("Write tests"));
+    assert.equal(buildProjectHistoryContext(tasks, "missing"), "");
+});
+
+test("project history redacts credential-like values and respects its size limit", () => {
+    const { buildProjectHistoryContext } = require("../src/services/work/workQueueUtils.cjs");
+    const tasks = [{
+        projectId: "p1", status: "completed", completedAt: 1,
+        instruction: "Use api_key=super-secret-value",
+        result: "Done sk-12345678901234567890 and https://example.test/?token=abc123",
+    }];
+    const context = buildProjectHistoryContext(tasks, "p1", { maxChars: 1000 });
+    assert.match(context, /REDACTED/);
+    assert.doesNotMatch(context, /super-secret-value|sk-12345678901234567890|token=abc123/);
+    assert.ok(context.length <= 1100);
+});

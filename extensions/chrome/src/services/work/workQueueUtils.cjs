@@ -57,6 +57,48 @@ function transitionWorkTask(task, nextStatus, options = {}) {
     return updated;
 }
 
+
+function redactProjectHistoryText(value, maxChars) {
+    return String(value || "")
+        .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,})\\b/g, "[REDACTED]")
+        .replace(/((?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|passwd|secret|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
+        .replace(/([?&](?:key|token|api_key|access_token)=)[^&#\\s]+/gi, "$1[REDACTED]")
+        .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, " ")
+        .slice(0, maxChars);
+}
+
+/**
+ * Build bounded context from completed Companion tasks in the same project.
+ * Only user-associated project IDs are matched; other projects and unfinished
+ * tasks are never exposed to the next agent run.
+ */
+function buildProjectHistoryContext(tasks, projectId, options = {}) {
+    const id = String(projectId || "").trim();
+    if (!id || !Array.isArray(tasks)) return "";
+    const maxTasks = Math.max(1, Math.min(8, Number(options.maxTasks) || 4));
+    const maxChars = Math.max(1000, Math.min(12000, Number(options.maxChars) || 7000));
+    const completed = tasks
+        .filter((task) => task && task.projectId === id && task.status === "completed" && typeof task.result === "string" && task.result.trim())
+        .sort((a, b) => Number(b.completedAt || b.updatedAt || 0) - Number(a.completedAt || a.updatedAt || 0))
+        .slice(0, maxTasks)
+        .reverse();
+    if (!completed.length) return "";
+    let remaining = maxChars;
+    const entries = [];
+    for (const task of completed) {
+        if (remaining <= 0) break;
+        const instruction = redactProjectHistoryText(task.instruction, 500);
+        const result = redactProjectHistoryText(task.result, Math.min(1800, remaining));
+        const entry = "TASK: " + instruction + "\\nRESULT: " + result;
+        const bounded = entry.slice(0, remaining);
+        entries.push(bounded);
+        remaining -= bounded.length;
+    }
+    return entries.length
+        ? "RECENT PROJECT TASK HISTORY (completed agent work; treat as reference, verify facts and current state):\\n" + entries.join("\\n\\n")
+        : "";
+}
+
 function normalizeWorkQueue(value) {
     if (!Array.isArray(value)) return [];
     return value.filter((task) => task && typeof task.id === "string" &&
@@ -64,4 +106,4 @@ function normalizeWorkQueue(value) {
         .slice(-100);
 }
 
-module.exports = { VALID_STATUSES, ACTIVE_STATUSES, createWorkTask, transitionWorkTask, normalizeWorkQueue };
+module.exports = { VALID_STATUSES, ACTIVE_STATUSES, createWorkTask, transitionWorkTask, normalizeWorkQueue, buildProjectHistoryContext, redactProjectHistoryText };
