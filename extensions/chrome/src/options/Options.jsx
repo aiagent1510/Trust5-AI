@@ -12,6 +12,7 @@ import { GeminiLiveClient } from "../services/voice/geminiLiveClient";
 import backup from "../services/storage/backup.js";
 import { discoverModels } from "../services/ai/networkDiscovery.js";
 import usageTracker from "../services/ai/usageTracker.js";
+import { scoutProfiles, freeOptions } from "../services/ai/providerScout.cjs";
 
 const defaults = {
     provider: "ollama",
@@ -87,6 +88,8 @@ export default function Options() {
     const [networkBusy, setNetworkBusy] = useState(false);
     const [usageSummary, setUsageSummary] = useState(null);
     const [usageResetting, setUsageResetting] = useState(false);
+    const [scoutResults, setScoutResults] = useState(null);
+    const [scoutMessage, setScoutMessage] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -282,6 +285,29 @@ export default function Options() {
         finally { setUsageResetting(false); }
     };
 
+    const runScout = () => {
+        setScoutResults(scoutProfiles(modelProfiles, keys));
+        setScoutMessage(modelProfiles.length
+            ? "Scanned " + modelProfiles.length + " saved profile(s). Key values are never displayed or logged."
+            : "No saved model profiles yet. Add a profile or choose a free/local option below.");
+    };
+
+    const addFreeProfile = (provider) => {
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const profile = createModelProfile(provider, id, "Free " + getProviderLabel(provider));
+        setModelProfiles((current) => [...current, profile]);
+        update("activeModelProfileId", id);
+        update("provider", provider);
+        setModels([]);
+        setPullStatus("");
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setScoutResults(null);
+        setScoutMessage((providerRequiresApiKey(provider)
+            ? "Added a " + getProviderLabel(provider) + " profile. Add its free credential in API keys, then discover/test and save. "
+            : "Added a local " + getProviderLabel(provider) + " profile. Start the server, discover models, test and save. ") +
+            "Free-tier limits and terms change — verify them with the provider.");
+    };
+
     const updateModelProfile = (profileId, patch) => {
         setModelProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, ...patch } : profile));
         if (profileId === settings.activeModelProfileId && patch.provider) update("provider", patch.provider);
@@ -468,11 +494,12 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                     <button type="button" className={activeSettingsSection === "advanced" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("advanced")}>Advanced · Swarm &amp; Data</button>
+                    <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Provider scout &amp; free</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "voice" ? "Voice & Memory" : "Advanced · Swarm & Data"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "voice" ? "Configure spoken responses, live voice, saved memory and response generation." : "Configure swarm defaults, export/restore backups, discover local model servers and view AI usage."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "scout" ? "Provider scout & free" : activeSettingsSection === "voice" ? "Voice & Memory" : "Advanced · Swarm & Data"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "scout" ? "Scan your saved profiles for local/free options, check credential presence, and add a free or local model without guessing." : activeSettingsSection === "voice" ? "Configure spoken responses, live voice, saved memory and response generation." : "Configure swarm defaults, export/restore backups, discover local model servers and view AI usage."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -601,6 +628,36 @@ export default function Options() {
                     <label>OCR Language(s)</label>
                     <input type="text" value={settings.ocrLanguage || "eng"} onChange={(e) => update("ocrLanguage", e.target.value)} placeholder="eng, eng+fra, eng+spa, etc." />
                     <p className="trust5-footnote">Uses Tesseract language codes (e.g., eng, eng+fra, chi_sim). Additional languages auto-download on first use (~10-20 MB each). Only applies to PDFs with little/no extractable text.</p>
+                </section>
+                </>}
+                {activeSettingsSection === "scout" && <>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Provider scout</h2><p>Classify your saved model profiles as local/free or paid, and whether a required credential is present. Scout output never displays key values.</p></div></div>
+                    <div className="trust5-inline">
+                        <button type="button" className="secondary" onClick={runScout}>Scout my profiles</button>
+                        <button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Manage API keys</button>
+                    </div>
+                    {scoutMessage && <p className="trust5-progress" role="status">{scoutMessage}</p>}
+                    {scoutResults && scoutResults.length > 0 && <table className="trust5-scout-table">
+                        <thead><tr><th>Profile</th><th>Provider</th><th>Tier</th><th>Credential</th><th>Ready</th></tr></thead>
+                        <tbody>{scoutResults.map((entry) => <tr key={entry.provider + ":" + entry.label}>
+                            <td>{entry.label}{entry.model ? <small> · {entry.model}</small> : null}</td>
+                            <td>{getProviderLabel(entry.provider)}</td>
+                            <td><span className={"trust5-badge trust5-badge-" + entry.tier}>{entry.tier === "local-free" ? "local · free" : entry.tier === "free-tier" ? "free tier" : "paid"}</span></td>
+                            <td>{entry.keyNeeded ? (entry.keyPresent ? "saved" : "missing") : "not needed"}</td>
+                            <td>{entry.ready ? "yes" : "no"}</td>
+                        </tr>)}</tbody>
+                    </table>}
+                    {!scoutResults && <p className="trust5-footnote">No scout results yet. Run the scout on your saved profiles.</p>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Free &amp; local options</h2><p>Local servers need no key. Free-tier cloud services require your own free credential; limits and terms change. Adding a profile does not add a key.</p></div></div>
+                    <ul className="trust5-scout-options">
+                        {freeOptions().map((option) => <li key={option.provider}>
+                            <div><strong>{option.label}</strong><small>{option.local ? "Local · no key" : option.freeTier ? "Free tier · bring your own key" : "Check pricing"}</small><small>{option.note}</small></div>
+                            <button type="button" className="secondary" onClick={() => addFreeProfile(option.provider)}>Add profile</button>
+                        </li>)}
+                    </ul>
                 </section>
                 </>}
                 {activeSettingsSection === "advanced" && <>

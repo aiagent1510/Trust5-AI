@@ -101,3 +101,16 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions button{flex:1}
 }
 .trust5-hidden-input{display:none!important}
+.trust5-scout-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+.trust5-scout-table th,.trust5-scout-table td{text-align:left;padding:7px 8px;border-bottom:1px solid #e3e6e9;vertical-align:top}
+.trust5-scout-table thead th{background:#f5f6f8;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#555}
+.trust5-scout-table td small{display:block;color:#6b727a;font-size:11px}
+.trust5-badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:600;white-space:nowrap}
+.trust5-badge-local-free{background:#e6f4ea;color:#1e6b33}
+.trust5-badge-free-tier{background:#e8f0fe;color:#174ea6}
+.trust5-badge-paid{background:#fdecea;color:#b3261e}
+.trust5-scout-options{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.trust5-scout-options li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid #e3e6e9;border-radius:7px}
+.trust5-scout-options li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.trust5-scout-options li small{font-size:11px;color:#6b727a;line-height:1.4}
+.trust5-scout-options li>button{flex:0 0 auto}
