@@ -141,7 +141,7 @@ This is an on-demand hosted job, not an always-awake coding process. The Windows
 
 ## Correct Chrome download
 
-GitHub Actions produces a dedicated `trust5-chrome-webstore-upload` artifact containing `Trust5-Chrome-Extension.zip`. This is the single ZIP for Chrome Web Store submission and has `manifest.json` at its archive root. For **Load unpacked**, extract that ZIP first and select the extracted directory containing `manifest.json`. Do not select the ZIP itself or the outer all-in-one installer artifact. The all-in-one artifact is for installing the extension together with the Windows Companion and optional Live Voice server.
+GitHub Actions produces a dedicated `trust5-chrome-webstore-upload` artifact from the built extension directory. The downloaded artifact ZIP itself is the Chrome Web Store upload and has `manifest.json` at its archive root. For **Load unpacked**, extract that ZIP first and select the extracted directory containing `manifest.json`. Do not select the ZIP itself or the outer all-in-one installer artifact. The all-in-one artifact is for installing the extension together with the Windows Companion and optional Live Voice server.
 
 
 ## Encrypted settings and project backup
