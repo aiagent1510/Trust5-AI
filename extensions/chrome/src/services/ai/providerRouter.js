@@ -61,7 +61,7 @@ function localConnectionError(label, url, cause) {
 const OPENAI_COMPATIBLE_PROVIDERS = new Set(getProvidersByFamily("openai-compatible"));
 const KEY_REQUIRED_COMPATIBLE_PROVIDERS = new Set(getKeyRequiredProviders().filter((provider) => OPENAI_COMPATIBLE_PROVIDERS.has(provider)));
 function compatibleKeyName(provider) { return provider === "openai" ? "openai" : provider === "zai" ? "zai" : provider === "openai-compatible" || provider === "lmstudio" ? "openai_compatible" : provider; }
-function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API", opencode: "OpenCode Zen", ovhcloud: "OVHcloud AI Endpoints", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
+function compatibleLabel(provider) { return ({ openai: "OpenAI", zai: "Z.ai", openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", arena: "Arena API", opencode: "OpenCode Zen", ovhcloud: "OVHcloud AI Endpoints", huggingface: "Hugging Face Inference", lmstudio: "LM Studio" })[provider] || "OpenAI-compatible provider"; }
 
 async function preference(key) {
     const value = await storageManager.getValue(PREF, key);
@@ -476,39 +476,56 @@ async function consumeProviderStream(response, provider, onChunk, label, protoco
 const PROVIDER_COOLDOWN_MS = 60 * 1000;
 const providerCooldowns = new Map();
 
-async function isProviderConfigured(provider, settings) {
-    if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
+async function isProviderConfigured(provider, settings, profile = null) {
+    const profileId = profile?.id || settings.activeModelProfileId;
+    if (provider === "ollama") return Boolean(String(profile?.baseUrl || settings.ollamaBaseUrl || "").trim() && String(profile?.model || settings.model || "").trim());
     if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
-        const key = await apiKey(compatibleKeyName(provider), settings.activeModelProfileId);
-        const profile = settings.compatibleEndpoints?.[provider];
-        const baseUrl = provider === "zai" ? settings.zaiBaseUrl : profile?.baseUrl || settings.openaiBaseUrl;
-        const model = provider === "zai" ? settings.zaiModel : profile?.model ?? settings.openaiModel;
+        const key = await apiKey(compatibleKeyName(provider), profileId);
+        const configured = settings.compatibleEndpoints?.[provider];
+        const baseUrl = profile?.baseUrl || (provider === "zai" ? settings.zaiBaseUrl : configured?.baseUrl || settings.openaiBaseUrl);
+        const model = profile?.model || (provider === "zai" ? settings.zaiModel : configured?.model ?? settings.openaiModel);
         return Boolean(String(baseUrl || "").trim() && String(model || "").trim() && (!KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) || key));
     }
-    if (provider === "anthropic") return Boolean(await apiKey("anthropic"));
-    if (provider === "gemini") return Boolean(await apiKey("gemini"));
+    if (provider === "anthropic") return Boolean(String(profile?.model || settings.anthropicModel || "").trim() && await apiKey("anthropic", profileId));
+    if (provider === "gemini") return Boolean(String(profile?.model || settings.geminiModel || "").trim() && await apiKey("gemini", profileId));
     return false;
+}
+
+function applyProfileSettings(settings, profile) {
+    if (!profile) return settings;
+    settings.provider = profile.provider;
+    settings.activeModelProfileId = profile.id;
+    if (profile.provider === "ollama") { settings.model = profile.model || settings.model; settings.ollamaBaseUrl = profile.baseUrl || settings.ollamaBaseUrl; }
+    else if (profile.provider === "zai") { settings.zaiModel = profile.model || settings.zaiModel; settings.zaiBaseUrl = profile.baseUrl || settings.zaiBaseUrl; }
+    else if (profile.provider === "anthropic") settings.anthropicModel = profile.model || settings.anthropicModel;
+    else if (profile.provider === "gemini") settings.geminiModel = profile.model || settings.geminiModel;
+    else {
+        settings.openaiModel = profile.model || settings.openaiModel;
+        settings.openaiBaseUrl = profile.baseUrl || settings.openaiBaseUrl;
+        settings.compatibleEndpoints = { ...settings.compatibleEndpoints, [profile.provider]: { ...(settings.compatibleEndpoints?.[profile.provider] || {}), baseUrl: profile.baseUrl || settings.compatibleEndpoints?.[profile.provider]?.baseUrl || settings.openaiBaseUrl, model: profile.model || settings.compatibleEndpoints?.[profile.provider]?.model || settings.openaiModel, protocol: profile.protocol || settings.compatibleEndpoints?.[profile.provider]?.protocol || "chat-completions" } };
+    }
+    return settings;
 }
 
 
 
-async function buildStreamRequest(provider, settings, history, temperature, maxTokens, modelOverride, tools = []) {
+async function buildStreamRequest(provider, settings, history, temperature, maxTokens, modelOverride, tools = [], profile = null) {
     let url;
     const headers = { "Content-Type": "application/json" };
     let body;
     if (provider === "ollama") {
-        url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
-        body = { model: modelOverride || settings.model, messages: ollamaMessages(history), stream: true, options: { temperature, num_predict: maxTokens } };
+        url = trimSlash(profile?.baseUrl || settings.ollamaBaseUrl) + "/api/chat";
+        body = { model: modelOverride || profile?.model || settings.model, messages: ollamaMessages(history), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
         const isZai = provider === "zai";
-        const key = await apiKey(compatibleKeyName(provider), settings.activeModelProfileId);
+        const key = await apiKey(compatibleKeyName(provider), profile?.id || settings.activeModelProfileId);
         if (KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) && !key) throw new Error("No " + compatibleLabel(provider) + " API key is configured.");
         const endpointProfile = settings.compatibleEndpoints?.[provider];
-        const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
-        const protocol = endpointProfile?.protocol === "responses" ? "responses" : "chat-completions";
+        const baseUrl = profile?.baseUrl || (isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl);
+        const protocol = (profile?.protocol || endpointProfile?.protocol) === "responses" ? "responses" : "chat-completions";
         url = trimSlash(baseUrl) + (protocol === "responses" ? "/responses" : "/chat/completions");
         if (key) headers.Authorization = "Bearer " + key;
-        const model = modelOverride || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
+        const model = modelOverride || profile?.model || (isZai ? settings.zaiModel : endpointProfile?.model ?? settings.openaiModel);
         if (protocol === "responses") {
             body = buildResponsesRequest({ model, messages: history, maxTokens, temperature, stream: true, tools });
         } else {
@@ -516,21 +533,21 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         }
         return { url, headers, body, protocol };
     } else if (provider === "anthropic") {
-        const key = await apiKey("anthropic", settings.activeModelProfileId);
+        const key = await apiKey("anthropic", profile?.id || settings.activeModelProfileId);
         if (!key) throw new Error("No Anthropic API key is configured.");
         url = "https://api.anthropic.com/v1/messages";
         headers["x-api-key"] = key;
         headers["anthropic-version"] = "2023-06-01";
         headers["anthropic-dangerous-direct-browser-access"] = "true";
         body = {
-            model: modelOverride || settings.anthropicModel, max_tokens: maxTokens, temperature,
+            model: modelOverride || profile?.model || settings.anthropicModel, max_tokens: maxTokens, temperature,
             system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
             messages: anthropicMessages(history), stream: true,
         };
     } else if (provider === "gemini") {
-        const key = await apiKey("gemini", settings.activeModelProfileId);
+        const key = await apiKey("gemini", profile?.id || settings.activeModelProfileId);
         if (!key) throw new Error("No Gemini API key is configured.");
-        const model = modelOverride || settings.geminiModel;
+        const model = modelOverride || profile?.model || settings.geminiModel;
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse";
         headers["x-goog-api-key"] = key;
         body = {
@@ -625,6 +642,8 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     const allowCloud = settings.allowCloudFallback === true;
     const candidates = [primary, ...(enabled ? configuredBackups : [])]
         .filter((provider, index, all) => provider && all.indexOf(provider) === index);
+    const savedProfiles = await storageManager.getValue(KEYS, "modelProfiles").catch(() => []);
+    const profileList = Array.isArray(savedProfiles) ? savedProfiles : [];
     let lastError;
     let pendingSwitch = null;
 
@@ -633,7 +652,13 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         if (index > 0 && primary === "ollama" && provider !== "ollama" && !allowCloud) continue;
         const coolingUntil = providerCooldowns.get(provider) || 0;
         if (index > 0 && coolingUntil > Date.now()) continue;
-        if (index > 0 && !(await isProviderConfigured(provider, settings))) continue;
+        let fallbackProfile = null;
+        if (index > 0) {
+            for (const profile of profileList.filter((item) => item?.provider === provider)) {
+                if (await isProviderConfigured(provider, settings, profile)) { fallbackProfile = profile; break; }
+            }
+            if (!fallbackProfile && !(await isProviderConfigured(provider, settings))) continue;
+        }
 
         // Announce only when a configured backup is actually about to receive the request.
         if (index > 0 && pendingSwitch && typeof overrides.onProviderSwitch === "function") {
@@ -647,7 +672,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             let toolRounds = 0;
             while (true) {
                 if (overrides.signal?.aborted) throw new DOMException("The AI request was cancelled.", "AbortError");
-                const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens, overrides.model, mcpDefinitions);
+                const request = await buildStreamRequest(provider, settings, history, temperature, maxTokens, overrides.model, mcpDefinitions, fallbackProfile);
                 let response;
                 try {
                     response = await fetch(request.url, {

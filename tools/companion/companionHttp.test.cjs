@@ -37,6 +37,7 @@ test("companion API enforces bearer auth and exact extension-origin CORS", async
         const preflight = await fetch(base + "/tasks", { method: "OPTIONS", headers: { Origin: extensionOrigin, "Access-Control-Request-Method": "POST" } });
         assert.equal(preflight.status, 204);
         assert.equal(preflight.headers.get("access-control-allow-origin"), extensionOrigin);
+        assert.match(preflight.headers.get("access-control-allow-methods"), /PUT/);
         const health = await fetch(base + "/health", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
         assert.equal(health.status, 200);
         assert.equal((await health.json()).ok, true);
@@ -45,6 +46,15 @@ test("companion API enforces bearer auth and exact extension-origin CORS", async
         const task = await created.json();
         const stopped = await fetch(base + "/tasks/" + task.id + "/stop", { method: "POST", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
         assert.equal((await stopped.json()).status, "cancelled");
+        const emptyProfile = await fetch(base + "/profile-sync", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
+        assert.equal((await emptyProfile.json()).empty, true);
+        const encryptedSnapshot = { version: 1, updatedAt: "2026-12-19T00:00:00.000Z", iv: "abcdefghijklmnop", ciphertext: "YWJjZGVmZ2hpamtsbW5vcA" };
+        const storedProfile = await fetch(base + "/profile-sync", { method: "PUT", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(encryptedSnapshot) });
+        assert.equal(storedProfile.status, 200);
+        const restoredProfile = await fetch(base + "/profile-sync", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
+        assert.deepEqual(await restoredProfile.json(), encryptedSnapshot);
+        const invalidProfile = await fetch(base + "/profile-sync", { method: "PUT", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ version: 1, iv: "x", ciphertext: "plaintext", updatedAt: "now" }) });
+        assert.equal(invalidProfile.status, 400);
     } finally {
         if (child.exitCode === null) {
             child.kill();

@@ -49,7 +49,7 @@ function hasToolCall(provider, data) {
 async function testModelCapabilities(profile, apiKey = "", options = {}) {
     const target = route(profile);
     if (!String(profile?.model || "").trim()) throw new Error("Choose a model before testing capabilities.");
-    if (["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud"].includes(target.provider) && !apiKey) throw new Error("Add this profile's API key before testing it.");
+    if (["openai", "anthropic", "gemini", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "huggingface"].includes(target.provider) && !apiKey) throw new Error("Add this profile's API key before testing it.");
     const results = { text: "not-run", tools: "not-run", vision: "not-run" };
     const errors = {};
     const started = Date.now();

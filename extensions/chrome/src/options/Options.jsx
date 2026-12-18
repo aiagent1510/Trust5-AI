@@ -29,11 +29,16 @@ import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/cha
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
 import { getGoal, setGoal } from "../services/goal/goalStore";
+import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth } from "../services/work/companionClient";
+import profileSyncCrypto from "../services/storage/profileSync.cjs";
+const { encryptProfileSnapshot, decryptProfileSnapshot } = profileSyncCrypto;
 
 const defaults = {
     provider: "ollama",
     autoFailover: false,
     autoModelRouting: false,
+    profileSyncEnabled: false,
+    profileSyncUpdatedAt: "",
     fallbackProviders: [],
     allowCloudFallback: false,
     model: "gemma4:e4b",
@@ -84,6 +89,7 @@ const providerPresets = {
     arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
     opencode: { label: "OpenCode Zen", baseUrl: "https://opencode.ai/zen/v1", model: "" },
     ovhcloud: { label: "OVHcloud AI Endpoints", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "qwen3-vl-30b-a3b" },
+    huggingface: { label: "Hugging Face Inference · cloud", baseUrl: "https://router.huggingface.co/v1", model: "" },
     "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "" },
 };
 const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
@@ -111,6 +117,7 @@ const keyFields = [
     { key: "arena", label: "Arena API key" },
     { key: "opencode", label: "OpenCode Zen API key" },
     { key: "ovhcloud", label: "OVHcloud AI Endpoints API key" },
+    { key: "huggingface", label: "Hugging Face API token" },
     { key: "openai_compatible", label: "Custom OpenAI-compatible API key (optional)" },
     { key: "elevenlabs", label: "ElevenLabs API key" },
     { key: "companion_token", label: "Local companion pairing token" }
@@ -128,6 +135,7 @@ export default function Options() {
         return () => observer.disconnect();
     }, []);
     const [settings, setSettings] = useState(defaults);
+    const [settingsLoaded, setSettingsLoaded] = useState(false);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -153,6 +161,7 @@ export default function Options() {
     const [profileModels, setProfileModels] = useState({});
     const [freeApiProviders, setFreeApiProviders] = useState([]);
     const [freeApiQuery, setFreeApiQuery] = useState("");
+    const [providerCatalogQuery, setProviderCatalogQuery] = useState("");
     const [freeApiStatus, setFreeApiStatus] = useState("");
     const [freeApiBusy, setFreeApiBusy] = useState(false);
     const [discoveredSpecs, setDiscoveredSpecs] = useState({});
@@ -191,6 +200,7 @@ export default function Options() {
     const [mcpToken, setMcpToken] = useState("");
     const [mcpBusyId, setMcpBusyId] = useState("");
     const [mcpStatus, setMcpStatus] = useState("");
+    const [companionStatus, setCompanionStatus] = useState("");
     const [mcpToolLists, setMcpToolLists] = useState({});
     const [mcpToolArgs, setMcpToolArgs] = useState({});
     const [mcpToolResults, setMcpToolResults] = useState({});
@@ -266,8 +276,10 @@ export default function Options() {
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
+                setSettingsLoaded(true);
             } catch (error) {
                 setStatus("Could not load settings: " + error.message);
+                setSettingsLoaded(true);
             }
         })();
     }, []);
@@ -285,8 +297,9 @@ export default function Options() {
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not select profile: " + error.message })); }
     };
-    const addModelProfile = () => {
-        const provider = newProfileProvider;
+    const addModelProfile = (providerOverride) => {
+        const provider = providerOverride || newProfileProvider;
+        setNewProfileProvider(provider);
         const preset = providerPresets[provider];
         if (!preset) return;
         const id = crypto.randomUUID();
@@ -470,6 +483,11 @@ export default function Options() {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Added as a custom OpenAI-compatible profile. Review the endpoint, add a key only if required, refresh models, then explicitly test the connection." }));
     };
 
+    const visibleProviderCatalog = Object.entries(providerPresets).filter(([id, preset]) => {
+        const query = providerCatalogQuery.trim().toLowerCase();
+        return !query || (id + " " + preset.label + " " + (preset.baseUrl || "") + " " + (preset.model || "")).toLowerCase().includes(query);
+    }).slice(0, 20);
+
     const visibleFreeApiProviders = freeApiProviders.filter((provider) => {
         const query = freeApiQuery.trim().toLowerCase();
         return !query || [provider.name, provider.bestFor, provider.freeTier, ...provider.models].join(" ").toLowerCase().includes(query);
@@ -497,12 +515,24 @@ export default function Options() {
 
     const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
     const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || keys[activeApiKeyName] || "";
+    const pairAndVerifyCompanion = async () => {
+        setCompanionStatus("Requesting Chrome permission for the local Companion…");
+        try {
+            // Start the origin permission request synchronously from this button gesture.
+            await requestCompanionHostPermission(settings.companionBaseUrl);
+            const saved = await save();
+            if (!saved) { setCompanionStatus("Save settings and the pairing token before connecting."); return; }
+            const health = await getCompanionHealth();
+            setCompanionStatus("Companion connected. " + (health.executorConfigured ? "Local worker is configured." : "Pairing works; configure a local Ollama model for Companion tasks."));
+        } catch (error) { setCompanionStatus("Companion connection failed: " + error.message); }
+    };
+
     const save = async () => {
         setBusy(true);
         setStatus("Saving securely…");
         try {
             const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
-            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText), ...(settings.profileSyncEnabled ? { profileSyncUpdatedAt: new Date().toISOString() } : {}) };
             setSettings(settingsToSave);
             await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles);
             for (const [key, value] of Object.entries(settingsToSave)) {
@@ -516,6 +546,19 @@ export default function Options() {
             setKeys(saved);
             setDraftKeys({});
             setStatus("Saved. Your provider and model settings are ready.");
+            if (settingsToSave.profileSyncEnabled) {
+                try {
+                    const token = await storageManager.getValue(C.ApiKeys, "companion_token");
+                    const [preferences, apiKeys] = await Promise.all([storageManager.getCategoryValues(C.Preferences), storageManager.getCategoryValues(C.ApiKeys)]);
+                    delete apiKeys.companion_token;
+                    const snapshot = { version: 1, updatedAt: settingsToSave.profileSyncUpdatedAt, categories: { preferences, apiKeys } };
+                    const encrypted = await encryptProfileSnapshot(snapshot, token, settingsToSave.profileSyncUpdatedAt);
+                    await putCompanionProfileSnapshot(encrypted);
+                    setStatus("Settings and provider keys saved locally and synced as an encrypted snapshot to your local Companion.");
+                } catch (syncError) {
+                    setStatus("Settings were saved locally, but Companion sync failed: " + syncError.message + " Retry Save after reconnecting the Companion.");
+                }
+            }
             return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
@@ -524,6 +567,54 @@ export default function Options() {
             setBusy(false);
         }
     };
+
+    const restoreProfileSync = async () => {
+        if (!window.confirm("Restore the encrypted settings and API-key snapshot from the paired local Companion? This replaces the current preferences and provider keys in this Chrome profile.")) return;
+        try {
+            const token = await storageManager.getValue(C.ApiKeys, "companion_token");
+            const encrypted = await getCompanionProfileSnapshot();
+            if (!encrypted || encrypted.empty) throw new Error("No encrypted snapshot exists on the paired Companion yet. Save once with sync enabled to create one.");
+            const snapshot = await decryptProfileSnapshot(encrypted, token);
+            for (const [storageKey, values] of Object.entries(snapshot.categories || {})) {
+                const category = storageKey === "preferences" ? C.Preferences : storageKey === "apiKeys" ? C.ApiKeys : null;
+                if (!category || !values || typeof values !== "object") continue;
+                for (const [key, value] of Object.entries(values)) {
+                    if (category === C.ApiKeys && key === "companion_token") continue;
+                    await storageManager.setValue(category, key, value);
+                }
+            }
+            setProjectStatus("Encrypted settings restored. Reloading the settings page…");
+            window.location.reload();
+        } catch (error) { setProjectStatus("Could not restore encrypted settings: " + error.message); }
+    };
+
+    const pullNewerProfileSync = async () => {
+        if (!settings.profileSyncEnabled || !keys.companion_token) return;
+        try {
+            const envelope = await getCompanionProfileSnapshot();
+            if (!envelope || envelope.empty) return;
+            const snapshot = await decryptProfileSnapshot(envelope, keys.companion_token);
+            const current = await storageManager.getCategoryValues(C.Preferences);
+            const localTime = Date.parse(current.profileSyncUpdatedAt || "") || 0;
+            const remoteTime = Date.parse(snapshot.updatedAt || "") || 0;
+            if (remoteTime <= localTime) return;
+            for (const [storageKey, values] of Object.entries(snapshot.categories || {})) {
+                const category = storageKey === "preferences" ? C.Preferences : storageKey === "apiKeys" ? C.ApiKeys : null;
+                if (!category || !values || typeof values !== "object") continue;
+                for (const [key, value] of Object.entries(values)) {
+                    if (category === C.ApiKeys && key === "companion_token") continue;
+                    await storageManager.setValue(category, key, value);
+                }
+            }
+            setStatus("Restored a newer encrypted settings snapshot from the paired Companion. Reloading…");
+            window.location.reload();
+        } catch (error) {
+            setStatus("Could not pull encrypted Companion settings; this device’s local settings were left unchanged: " + error.message);
+        }
+    };
+    useEffect(() => {
+        if (settingsLoaded && settings.profileSyncEnabled) pullNewerProfileSync();
+    }, [settingsLoaded]);
 
     const evaluateModelProfiles = async () => {
         if (!modelProfiles.length || rankingBusy) return;
@@ -612,6 +703,28 @@ export default function Options() {
     const saveAssistantGoal = async () => {
         try { setAssistantGoal(await setGoal(assistantGoal)); setProjectStatus("Persistent goal saved locally and will be included in new chat requests."); }
         catch (error) { setProjectStatus("Could not save goal: " + error.message); }
+    };
+
+    const saveModelProfileAndContinue = async () => {
+        const saved = await save();
+        if (!saved) return;
+        const preset = providerPresets[newProfileProvider];
+        if (!preset) return;
+        const nextProfile = {
+            id: crypto.randomUUID(), provider: newProfileProvider,
+            name: (preset.label || newProfileProvider) + " connection",
+            baseUrl: newProfileProvider === "ollama" ? settings.ollamaBaseUrl : newProfileProvider === "zai" ? settings.zaiBaseUrl : settings.compatibleEndpoints?.[newProfileProvider]?.baseUrl || preset.baseUrl || "",
+            model: newProfileProvider === "ollama" ? settings.model : newProfileProvider === "zai" ? settings.zaiModel : settings.compatibleEndpoints?.[newProfileProvider]?.model || preset.model || "",
+            apiKey: "", protocol: "chat-completions",
+        };
+        try {
+            const nextProfiles = [...modelProfiles, nextProfile];
+            await storageManager.setValue(C.ApiKeys, "modelProfiles", nextProfiles);
+            setModelProfiles(nextProfiles);
+            setProfileStatus((current) => ({ ...current, [nextProfile.id]: "Ready to configure. Save this connection when complete." }));
+            setStatus("Saved current settings and added the next model connection row.");
+            requestAnimationFrame(() => document.getElementById("model-profile-" + nextProfile.id)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+        } catch (error) { setStatus("Settings saved, but the next profile could not be created: " + error.message); }
     };
 
     const refreshGrowthInsights = async () => {
@@ -1029,6 +1142,19 @@ export default function Options() {
                 </section>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
+                    <details className="trust5-free-api-directory" open>
+                        <summary>Search provider catalogue · top 20 supported adapters</summary>
+                        <p>Find a built-in provider by name. Cloud pricing and free-tier eligibility change; use the separate free-tier directory or each provider’s current pricing/terms page to verify before use. Custom OpenAI-compatible profiles can connect other services that support that protocol.</p>
+                        <label>Search provider by name<input value={providerCatalogQuery} onChange={(event) => setProviderCatalogQuery(event.target.value)} placeholder="Search OpenAI, Groq, local Ollama…" /></label>
+                        <div className="trust5-free-api-list">{visibleProviderCatalog.map(([id, preset]) => <article key={id} className="trust5-free-api-card"><header><strong>{preset.label}</strong><span>{["ollama", "lmstudio"].includes(id) ? "Local/self-hosted" : "Cloud · check current pricing"}</span></header><small>{preset.baseUrl || "Official provider endpoint"}{preset.model ? " · default model: " + preset.model : ""}</small><div className="trust5-inline"><button type="button" className="secondary" onClick={() => addModelProfile(id)}>Add connection</button><span>Supports the Trust5 adapter listed in Settings.</span></div></article>)}</div>
+                        {visibleProviderCatalog.length === 0 && <p>No supported providers match that search.</p>}
+                    </details>
+                    <details className="trust5-free-api-directory">
+                        <summary>Cloud providers · paid or usage-based pricing</summary>
+                        <p>Search the supported cloud API adapters. This does not guarantee free access; some offer trials or free quotas, but billing terms can change. Check the provider’s current pricing before saving a key or enabling failover.</p>
+                        <label>Search cloud providers<input value={providerCatalogQuery} onChange={(event) => setProviderCatalogQuery(event.target.value)} placeholder="Provider name, e.g. DeepSeek" /></label>
+                        <div className="trust5-free-api-list">{visibleProviderCatalog.filter(([id]) => !["ollama", "lmstudio"].includes(id)).map(([id, preset]) => <article key={id} className="trust5-free-api-card"><header><strong>{preset.label}</strong><span>API pricing varies</span></header><small>{preset.baseUrl || "Provider-managed endpoint"}{preset.model ? " · " + preset.model : ""}</small><button type="button" className="secondary" onClick={() => addModelProfile(id)}>Add cloud connection</button></article>)}</div>
+                    </details>
                     <details className="trust5-free-api-directory">
                         <summary>Browse community-listed free API tiers</summary>
                         <p>Loads provider metadata from <a href="https://github.com/pacocartones/free-llm-api-hub" target="_blank" rel="noreferrer">free-llm-api-hub</a>. “Free” claims and limits are not guaranteed; providers may change terms, require a card, or charge for some usage. Trust5 does not send prompts or API keys while loading this catalogue. Provider calls happen only after you add a profile and explicitly test or send a chat.</p>
@@ -1049,8 +1175,8 @@ export default function Options() {
                         </>}
                     </details>
                     <div className="trust5-model-profiles">
-                        {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
-                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
+                        {modelProfiles.map((profile) => <article id={`model-profile-${profile.id}`} className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
+                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={saveModelProfileAndContinue} disabled={busy}>{busy ? "Saving…" : "Save & add next"}</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
                             <div className="trust5-profile-fields">
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
@@ -1141,7 +1267,12 @@ export default function Options() {
                 </section>
                 <section id="keys" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Local companion pairing</h2><p>Model API keys are configured beside each provider and model. This section is only for pairing the optional local companion service.</p></div></div>
-                    {keyFields.filter((field) => field.key === "companion_token").map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.key === "openai_compatible" ? (settings.provider === "openai-compatible" ? "Custom compatible API key (optional)" : cloudKeyRequiredProviders.has(settings.provider) ? (providerPresets[settings.provider]?.label || "Provider") + " API key" : "Optional local endpoint key") : field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                    {keyFields.filter((field) => field.key === "companion_token").map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                    <label>Local Companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:3216" />
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={pairAndVerifyCompanion} disabled={busy}>Save, authorize & test Companion</button><span role="status">{companionStatus}</span></div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
+                    <p className="trust5-footnote">The Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={restoreProfileSync} disabled={!keys.companion_token}>Restore encrypted snapshot from Companion</button></div>
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>

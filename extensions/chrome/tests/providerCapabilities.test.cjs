@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { PROVIDER_CAPABILITIES, getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = require("../src/services/ai/providerCapabilities.cjs");
 
 test("every supported profile provider advertises its implemented adapter protocol", () => {
-    for (const provider of ["ollama", "lmstudio", "openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "anthropic", "gemini"]) {
+    for (const provider of ["ollama", "lmstudio", "openai", "openai-compatible", "zai", "openrouter", "groq", "deepseek", "mistral", "xai", "together", "fireworks", "cerebras", "perplexity", "arena", "opencode", "ovhcloud", "huggingface", "anthropic", "gemini"]) {
         const capability = getProviderCapabilities(provider);
         assert.ok(capability, `missing capability record for ${provider}`);
         assert.ok(capability.protocol);
@@ -11,7 +11,7 @@ test("every supported profile provider advertises its implemented adapter protoc
         assert.equal(typeof capability.streaming, "boolean");
         assert.ok(capability.models);
     }
-    assert.equal(Object.keys(PROVIDER_CAPABILITIES).length, 19);
+    assert.equal(Object.keys(PROVIDER_CAPABILITIES).length, 20);
 });
 
 test("provider families and auth requirements are derived from capability metadata", () => {

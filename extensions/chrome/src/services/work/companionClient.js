@@ -1,5 +1,8 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
+import companionPermission from "./companionPermission.cjs";
+const { requestCompanionHostPermission } = companionPermission;
+export { requestCompanionHostPermission };
 
 const DEFAULT_URL = "http://127.0.0.1:3216";
 
@@ -34,6 +37,8 @@ async function request(path, { method = "GET", body } = {}) {
 }
 
 export const getCompanionHealth = () => request("/health");
+export const getCompanionProfileSnapshot = () => request("/profile-sync");
+export const putCompanionProfileSnapshot = (snapshot) => request("/profile-sync", { method: "PUT", body: snapshot });
 export const listCompanionTasks = () => request("/tasks");
 export const enqueueCompanionTask = (instruction, priority = 2, mode = "focused") => request("/tasks", { method: "POST", body: { instruction, priority, mode } });
 export const controlCompanionTask = (taskId, action) => {

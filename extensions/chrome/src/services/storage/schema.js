@@ -44,6 +44,7 @@ export const STORAGE_SCHEMA = {
         arena: { description: "Arena API key", defaultValue: "", sensitive: true },
         opencode: { description: "OpenCode Zen API key", defaultValue: "", sensitive: true },
         ovhcloud: { description: "OVHcloud AI Endpoints API key", defaultValue: "", sensitive: true },
+        huggingface: { description: "Hugging Face Inference API token", defaultValue: "", sensitive: true },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",
@@ -80,6 +81,8 @@ export const STORAGE_SCHEMA = {
         chatRetentionDays: { description: "Manual chat retention selection; pruning requires explicit user action", defaultValue: 0, sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         autoModelRouting: { description: "Select a recently tested eligible model for ordinary text requests", defaultValue: false, sensitive: false },
+        profileSyncEnabled: { description: "Sync encrypted settings and provider keys through the paired local Companion", defaultValue: false, sensitive: false },
+        profileSyncUpdatedAt: { description: "Timestamp of the last encrypted settings snapshot", defaultValue: "", sensitive: false },
         modelIntelligenceResults: { description: "Locally saved model capability and reliability evidence", defaultValue: [], sensitive: false },
         activeProjectId: { description: "Currently active Trust5 project", defaultValue: "", sensitive: false },
         assistantGoal: { description: "User-defined persistent assistant goal", defaultValue: "", sensitive: false },

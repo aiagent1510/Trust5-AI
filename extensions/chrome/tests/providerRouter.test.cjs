@@ -403,6 +403,24 @@ test("automatic routing never changes provider for image requests", async () => 
     } finally { global.fetch = original; }
 });
 
+test("quota failover uses the selected backup profile's endpoint, model and saved API key", async () => {
+    const original = global.fetch;
+    const calls = [];
+    global.fetch = async (url, options) => {
+        calls.push({ url: String(url), body: JSON.parse(options.body), headers: options.headers });
+        if (calls.length === 1) return jsonResponse({ error: { message: "quota exceeded" } }, 429);
+        return new Response('data: {"choices":[{"delta":{"content":"backup reply"}}]}\n\ndata: [DONE]\n\n');
+    };
+    const backup = { id: "groq-backup", provider: "groq", model: "groq-model", baseUrl: "https://api.groq.com/openai/v1", apiKey: "profile-groq-key" };
+    const router = loadRouter({ provider: "ollama", autoFailover: true, allowCloudFallback: true, fallbackProviders: ["groq"] }, { modelProfiles: [backup] });
+    try {
+        assert.equal(await router.chatCompletionStream([{ role: "user", content: "write a short summary" }], () => {}), "backup reply");
+        assert.equal(calls[1].url, "https://api.groq.com/openai/v1/chat/completions");
+        assert.equal(calls[1].body.model, "groq-model");
+        assert.equal(calls[1].headers.Authorization, "Bearer profile-groq-key");
+    } finally { global.fetch = original; }
+});
+
 test("Gemini streaming keeps its API key in a header instead of the request URL", async () => {
     const original = global.fetch;
     let request;

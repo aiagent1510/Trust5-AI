@@ -122,6 +122,31 @@ function createQueue({ filePath, now = Date.now }) {
     };
 }
 
+function createProfileSyncStore({ filePath, maxBytes = 5 * 1024 * 1024 }) {
+    let serial = Promise.resolve();
+    return {
+        get: async () => {
+            await serial;
+            try { return JSON.parse(await fs.readFile(filePath, "utf8")); }
+            catch (error) { if (error.code === "ENOENT") return null; throw error; }
+        },
+        put: (envelope) => {
+            const operation = serial.then(async () => {
+                if (!envelope || envelope.version !== 1 || typeof envelope.iv !== "string" || typeof envelope.ciphertext !== "string" || typeof envelope.updatedAt !== "string") throw new Error("Invalid encrypted profile snapshot.");
+                const json = JSON.stringify(envelope);
+                if (Buffer.byteLength(json, "utf8") > maxBytes) throw new Error("Encrypted profile snapshot exceeds the 5 MB limit.");
+                if (!/^[A-Za-z0-9_-]{16,64}$/.test(envelope.iv) || !/^[A-Za-z0-9_-]+$/.test(envelope.ciphertext)) throw new Error("Encrypted profile snapshot has invalid encoding.");
+                const temporary = filePath + ".tmp";
+                await fs.writeFile(temporary, json, { mode: 0o600 });
+                await fs.rename(temporary, filePath);
+                return { version: 1, updatedAt: envelope.updatedAt, ciphertext: envelope.ciphertext, iv: envelope.iv };
+            });
+            serial = operation.catch(() => {});
+            return operation;
+        },
+    };
+}
+
 function createLocalWorker({ queue, baseUrl, model, plannerModel = model, workerModel = model, reviewerModel = model, fetchImpl = fetch, retryDelayMs = 1500 }) {
     const controllers = new Map();
     const roleModels = { planner: plannerModel || model, worker: workerModel || model, reviewer: reviewerModel || model };
@@ -240,6 +265,7 @@ async function start() {
     catch (_) { token = crypto.randomBytes(32).toString("hex"); await fs.writeFile(tokenFile, token, { mode: 0o600, flag: "wx" }); }
     const extensionOrigin = process.env.TRUST5_EXTENSION_ORIGIN;
     const queue = createQueue({ filePath: path.join(dataDir, "tasks.json") });
+    const profileSyncStore = createProfileSyncStore({ filePath: path.join(dataDir, "profile-sync.json") });
     await queue.load();
     const worker = createLocalWorker({
         queue,
@@ -266,12 +292,18 @@ async function start() {
         if (origin && origin !== extensionOrigin) { res.writeHead(403).end(); return; }
         if (origin && extensionOrigin) res.setHeader("Access-Control-Allow-Origin", extensionOrigin);
         res.setHeader("Vary", "Origin");
-        if (req.method === "OPTIONS") { res.writeHead(204, { "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST" }).end(); return; }
+        if (req.method === "OPTIONS") { res.writeHead(204, { "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, PUT" }).end(); return; }
         if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401).end(JSON.stringify({ error: "Unauthorized" })); return; }
         res.setHeader("Content-Type", "application/json");
         try {
             const url = new URL(req.url, "http://127.0.0.1");
             if (req.method === "GET" && url.pathname === "/health") { res.end(JSON.stringify({ ok: true, heartbeat: Date.now(), executorConfigured: Boolean(process.env.TRUST5_OLLAMA_MODEL || process.env.TRUST5_OLLAMA_WORKER_MODEL), teamConfigured: Boolean((process.env.TRUST5_OLLAMA_PLANNER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_WORKER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_REVIEWER_MODEL || process.env.TRUST5_OLLAMA_MODEL)), queued: (await queue.list()).filter((t) => t.status === "queued").length })); return; }
+            if (req.method === "GET" && url.pathname === "/profile-sync") { res.end(JSON.stringify(await profileSyncStore.get() || { empty: true })); return; }
+            if (req.method === "PUT" && url.pathname === "/profile-sync") {
+                let body = ""; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body, "utf8") > 5 * 1024 * 1024) throw new Error("Encrypted profile snapshot exceeds the 5 MB limit."); }
+                const stored = await profileSyncStore.put(JSON.parse(body));
+                res.end(JSON.stringify({ ok: true, version: stored.version, updatedAt: stored.updatedAt })); return;
+            }
             if (req.method === "GET" && url.pathname === "/tasks") { res.end(JSON.stringify(await queue.list())); return; }
             if (req.method === "POST" && url.pathname === "/tasks") {
                 let body = ""; for await (const chunk of req) { body += chunk; if (body.length > 20000) throw new Error("Request too large."); }
@@ -293,4 +325,4 @@ async function start() {
 }
 
 if (require.main === module) start().catch((error) => { console.error(error.message); process.exitCode = 1; });
-module.exports = { createQueue, createLocalWorker };
+module.exports = { createQueue, createLocalWorker, createProfileSyncStore };
