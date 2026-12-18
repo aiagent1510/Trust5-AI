@@ -117,6 +117,13 @@ function createServer(options = {}) {
             }
 
             if (req.method === "GET" && req.url === "/v1/workspace-proposals") return send(res, 200, { proposals: await workspaceChanges.list() }, origin, extensionId);
+            if (req.method === "POST" && req.url === "/v1/workspace-proposals/batch/apply") {
+                const body = await bodyJson(req);
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const result = await workspaceChanges.applyBatch(workspaces, body.proposalIds);
+                return send(res, 200, { result }, origin, extensionId);
+            }
+
             const proposalDetailMatch = new RegExp("^/v1/workspace-proposals/([^/]+)$").exec(req.url.split("?")[0]);
             if (req.method === "GET" && proposalDetailMatch) return send(res, 200, { proposal: await workspaceChanges.get(decodeURIComponent(proposalDetailMatch[1])) }, origin, extensionId);
             const proposalMatch = new RegExp("^/v1/workspaces/([^/]+)/proposals$").exec(req.url.split("?")[0]);

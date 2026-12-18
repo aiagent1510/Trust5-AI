@@ -162,6 +162,19 @@ export async function applyCompanionWorkspaceChange(proposalId) {
     const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/apply", { method: "POST", body: "{}" });
     return result.result || null;
 }
+
+export async function applyCompanionWorkspaceChanges(proposalIds) {
+    if (!Array.isArray(proposalIds) || proposalIds.length < 2 || proposalIds.length > 10) {
+        throw new Error("Choose between 2 and 10 reviewed file changes for a batch.");
+    }
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/batch/apply", {
+        method: "POST",
+        body: JSON.stringify({ proposalIds }),
+    });
+    return result.result || null;
+}
+
 export async function rollbackCompanionWorkspaceChange(proposalId) {
     const { baseUrl, token } = await getPairedCompanionCredentials();
     const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/rollback", { method: "POST", body: "{}" });

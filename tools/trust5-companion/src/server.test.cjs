@@ -263,3 +263,35 @@ test("workspace proposal detail returns a bounded preview without full file cont
     assert.equal(detail.afterPreview, "After");
     assert.equal(Object.hasOwn(detail, "originalContent"), false);
 });
+
+test("authenticated batch apply updates reviewed files together and retains individual rollback backups", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-batch-api-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-batch-api-backup-"));
+    t.after(async () => {
+        await fs.rm(root, { recursive: true, force: true });
+        await fs.rm(backupDir, { recursive: true, force: true });
+    });
+    await fs.writeFile(path.join(root, "one.js"), "const one = 1;");
+    await fs.writeFile(path.join(root, "two.js"), "const two = 2;");
+    const base = await withServer(t, { workspaceRoots: [root], workspaceChangeOptions: { backupDir } });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const firstResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "one.js", content: "const one = 10;" }) });
+    const secondResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "two.js", content: "const two = 20;" }) });
+    const first = (await firstResponse.json()).proposal;
+    const second = (await secondResponse.json()).proposal;
+    const applied = await fetch(base + "/v1/workspace-proposals/batch/apply", {
+        method: "POST", headers, body: JSON.stringify({ proposalIds: [first.id, second.id] })
+    });
+    assert.equal(applied.status, 200);
+    const result = (await applied.json()).result;
+    assert.equal(result.applied, true);
+    assert.equal(result.count, 2);
+    assert.equal(await fs.readFile(path.join(root, "one.js"), "utf8"), "const one = 10;");
+    assert.equal(await fs.readFile(path.join(root, "two.js"), "utf8"), "const two = 20;");
+    const rollbackOne = await fetch(base + "/v1/workspace-proposals/" + first.id + "/rollback", { method: "POST", headers, body: "{}" });
+    const rollbackTwo = await fetch(base + "/v1/workspace-proposals/" + second.id + "/rollback", { method: "POST", headers, body: "{}" });
+    assert.equal((await rollbackOne.json()).result.rolledBack, true);
+    assert.equal((await rollbackTwo.json()).result.rolledBack, true);
+    assert.equal(await fs.readFile(path.join(root, "one.js"), "utf8"), "const one = 1;");
+    assert.equal(await fs.readFile(path.join(root, "two.js"), "utf8"), "const two = 2;");
+});

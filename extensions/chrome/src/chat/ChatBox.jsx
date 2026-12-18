@@ -16,7 +16,7 @@ import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
 import { buildProjectHistoryContext } from "../services/work/workQueueUtils.cjs";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionWorkspaceProposal, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, applyCompanionWorkspaceChanges, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionWorkspaceProposal, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -102,6 +102,7 @@ const ChatBox = ({
     const [computerFileDraft, setComputerFileDraft] = useState("");
     const [computerProposal, setComputerProposal] = useState(null);
     const [computerProposalHistory, setComputerProposalHistory] = useState([]);
+    const [computerBatchReview, setComputerBatchReview] = useState([]);
     const [desktopSession, setDesktopSession] = useState({ active: false, remainingMs: 0 });
     const [desktopText, setDesktopText] = useState("");
     const [desktopKey, setDesktopKey] = useState("ENTER");
@@ -486,6 +487,50 @@ const ChatBox = ({
             setComputerNotice("Review the proposed change below. Nothing is written until you confirm Apply.");
         } catch (error) { setComputerNotice("Could not load edit proposal · " + error.message); }
         finally { setComputerEditBusy(false); }
+    };
+
+
+    const reviewPendingComputerBatch = async () => {
+        const pending = computerProposalHistory
+            .filter((proposal) => proposal.workspaceId === computerWorkspaceId && proposal.status === "pending")
+            .slice(0, 10);
+        if (pending.length < 2) {
+            setComputerNotice("At least two pending proposals in this workspace are needed for a multi-file batch.");
+            return;
+        }
+        setComputerEditBusy(true);
+        try {
+            const details = await Promise.all(pending.map((proposal) => getCompanionWorkspaceProposal(proposal.id)));
+            setComputerBatchReview(details.filter(Boolean));
+            setComputerNotice("Review every file preview below. Nothing is written until you explicitly apply the reviewed batch.");
+        } catch (error) {
+            setComputerNotice("Could not load the pending batch previews · " + error.message);
+        } finally { setComputerEditBusy(false); }
+    };
+
+    const applyReviewedComputerBatch = async (runTestsAfterApply = true) => {
+        if (computerBatchReview.length < 2 || computerEditBusy) return;
+        const ids = computerBatchReview.map((proposal) => proposal.id);
+        if (!window.confirm("Apply all " + ids.length + " reviewed file changes to this workspace? Trust5 will back up every original file and attempt to restore the whole batch if an apply step fails.")) return;
+        setComputerEditBusy(true);
+        try {
+            const result = await applyCompanionWorkspaceChanges(ids);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            setComputerProposal(null);
+            setComputerFile(null);
+            setComputerFileDraft("");
+            setComputerBatchReview([]);
+            setComputerNotice("Applied " + (result?.count || ids.length) + " reviewed file changes. Individual original backups are available in Saved change history.");
+            if (runTestsAfterApply) {
+                const testResult = await runComputerCheck("tests");
+                setComputerNotice(testResult?.success
+                    ? "All " + (result?.count || ids.length) + " file changes applied and project tests passed. Backups are available for rollback."
+                    : "File changes were applied, but project tests did not pass. Review the output and roll back affected files from Saved change history.");
+            }
+        } catch (error) {
+            setComputerNotice("Batch was not applied · " + error.message);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals().catch(() => computerProposalHistory));
+        } finally { setComputerEditBusy(false); }
     };
 
     const rollbackSavedComputerChange = async (proposal) => {
@@ -1491,8 +1536,22 @@ const ChatBox = ({
                 </div>}
 
                 {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).length > 0 && <div className="trust5-project-files">
-                    <div className="trust5-panel-subheading">Saved change history</div>
+                    <div className="trust5-panel-subheading">Saved change history {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId && proposal.status === "pending").length >= 2 && <button type="button" onClick={reviewPendingComputerBatch} disabled={computerEditBusy}>Review pending batch</button>}</div>
                     <ul>{computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).slice(0, 10).map((proposal) => <li key={proposal.id}><span><strong>{proposal.path}</strong><small>{proposal.status} · {new Date(proposal.createdAt).toLocaleString()}</small></span>{proposal.status === "pending" && <button type="button" onClick={() => reviewSavedComputerChange(proposal)} disabled={computerEditBusy}>Review</button>}{proposal.status === "applied" && <button type="button" onClick={() => rollbackSavedComputerChange(proposal)} disabled={computerEditBusy}>Rollback</button>}</li>)}</ul>
+                </div>}
+                {computerBatchReview.length > 0 && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Review multi-file batch · {computerBatchReview.length} files</div>
+                    {computerBatchReview.map((proposal) => <section key={proposal.id} className="trust5-project-files">
+                        <strong>{proposal.path}</strong>
+                        <div><small>Original preview</small><pre className="trust5-computer-file-preview">{String(proposal.beforePreview || "").slice(0, 1200)}</pre></div>
+                        <div><small>Proposed preview</small><pre className="trust5-computer-file-preview">{String(proposal.afterPreview || "").slice(0, 1200)}</pre></div>
+                        {proposal.truncated && <small>Preview clipped for display; full contents are retained for the guarded apply.</small>}
+                    </section>)}
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={() => applyReviewedComputerBatch(true)} disabled={computerEditBusy || !!computerCheckBusy}>Apply all & run tests</button>
+                        <button type="button" onClick={() => applyReviewedComputerBatch(false)} disabled={computerEditBusy}>Apply all without tests</button>
+                        <button type="button" onClick={() => setComputerBatchReview([])} disabled={computerEditBusy}>Cancel batch</button>
+                    </div>
                 </div>}
                 {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
                     <div className="trust5-panel-actions">

@@ -102,6 +102,100 @@ function createWorkspaceChangeManager(options = {}) {
         return { id: proposal.id, path: proposal.relativePath, applied: true, backupAvailable: true, newHash: proposal.proposedHash };
     }
 
+
+    async function applyBatch(workspaces, proposalIds) {
+        await ensureLoaded();
+        if (!Array.isArray(proposalIds) || proposalIds.length < 2 || proposalIds.length > 10) {
+            throw codedError("A maintenance batch must contain between 2 and 10 reviewed proposals.", "VALIDATION_ERROR");
+        }
+        const ids = proposalIds.map((id) => String(id));
+        if (new Set(ids).size !== ids.length) throw codedError("A maintenance batch cannot contain duplicate proposals.", "VALIDATION_ERROR");
+        const items = ids.map((id) => proposals.get(id));
+        if (items.some((item) => !item || item.status !== "pending")) throw codedError("Every batch proposal must still be pending.", "CONFLICT");
+        const workspaceId = items[0].workspaceId;
+        if (items.some((item) => item.workspaceId !== workspaceId)) throw codedError("A maintenance batch can only edit one workspace at a time.", "VALIDATION_ERROR");
+        const relativePaths = items.map((item) => item.relativePath.toLowerCase());
+        if (new Set(relativePaths).size !== relativePaths.length) throw codedError("A maintenance batch cannot edit the same file twice.", "VALIDATION_ERROR");
+        const workspace = workspaces.find((item) => item.id === workspaceId);
+        if (!workspace) throw codedError("Workspace is no longer configured.", "NOT_FOUND");
+
+        const prepared = [];
+        const applied = [];
+        try {
+            for (const proposal of items) {
+                const current = await readWorkspaceFile(workspaces, workspaceId, proposal.relativePath);
+                if (digest(current.content) !== proposal.originalHash) throw codedError("File changed after its preview: " + proposal.relativePath, "CONFLICT");
+                const target = path.resolve(workspace.path, proposal.relativePath);
+                const stat = await fs.lstat(target);
+                if (!stat.isFile() || stat.isSymbolicLink()) throw codedError("Only existing regular files can be edited: " + proposal.relativePath, "FORBIDDEN");
+                const backupPath = path.join(backupDir, proposal.id + ".bak");
+                const tempPath = target + ".trust5-" + proposal.id + ".tmp";
+                const entry = { proposal, target, backupPath, tempPath };
+                await fs.writeFile(backupPath, proposal.originalContent, { flag: "wx", mode: 0o600 });
+                prepared.push(entry);
+                await fs.writeFile(tempPath, proposal.proposedContent, { flag: "wx", mode: 0o600 });
+            }
+
+            // Recheck every file immediately before the first replacement.
+            for (const entry of prepared) {
+                const latest = await readWorkspaceFile(workspaces, workspaceId, entry.proposal.relativePath);
+                if (digest(latest.content) !== entry.proposal.originalHash) {
+                    throw codedError("File changed while the batch was being prepared: " + entry.proposal.relativePath, "CONFLICT");
+                }
+            }
+
+            for (const entry of prepared) {
+                await fs.rename(entry.tempPath, entry.target);
+                applied.push(entry);
+            }
+            const appliedAt = new Date().toISOString();
+            for (const entry of prepared) {
+                entry.proposal.status = "applied";
+                entry.proposal.backupPath = entry.backupPath;
+                entry.proposal.appliedAt = appliedAt;
+            }
+            await persist();
+            return {
+                applied: true,
+                count: prepared.length,
+                results: prepared.map((entry) => ({
+                    id: entry.proposal.id, path: entry.proposal.relativePath,
+                    applied: true, backupAvailable: true, newHash: entry.proposal.proposedHash,
+                })),
+            };
+        } catch (error) {
+            const restoreErrors = [];
+            for (const entry of [...applied].reverse()) {
+                try {
+                    const backup = await fs.readFile(entry.backupPath, "utf8");
+                    if (digest(backup) !== entry.proposal.originalHash) throw codedError("Backup integrity check failed for " + entry.proposal.relativePath, "CONFLICT");
+                    const restorePath = entry.target + ".trust5-batch-restore-" + entry.proposal.id + ".tmp";
+                    await fs.writeFile(restorePath, backup, { flag: "wx", mode: 0o600 });
+                    await fs.rename(restorePath, entry.target);
+                    entry.proposal.status = "pending";
+                    delete entry.proposal.backupPath;
+                    delete entry.proposal.appliedAt;
+                    await fs.rm(entry.backupPath, { force: true });
+                } catch (restoreError) {
+                    restoreErrors.push(entry.proposal.relativePath + ": " + restoreError.message);
+                    entry.proposal.status = "applied";
+                    entry.proposal.backupPath = entry.backupPath;
+                }
+            }
+            for (const entry of prepared) {
+                await fs.rm(entry.tempPath, { force: true }).catch(() => {});
+                if (!applied.includes(entry) || entry.proposal.status === "pending") {
+                    await fs.rm(entry.backupPath, { force: true }).catch(() => {});
+                }
+            }
+            await persist().catch(() => {});
+            if (restoreErrors.length) {
+                throw codedError("Batch apply failed and automatic recovery was incomplete. Retained backups: " + restoreErrors.join("; "), "PARTIAL_APPLY");
+            }
+            throw error;
+        }
+    }
+
     async function rollback(workspaces, proposalId) {
         await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
@@ -154,6 +248,6 @@ function createWorkspaceChangeManager(options = {}) {
         await persist();
         return true;
     }
-    return { propose, apply, rollback, discard, list, get };
+    return { propose, apply, applyBatch, rollback, discard, list, get };
 }
 module.exports = { createWorkspaceChangeManager, MAX_EDIT_BYTES };
