@@ -30,3 +30,12 @@
 .trust5-scout-provider-actions button{padding:7px 9px;font-size:11px}
 .trust5-scout-empty{font-size:12px;color:#777}
 @media(max-width:760px){.trust5-scout-provider-list{grid-template-columns:1fr}.trust5-scout-catalog-heading{align-items:flex-start;flex-direction:column}.trust5-scout-provider-actions{align-items:flex-start;flex-direction:column}}
+
+.trust5-scout-directory{display:flex;flex-direction:column;gap:10px;border-top:1px solid #e8e3da;padding-top:16px}
+.trust5-scout-directory>input{width:100%;box-sizing:border-box;border:1px solid #d7d7d7;border-radius:5px;padding:10px;font:inherit;background:#fff}
+.trust5-scout-directory-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.trust5-scout-directory-entry{display:flex;flex-direction:column;gap:6px;border:1px solid #e4e4e4;border-radius:6px;padding:12px;background:#fff;min-width:0}
+.trust5-scout-directory-entry p{font-size:12px;line-height:1.45;color:#555;margin:0}
+.trust5-scout-directory-entry small{font-size:10px;color:#888;overflow-wrap:anywhere}
+.trust5-scout-directory-entry a{color:#805d26;text-decoration:underline;font-size:11px}
+@media(max-width:760px){.trust5-scout-directory-list{grid-template-columns:1fr}}
