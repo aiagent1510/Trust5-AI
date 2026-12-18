@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import ScoutPanel from "./ScoutPanel";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
@@ -404,7 +405,7 @@ export default function Options() {
         setStatus("Connecting to " + selected.provider + " to retrieve available models…");
         setModels([]);
         try {
-            const keyName = apiKeyNameForProvider(selected.provider);
+            const keyName = profileKeyName(selected);
             const keyOverride = keyName ? (draftKeys[keyName] || "") : "";
             const found = await listProviderModels(selected, keyOverride);
             setModels(found);
@@ -420,6 +421,14 @@ export default function Options() {
 
     const activeProfile = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
     const activeTestStatus = activeProfile ? profileTestStates[activeProfile.id] : "";
+    const keyFieldMap = new Map(keyFields.map((field) => [field.key, field]));
+    for (const profile of modelProfiles) {
+        const keyName = profileKeyName(profile);
+        if (profile.requiresKey && keyName && !keyFieldMap.has(keyName)) {
+            keyFieldMap.set(keyName, { key: keyName, label: (profile.providerLabel || profile.name) + " API key" });
+        }
+    }
+    const visibleKeyFields = [...keyFieldMap.values()];
 
     return (
         <div className="trust5-settings">
@@ -427,6 +436,7 @@ export default function Options() {
                 <div className="trust5-brand"><div><strong>Trust5</strong><small>AI assistant</small></div></div>
                 <nav className="trust5-sidebar-nav" aria-label="Trust5 settings">
                     <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
+                    <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Scout & free APIs</button>
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
@@ -434,10 +444,11 @@ export default function Options() {
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                {activeSettingsSection === "scout" && <ScoutPanel onAddProvider={addCatalogProvider} hasActiveModel={!!activeProfile} activeModelName={activeProfile?.name || ""} />}
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
-                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser page interaction uses the selected browser-agent provider; the separate Windows desktop tool is available to compatible models through the Companion session. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
                     <div className="trust5-new-model-row">
                         <div>
                             <label htmlFor="trust5-new-model-provider">Add a model provider</label>
@@ -449,21 +460,21 @@ export default function Options() {
                     </div>
                     <label htmlFor="trust5-saved-model-profile">Active model profile</label>
                     <select id="trust5-saved-model-profile" value={settings.activeModelProfileId || ""} onChange={(event) => selectModelProfile(event.target.value)} aria-label="Active model profile">
-                        {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {getProviderLabel(profile.provider)} · {profile.model}</option>)}
+                        {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.providerLabel || getProviderLabel(profile.provider)} · {profile.model}</option>)}
                     </select>
                     <div className="trust5-profile-actions">
                         <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate selected</button>
                         <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile || modelProfiles.length <= 1}>Remove selected</button>
                     </div>
                     {activeProfile ? <div className="trust5-profile-editor" key={activeProfile.id}>
-                        <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{getProviderLabel(activeProfile.provider)} · {activeProfile.model}</span></div>
+                        <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{activeProfile.providerLabel || getProviderLabel(activeProfile.provider)} · {activeProfile.model}</span></div>
                         <label>Profile name</label>
                         <input value={activeProfile.name} onChange={(event) => updateModelProfile(activeProfile.id, { name: event.target.value })} placeholder="Give this model a useful name" />
                         <label>Provider</label>
                         <select value={activeProfile.provider} onChange={(event) => changeProfileProvider(activeProfile.id, event.target.value)}>
                             {SUPPORTED_PROVIDERS.map((provider) => <option key={provider} value={provider}>{getProviderLabel(provider)}</option>)}
                         </select>
-                        {providerRequiresApiKey(activeProfile.provider) && !keys[apiKeyNameForProvider(activeProfile.provider)] && !draftKeys[apiKeyNameForProvider(activeProfile.provider)] && <div className="trust5-key-needed"><span>An API key is needed before Trust5 can discover and test this provider's models.</span><button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Add API key</button></div>}
+                        {activeProfile.requiresKey && !keys[profileKeyName(activeProfile)] && !draftKeys[profileKeyName(activeProfile)] && <div className="trust5-key-needed"><span>An API key is needed before Trust5 can discover and test this provider's models.</span><button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Add API key</button></div>}
                         <label>Model identifier</label>
                         <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
@@ -478,7 +489,7 @@ export default function Options() {
                             <span>{activeProfile.provider === "ollama"
                                 ? "Reads models installed on your local Ollama server."
                                 : activeProfile.provider === "openai-compatible"
-                                    ? "Reads models exposed by this compatible endpoint; authentication is optional."
+                                    ? "Reads models exposed by this compatible endpoint; authentication depends on this profile."
                                     : "Reads the models exposed to the API key configured for this provider."}</span>
                         </div>
                         {models.length > 0 && <>
@@ -543,10 +554,10 @@ export default function Options() {
                 </>}
                 {activeSettingsSection === "keys" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved in this Chrome profile using locally reversible encryption. This does not protect them from extension inspection or access to your unlocked profile.</p></div></div>
-                    {keyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                    {visibleKeyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
                 </section>}
                 {activeSettingsSection === "companion" && <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair this extension with the local Windows service. The service currently stores and controls queued tasks; autonomous AI execution is not enabled yet.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair this extension with the local Windows service. It runs queued text and swarm agents, reads configured workspaces, stages code changes for approval, runs fixed project checks and can control Windows during an active desktop session.</p></div></div>
                     <label>Local Companion address</label>
                     <input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(e) => update("companionBaseUrl", e.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Only loopback addresses on this PC are accepted. Start the Companion service and set TRUST5_EXTENSION_ID to this extension's ID before pairing.</p>
