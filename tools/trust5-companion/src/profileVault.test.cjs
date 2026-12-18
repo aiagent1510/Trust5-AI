@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { createProfileVault, validateBackup } = require("./profileVault");
+const { createProfileVault, createDpapiProtector, validateBackup } = require("./profileVault");
 
 function fixture() {
     const root = path.join(os.tmpdir(), "trust5-vault-test-" + process.pid + "-" + Math.random().toString(16).slice(2));
@@ -42,4 +42,12 @@ test("a damaged or undecryptable vault is never silently replaced", async () => 
         await assert.rejects(vault.read(), /could not be decrypted/i);
         assert.equal(await fs.readFile(path.join(root, "profile.vault"), "utf8"), "corrupt");
     } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test("Windows DPAPI CurrentUser protects and restores the profile payload", { skip: process.platform !== "win32" }, () => {
+    const protector = createDpapiProtector();
+    const original = Buffer.from("Trust5 profile secret round-trip");
+    const encrypted = protector.protect(original);
+    assert.notDeepEqual(encrypted, original);
+    assert.deepEqual(protector.unprotect(encrypted), original);
 });
