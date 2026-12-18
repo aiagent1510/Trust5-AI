@@ -863,7 +863,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         const latestUserText = [...history].reverse().find((message) => message.role === "user")?.content || "";
         const task = modelIntelligence.classifyTaskIntent(latestUserText);
         const activeProfile = (settings.modelProfiles || []).find((profile) => profile?.id === settings.activeModelProfileId);
-        const activeIsLocal = modelIntelligence.isLocalModelEndpoint(settings.provider, activeProfile?.baseUrl || settings.ollamaBaseUrl);
+        const activeIsLocal = modelIntelligence.isLocalModelEndpoint(settings.provider, activeProfile ? activeProfile.baseUrl : settings.ollamaBaseUrl);
         const localOnly = activeIsLocal && settings.allowCloudFallback !== true;
         const preferred = modelIntelligence.selectBestModelCandidate(settings.modelIntelligenceResults, {
             requiredCapabilities: ["text"],

@@ -66,7 +66,6 @@ function rankModelCandidates(candidates, options = {}) {
         .sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score || String(a.name || "").localeCompare(String(b.name || "")));
 }
 function isLocalModelEndpoint(provider, baseUrl) {
-    if (provider === "ollama") return true;
     try {
         const url = new URL(String(baseUrl || ""));
         const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");

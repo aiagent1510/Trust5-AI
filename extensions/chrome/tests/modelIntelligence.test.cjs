@@ -57,4 +57,5 @@ test("local endpoint detection recognises loopback and private LAN hosts only", 
     assert.equal(isLocalModelEndpoint("openai-compatible", "http://172.20.0.4:1234/v1"), true);
     assert.equal(isLocalModelEndpoint("openai-compatible", "https://api.example.com/v1"), false);
     assert.equal(isLocalModelEndpoint("openai-compatible", "http://8.8.8.8:1234/v1"), false);
+    assert.equal(isLocalModelEndpoint("ollama", "https://api.example.com"), false);
 });
