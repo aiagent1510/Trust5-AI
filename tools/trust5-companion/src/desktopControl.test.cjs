@@ -38,3 +38,15 @@ test("PowerShell actions are encoded and do not interpolate untrusted text as sc
     assert.match(decoded, /FromBase64String/);
     assert.doesNotMatch(decoded, /Remove-Item/);
 });
+
+test("desktop screenshot is an explicit session action", async () => {
+    const actions = [];
+    const desktop = createDesktopController({
+        platform: "win32",
+        executeAction: async (action) => { actions.push(action); return { success: true, screenshotBase64: "aGVsbG8=" }; }
+    });
+    desktop.start();
+    const result = await desktop.perform({ action: "screenshot" });
+    assert.equal(actions[0].action, "screenshot");
+    assert.equal(result.screenshotBase64, "aGVsbG8=");
+});

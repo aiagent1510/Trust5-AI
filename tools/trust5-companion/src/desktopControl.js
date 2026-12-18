@@ -16,6 +16,7 @@ const MAX_SESSION_MS = 10 * 60 * 1000;
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function normalizeAction(input) {
     if (!input || typeof input !== "object") throw codedError("Desktop action must be an object.", "VALIDATION_ERROR");
+    if (input.action === "screenshot") return { action: "screenshot" };
     if (input.action === "type_text") {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > MAX_TEXT || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(input.text)) {
             throw codedError("Text must be 1–2,000 characters and contain no control characters.", "VALIDATION_ERROR");
@@ -43,6 +44,7 @@ function buildPowerShellCommand(action) {
         "Add-Type -AssemblyName System.Windows.Forms",
         "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Trust5Native { [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X, int Y); [DllImport(\"user32.dll\")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); }'",
         "switch ([string]$payload.action) {",
+        "  'screenshot' { $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height); $graphics = [System.Drawing.Graphics]::FromImage($bitmap); $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size); $stream = New-Object System.IO.MemoryStream; $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png); Write-Output ('TRUST5_SCREENSHOT:' + [Convert]::ToBase64String($stream.ToArray())); $stream.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }",
         "  'type_text' { $safe = [string]$payload.text; $safe = $safe.Replace('{','{{}').Replace('}','{}}').Replace('+','{+}').Replace('^','{^}').Replace('%','{%}').Replace('~','{~}').Replace('(','{(}').Replace(')','{)}'); [System.Windows.Forms.SendKeys]::SendWait($safe) }",
         "  'key' { [System.Windows.Forms.SendKeys]::SendWait([string]$payload.key) }",
         "  'move' { $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if ($payload.x -ge $bounds.Width -or $payload.y -ge $bounds.Height) { throw 'Mouse coordinates exceed screen bounds.' }; [Trust5Native]::SetCursorPos([int]$payload.x, [int]$payload.y) | Out-Null }",
@@ -64,15 +66,19 @@ function executePowerShellAction(action, options = {}) {
                 windowsHide: true, shell: false, stdio: ["ignore", "pipe", "pipe"]
             });
         } catch (_) { reject(codedError("Windows could not start the desktop action.", "ACTION_FAILED")); return; }
-        const collect = (chunk) => { output = (output + String(chunk)).slice(-2000); };
+        const collect = (chunk) => { output = (output + String(chunk)).slice(-(action.action === "screenshot" ? 6000000 : 2000)); };
         child.stdout?.on("data", collect);
         child.stderr?.on("data", collect);
-        const timer = setTimeout(() => { child.kill?.(); reject(codedError("Desktop action timed out.", "ACTION_TIMEOUT")); }, 10000);
+        const timer = setTimeout(() => { child.kill?.(); reject(codedError("Desktop action timed out.", "ACTION_TIMEOUT")); }, action.action === "screenshot" ? 15000 : 10000);
         child.once("error", () => { clearTimeout(timer); reject(codedError("Windows could not start the desktop action.", "ACTION_FAILED")); });
         child.once("close", (code) => {
             clearTimeout(timer);
             if (code !== 0) reject(codedError("Windows rejected the desktop action.", "ACTION_FAILED"));
-            else resolve({ success: true, output: output.trim().slice(-500) });
+            else if (action.action === "screenshot") {
+                const match = output.match(/TRUST5_SCREENSHOT:([A-Za-z0-9+/=]+)/);
+                if (!match || Buffer.byteLength(match[1], "base64") > 5 * 1024 * 1024) reject(codedError("Windows did not return a valid screenshot.", "ACTION_FAILED"));
+                else resolve({ success: true, screenshotBase64: match[1] });
+            } else resolve({ success: true, output: output.trim().slice(-500) });
         });
     });
 }
