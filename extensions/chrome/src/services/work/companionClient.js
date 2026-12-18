@@ -82,3 +82,40 @@ export async function syncCompanionTaskAction(taskId, action) {
 }
 
 export { DEFAULT_URL };
+
+
+async function getPairedCompanionCredentials() {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) throw new Error("Pair the Windows Companion in Trust5 Settings first.");
+    return { baseUrl: baseUrl || DEFAULT_URL, token };
+}
+
+export async function getPairedCompanionRuntime() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const [workerResult, taskResult] = await Promise.all([
+        request(baseUrl, token, "/v1/worker/status"),
+        request(baseUrl, token, "/v1/tasks"),
+    ]);
+    return {
+        worker: workerResult.worker || null,
+        tasks: Array.isArray(taskResult.tasks) ? taskResult.tasks : [],
+    };
+}
+
+export async function startPairedCompanionWorker() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/worker/start", { method: "POST", body: "{}" });
+}
+
+export async function stopPairedCompanionWorker() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/worker/stop", { method: "POST", body: "{}" });
+}
+
+export async function stopAllPairedCompanionTasks() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
+}

@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
@@ -64,6 +64,10 @@ const ChatBox = ({
     const [workQueueOpen, setWorkQueueOpen] = useState(false);
     const [workQueueError, setWorkQueueError] = useState("");
     const [workQueueNotice, setWorkQueueNotice] = useState("");
+    const [companionWorker, setCompanionWorker] = useState(null);
+    const [companionTasks, setCompanionTasks] = useState([]);
+    const [companionRuntimeError, setCompanionRuntimeError] = useState("");
+    const [workerActionBusy, setWorkerActionBusy] = useState(false);
     const [composerNotice, setComposerNotice] = useState("");
     const [goalText, setGoalTextState] = useState("");
     const [goalDraft, setGoalDraft] = useState("");
@@ -133,6 +137,34 @@ const ChatBox = ({
     };
 
     const refreshWorkTasks = async () => { try { setWorkTasks(await listWorkTasks()); setWorkQueueError(""); } catch (error) { setWorkQueueError(error.message || "Could not load work queue."); } };
+
+    const refreshCompanionRuntime = async () => {
+        try {
+            const runtime = await getPairedCompanionRuntime();
+            setCompanionWorker(runtime.worker);
+            setCompanionTasks(runtime.tasks);
+            setCompanionRuntimeError("");
+        } catch (error) {
+            setCompanionWorker(null);
+            setCompanionTasks([]);
+            setCompanionRuntimeError(error.message || "Windows Companion is unavailable.");
+        }
+    };
+
+    const controlCompanionWorker = async (action) => {
+        setWorkerActionBusy(true);
+        setWorkQueueError("");
+        try {
+            if (action === "start") await startPairedCompanionWorker();
+            else if (action === "stop") await stopPairedCompanionWorker();
+            else await stopAllPairedCompanionTasks();
+            await refreshCompanionRuntime();
+            setWorkQueueNotice(action === "start" ? "Windows worker started. It will process queued text tasks while the Companion and model remain available." : action === "stop" ? "Worker stopped. Existing queued tasks have been left in place." : "Stop all sent. Queued and running Companion tasks have been paused.");
+            await refreshWorkTasks();
+        } catch (error) {
+            setWorkQueueError(error.message || "Could not control the Windows worker.");
+        } finally { setWorkerActionBusy(false); }
+    };
 
     const refreshProjects = async () => {
         try {
@@ -319,6 +351,7 @@ const ChatBox = ({
                 if (!sync.paired) setWorkQueueError("Task updated in Chrome. Pair the Windows Companion to sync task controls.");
             }
             await refreshWorkTasks();
+            await refreshCompanionRuntime();
         } catch (error) {
             await refreshWorkTasks();
             setWorkQueueError(error.message || "Could not update this task.");
@@ -440,6 +473,7 @@ const ChatBox = ({
         refreshKnowledgeDocuments();
         refreshMemories();
         refreshWorkTasks();
+        refreshCompanionRuntime();
         refreshModelProfiles();
         refreshProjects();
         refreshConnectors();
@@ -762,7 +796,7 @@ const ChatBox = ({
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
         if (workMode === "work") {
-            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice("Accepted by Windows Companion · queued, not yet executing."); } else { setWorkQueueNotice("Saved locally · pair the Windows Companion in Settings to sync this task."); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice("Accepted by Windows Companion · queued for the text worker."); await refreshCompanionRuntime(); } else { setWorkQueueNotice("Saved locally · pair the Windows Companion in Settings to sync this task."); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -1050,10 +1084,20 @@ const ChatBox = ({
             </section>}
             {screenShareStatus && <p className={screenSharing ? "trust5-screen-share-status active" : "trust5-screen-share-status"} role="status" aria-live="polite">{screenShareStatus}</p>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
-                <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
+                <div className="trust5-queue-heading"><strong>Work queue</strong><span>Chrome + Windows Companion</span></div>
+                <div className="trust5-companion-worker">
+                    <div className="trust5-companion-worker-heading"><strong>Windows AI worker</strong><span className={companionWorker?.running ? "is-running" : "is-stopped"}>{companionWorker?.state || (companionRuntimeError ? "not connected" : "checking")}</span></div>
+                    <p>{companionWorker?.configured === false ? "Connected, but no model is configured. Set TRUST5_AI_MODEL on the Windows Companion." : companionRuntimeError || "Processes queued text tasks using the model configured on the Windows Companion."}</p>
+                    <div className="trust5-companion-worker-actions">
+                        <button type="button" onClick={() => controlCompanionWorker(companionWorker?.running ? "stop" : "start")} disabled={workerActionBusy || (!companionWorker && !!companionRuntimeError)}>{workerActionBusy ? "Working…" : companionWorker?.running ? "Stop worker" : "Start worker"}</button>
+                        <button type="button" onClick={() => controlCompanionWorker("stop-all")} disabled={workerActionBusy || !companionWorker}>Stop all tasks</button>
+                        <button type="button" onClick={refreshCompanionRuntime} disabled={workerActionBusy}>Refresh</button>
+                    </div>
+                    {companionTasks.some((task) => task.status === "completed" && task.result) && <div className="trust5-companion-results"><strong>Latest completed results</strong>{companionTasks.filter((task) => task.status === "completed" && task.result).slice(-3).reverse().map((task) => <details key={task.id}><summary>{task.instruction.slice(0, 100)}</summary><pre>{task.result}</pre></details>)}</div>}
+                </div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}{workQueueNotice && <p role="status">{workQueueNotice}</p>}
                 {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
-                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · attempts {task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
+                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{(companionTasks.find((remote) => remote.id === task.id)?.status || task.status)} · priority {task.priority} · attempts {companionTasks.find((remote) => remote.id === task.id)?.attempts ?? task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
                     <div className="trust5-task-actions">
                         {task.status === "queued" && <button type="button" onClick={() => changeQueuedTask(task.id, "paused", "pause")}>Pause</button>}
                         {task.status === "paused" && <button type="button" onClick={() => changeQueuedTask(task.id, "queued", "resume")}>Resume</button>}
