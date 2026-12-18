@@ -75,11 +75,11 @@ test("project history redacts credential-like values and respects its size limit
     const { buildProjectHistoryContext } = require("../src/services/work/workQueueUtils.cjs");
     const tasks = [{
         projectId: "p1", status: "completed", completedAt: 1,
-        instruction: "Use api_key=super-secret-value",
-        result: "Done sk-12345678901234567890 and https://example.test/?token=abc123",
+        instruction: "Use api_key=super-secret-value and Authorization: Bearer live-token-value",
+        result: "Done sk-12345678901234567890, sk_live_12345678901234567890, xoxb-12345678901234567890 and https://example.test/?token=abc123",
     }];
     const context = buildProjectHistoryContext(tasks, "p1", { maxChars: 1000 });
     assert.match(context, /REDACTED/);
-    assert.doesNotMatch(context, /super-secret-value|sk-12345678901234567890|token=abc123/);
+    assert.doesNotMatch(context, /super-secret-value|live-token-value|sk-12345678901234567890|sk_live_12345678901234567890|xoxb-12345678901234567890|token=abc123/);
     assert.ok(context.length <= 1100);
 });
