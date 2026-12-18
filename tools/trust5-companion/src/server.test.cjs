@@ -393,3 +393,45 @@ test("provider configuration requires HTTPS for public endpoints but allows loca
     assert.throws(() => validateProviderConfig("http://public.example/v1", "remote-model"), /Use HTTPS/);
     assert.equal(validateProviderConfig("https://api.example/v1", "remote-model").baseUrl, "https://api.example/v1");
 });
+
+
+test("portable full-profile backups encrypt, export and restore without DPAPI", async (t) => {
+    const { createPortableVault } = require("./portableVault.cjs");
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-portable-profile-"));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const passphrase = "correct horse battery staple 2026";
+    const portableProfileVault = createPortableVault({ filePath: path.join(directory, "profile.portable.vault.json") });
+    const portableVault = createPortableVault({ filePath: path.join(directory, "provider.vault.json") });
+    const base = await withServer(t, { portableProfileVault, portableVault, vaultPassphrase: passphrase });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const backup = { tool: "trust5-full-backup", version: 1, exportedAt: new Date().toISOString(), config: { providers: [{ id: "ollama" }] }, vault: [{ providerId: "test", value: "synthetic-test-secret" }], usage: {}, freewalk: [], taskRuns: {}, scout: [], hosts: [] };
+    const exported = await fetch(base + "/v1/profile-backup/portable/export", { method: "POST", headers, body: JSON.stringify({ backup }) });
+    assert.equal(exported.status, 200);
+    const payload = await exported.json();
+    assert.equal(typeof payload.encryptedBackup, "string");
+    assert.equal(payload.encryptedBackup.includes("synthetic-test-secret"), false);
+    const imported = await fetch(base + "/v1/profile-backup/portable/import", { method: "PUT", headers, body: JSON.stringify({ encryptedBackup: payload.encryptedBackup }) });
+    assert.equal(imported.status, 200);
+    const restored = await imported.json();
+    assert.deepEqual(restored.backup.vault, backup.vault);
+    assert.equal(restored.status.encryption, "AES-256-GCM with scrypt");
+});
+
+test("portable profile import rejects malformed backups without replacing the existing encrypted file", async (t) => {
+    const { createPortableVault, encryptObject } = require("./portableVault.cjs");
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-portable-profile-invalid-"));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const passphrase = "correct horse battery staple 2026";
+    const profilePath = path.join(directory, "profile.portable.vault.json");
+    const portableProfileVault = createPortableVault({ filePath: profilePath });
+    const portableVault = createPortableVault({ filePath: path.join(directory, "provider.vault.json") });
+    const base = await withServer(t, { portableProfileVault, portableVault, vaultPassphrase: passphrase });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const valid = { tool: "trust5-full-backup", version: 1, config: { providers: [] }, vault: [] };
+    await fetch(base + "/v1/profile-backup/portable/export", { method: "POST", headers, body: JSON.stringify({ backup: valid }) });
+    const before = await fs.readFile(profilePath, "utf8");
+    const invalidEncrypted = JSON.stringify(encryptObject({ tool: "wrong-format", version: 1 }, passphrase));
+    const response = await fetch(base + "/v1/profile-backup/portable/import", { method: "PUT", headers, body: JSON.stringify({ encryptedBackup: invalidEncrypted }) });
+    assert.equal(response.status, 400);
+    assert.equal(await fs.readFile(profilePath, "utf8"), before);
+});
