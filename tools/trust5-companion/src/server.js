@@ -1,23 +1,50 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
+const fsSync = require("node:fs");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const os = require("node:os");
 const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
 const { createProfileVault } = require("./profileVault");
+const { createPortableVault } = require("./portableVault.cjs");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 const MAX_WORKSPACE_CHANGE_BODY = 1024 * 1024 + 12000;
+const DATA_DIR = process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion");
+function readProviderSettings(filePath = path.join(DATA_DIR, "provider.json")) {
+    try { const value = JSON.parse(fsSync.readFileSync(filePath, "utf8")); return value && typeof value === "object" ? value : null; }
+    catch (error) { if (error.code === "ENOENT") return null; throw codedError("Provider settings file is unreadable; it was not overwritten.", "CONFIG_READ_FAILED"); }
+}
+async function writeProviderSettings(value, filePath = path.join(DATA_DIR, "provider.json")) {
+    await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const temp = filePath + ".tmp";
+    await fs.writeFile(temp, JSON.stringify({ baseUrl: value.baseUrl, model: value.model, keyless: !!value.keyless, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+    await fs.rename(temp, filePath);
+}
+function validateProviderConfig(baseUrl, model, keyless = false) {
+    let url;
+    try { url = new URL(String(baseUrl || "")); } catch { throw codedError("Provider URL must be a valid HTTP(S) address.", "VALIDATION_ERROR"); }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw codedError("Provider URL must be HTTP(S) and must not contain credentials.", "VALIDATION_ERROR");
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const privateHost = host === "localhost" || host.endsWith(".local") || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host) || /^(fc|fd|fe80:)/.test(host);
+    if (url.protocol === "http:" && !privateHost) throw codedError("Use HTTPS for public provider endpoints; HTTP is allowed only for local/private network model servers.", "VALIDATION_ERROR");
+    const name = String(model || "").trim().slice(0, 200);
+    if (!name) throw codedError("Enter an exact model ID.", "VALIDATION_ERROR");
+    return { baseUrl: url.origin + url.pathname.replace(/\/$/, ""), model: name, keyless: !!keyless };
+}
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
     if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
         headers["access-control-allow-origin"] = origin;
-        headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+        headers["access-control-allow-methods"] = "GET, POST, PUT, OPTIONS";
         headers["access-control-allow-headers"] = "Authorization, Content-Type";
     }
     res.writeHead(status, headers);
@@ -45,7 +72,29 @@ function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
     const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
-    const getConfig = options.workerConfig || getWorkerConfig;
+    const providerConfigFile = options.providerConfigFile || path.join(DATA_DIR, "provider.json");
+    const envProvider = getWorkerConfig();
+    let providerSettings = options.initialProvider || readProviderSettings(providerConfigFile) || (envProvider ? { baseUrl: envProvider.baseUrl, model: envProvider.model, keyless: false } : null);
+    let providerSecret = "";
+    let vaultPassphrase = options.vaultPassphrase || process.env.TRUST5_PORTABLE_VAULT_PASSPHRASE || "";
+    const portableVault = options.portableVault || createPortableVault({ filePath: options.providerVaultFile || path.join(DATA_DIR, "provider.vault.json"), passphrase: vaultPassphrase });
+    if (vaultPassphrase) portableVault.setPassphrase(vaultPassphrase);
+    const providerReady = (async () => {
+        if (!vaultPassphrase) return;
+        const saved = await portableVault.read();
+        providerSecret = saved.apiKey || "";
+    })().catch((error) => { console.warn("[Trust5 Companion] Portable vault was not unlocked at startup:", error.message); vaultPassphrase = ""; portableVault.setPassphrase(""); });
+    const getConfig = options.workerConfig || (() => {
+        if (providerSettings?.baseUrl && providerSettings?.model) {
+            const local = /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(?::|\/)/i.test(providerSettings.baseUrl);
+            const apiKey = providerSecret || process.env.TRUST5_AI_API_KEY || (local ? "ollama" : "");
+            return apiKey || local || providerSettings.keyless ? { ...providerSettings, apiKey } : null;
+        }
+        const environmentConfig = getWorkerConfig();
+        if (!environmentConfig) return null;
+        const environmentLocal = /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(?::|\/)/i.test(environmentConfig.baseUrl);
+        return environmentConfig.apiKey || environmentLocal ? environmentConfig : null;
+    });
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
@@ -68,11 +117,12 @@ function createServer(options = {}) {
             return runWorkspaceCheck(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.check || ""));
         }
         if (name === "desktop_action") return desktop.perform(args);
+        if (name === "launch_approved_app") return launchApp(String(args.app || ""));
         throw codedError("This task worker tool is not available.", "FORBIDDEN");
     });
     const worker = options.worker || createTaskWorker({
         store,
-        workerConfig: options.workerConfig,
+        workerConfig: getConfig,
         executeTask: options.executeTask,
         agentToolHandler,
         pollMs: options.pollMs
@@ -92,9 +142,9 @@ function createServer(options = {}) {
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.2.1", runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-text-worker", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi"],
-                    taskExecution: "openai-compatible-text-only", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
+                return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault"],
+                    taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
             if (req.url === "/v1/profile-backup" && req.method === "GET") {
@@ -105,8 +155,69 @@ function createServer(options = {}) {
                 const result = await profileVault.write(body.backup);
                 return send(res, 200, { result }, origin, extensionId);
             }
+            if (req.url === "/v1/provider" && req.method === "GET") {
+                return send(res, 200, { provider: providerSettings || { baseUrl: "", model: "", keyless: false }, configured: !!getConfig(), hasApiKey: !!(providerSecret || process.env.TRUST5_AI_API_KEY), vault: await portableVault.status() }, origin, extensionId);
+            }
+            if (req.url === "/v1/provider/unlock" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const passphrase = String(body.passphrase || "");
+                portableVault.setPassphrase(passphrase);
+                let saved;
+                try { saved = await portableVault.read(); }
+                catch { portableVault.setPassphrase(""); throw codedError("Portable vault passphrase is incorrect or the vault is damaged.", "VAULT_DECRYPT_FAILED"); }
+                vaultPassphrase = passphrase;
+                providerSecret = saved.apiKey || "";
+                return send(res, 200, { unlocked: true, hasApiKey: !!providerSecret, vault: await portableVault.status() }, origin, extensionId);
+            }
+            if (req.url === "/v1/provider/lock" && req.method === "POST") {
+                vaultPassphrase = ""; providerSecret = ""; portableVault.setPassphrase("");
+                return send(res, 200, { locked: true }, origin, extensionId);
+            }
+            if (req.url === "/v1/provider" && req.method === "PUT") {
+                const body = await bodyJson(req);
+                const next = validateProviderConfig(body.baseUrl || providerSettings?.baseUrl, body.model || providerSettings?.model, body.keyless !== undefined ? body.keyless : providerSettings?.keyless);
+                if (body.apiKey !== undefined && String(body.apiKey)) {
+                    if (!vaultPassphrase) throw codedError("Unlock the portable vault before saving an API key.", "VAULT_LOCKED");
+                    providerSecret = String(body.apiKey).slice(0, 1000);
+                    await portableVault.write({ apiKey: providerSecret });
+                }
+                providerSettings = next;
+                await writeProviderSettings(providerSettings, providerConfigFile);
+                return send(res, 200, { saved: true, hasApiKey: !!providerSecret, vault: await portableVault.status() }, origin, extensionId);
+            }
+            if (req.url === "/v1/providers/models" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const base = validateProviderConfig(body.baseUrl || providerSettings?.baseUrl, body.model || providerSettings?.model || "model", body.keyless).baseUrl;
+                const headers = {};
+                const key = body.apiKey || providerSecret || getConfig()?.apiKey;
+                if (key) headers.authorization = "Bearer " + key;
+                const upstream = await (options.fetch || fetch)(base + "/models", { headers, signal: AbortSignal.timeout(12000) });
+                const payload = await upstream.json().catch(() => ({}));
+                if (!upstream.ok) throw codedError(payload.error?.message || "Provider model discovery failed with HTTP " + upstream.status + ".", "UPSTREAM_FAILED");
+                return send(res, 200, { models: Array.isArray(payload.data) ? payload.data.map((item) => ({ id: item.id, owned_by: item.owned_by })) : [] }, origin, extensionId);
+            }
+            if (req.url === "/v1/provider/vault/export" && req.method === "GET") {
+                const vaultStatus = await portableVault.status();
+                if (!vaultStatus.exists) return send(res, 404, { error: "portable_vault_not_found" }, origin, extensionId);
+                return send(res, 200, { encryptedVault: await portableVault.exportEncrypted() }, origin, extensionId);
+            }
+            if (req.url === "/v1/provider/vault/import" && req.method === "PUT") {
+                const body = await bodyJson(req, 2 * 1024 * 1024);
+                if (!vaultPassphrase) throw codedError("Unlock the portable vault before importing it.", "VAULT_LOCKED");
+                await portableVault.importEncrypted(body.encryptedVault);
+                const saved = await portableVault.read();
+                providerSecret = saved.apiKey || "";
+                return send(res, 200, { restored: true, hasApiKey: !!providerSecret }, origin, extensionId);
+            }
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
-            if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
+            if (req.url === "/v1/tasks" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const id = typeof body.id === "string" && /^work_[a-zA-Z0-9_-]{4,100}$/.test(body.id) ? body.id : "work_" + crypto.randomUUID().replace(/-/g, "");
+                let instruction = String(body.instruction || "").trim();
+                if (body.workspaceId) instruction = "USER-SELECTED APPROVED WORKSPACE ID: " + String(body.workspaceId).slice(0, 100) + ". Use this exact workspace for file reads and staged edits; do not select another workspace.\n\n" + instruction;
+                const task = await store.addTask({ ...body, id, instruction, workspaceId: body.workspaceId || "" });
+                return send(res, 202, { task }, origin, extensionId);
+            }
             if (req.method === "GET" && req.url === "/v1/workspaces") {
                 const workspaces = await getWorkspaces(workspaceOptions);
                 return send(res, 200, { workspaces: workspaces.map(({ id, name }) => ({ id, name })) }, origin, extensionId);
@@ -176,6 +287,7 @@ function createServer(options = {}) {
             }
             if (req.url === "/v1/worker/status" && req.method === "GET") return send(res, 200, { worker: worker.status() }, origin, extensionId);
             if (req.url === "/v1/worker/start" && req.method === "POST") {
+                await providerReady;
                 let config;
                 try { config = getConfig(); } catch (error) { return send(res, 400, { error: "invalid_worker_config", message: error.message }, origin, extensionId); }
                 if (!config) return send(res, 409, { error: "worker_not_configured" }, origin, extensionId);
@@ -194,7 +306,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" || error.code === "CONFLICT" ? 409 : error.code === "UNSUPPORTED" ? 501 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "UPSTREAM_FAILED" ? 502 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
@@ -202,17 +314,19 @@ function createServer(options = {}) {
     if (typeof store.recoverInterruptedTasks === "function") server.on("listening", () => store.recoverInterruptedTasks().catch((error) => console.error("[Trust5 Companion] Queue recovery failed:", error)));
     const autoStartWorker = options.autoStartWorker === true || (options.autoStartWorker !== false && process.env.TRUST5_AUTO_START_WORKER === "1");
     if (autoStartWorker) server.on("listening", () => {
-        try {
-            const config = getConfig();
-            if (!config) {
-                console.warn("[Trust5 Companion] Automatic worker start skipped: configure TRUST5_AI_MODEL and the model endpoint first.");
-                return;
+        void providerReady.then(() => {
+            try {
+                const config = getConfig();
+                if (!config) {
+                    console.warn("[Trust5 Companion] Automatic worker start skipped: configure a model endpoint and model ID first.");
+                    return;
+                }
+                worker.start();
+                console.log("[Trust5 Companion] Background task worker auto-started.");
+            } catch (error) {
+                console.warn("[Trust5 Companion] Automatic worker start failed:", error.message);
             }
-            worker.start();
-            console.log("[Trust5 Companion] Background task worker auto-started.");
-        } catch (error) {
-            console.warn("[Trust5 Companion] Automatic worker start failed:", error.message);
-        }
+        });
     });
     return server;
 }
@@ -220,4 +334,4 @@ if (require.main === module) {
     if (!TOKEN || TOKEN.length < 32) { console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters."); process.exitCode = 1; }
     else createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
 }
-module.exports = { createServer, authorized, bodyJson };
+module.exports = { createServer, authorized, bodyJson, readProviderSettings, writeProviderSettings, validateProviderConfig };

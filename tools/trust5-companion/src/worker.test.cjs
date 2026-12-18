@@ -146,7 +146,8 @@ test("agent worker executes an approved tool call then returns the final model r
         }
     });
     assert.equal(result, "Found the Trust5 workspace.");
-    assert.equal(requests[0].tools.length, 5);
+    assert.equal(requests[0].tools.length, 6);
+    assert.ok(requests[0].tools.some((tool) => tool.function.name === "launch_approved_app"));
     assert.equal(requests[1].messages.at(-1).role, "tool");
     assert.equal(requests[1].messages.at(-1).tool_call_id, "call-1");
 });
@@ -250,4 +251,17 @@ test("build worker uses the staged-edit agent workflow", async () => {
     assert.match(sent.messages[0].content, /never apply edits yourself/);
     assert.ok(sent.tools.some((tool) => tool.function.name === "propose_edit"));
     assert.equal(result, "Inspected the project and staged the fix for review.");
+});
+
+test("keyless remote endpoints omit the Authorization header", async () => {
+    let requestHeaders;
+    const result = await executeTextTask({ instruction: "hello" }, {
+        config: { baseUrl: "https://public.example/v1", model: "public-model", apiKey: "" },
+        fetch: async (_url, options) => {
+            requestHeaders = options.headers;
+            return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "public result" } }] }) };
+        }
+    });
+    assert.equal(result, "public result");
+    assert.equal(requestHeaders.authorization, undefined);
 });
