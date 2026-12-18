@@ -5,6 +5,7 @@ const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
+const { createProfileVault } = require("./profileVault");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -49,6 +50,7 @@ function createServer(options = {}) {
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
+    const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
     const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
         if (name === "list_workspaces") {
             const roots = await getWorkspaces(workspaceOptions);
@@ -95,6 +97,14 @@ function createServer(options = {}) {
                     taskExecution: "openai-compatible-text-only", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            if (req.url === "/v1/profile-backup" && req.method === "GET") {
+                return send(res, 200, { backup: await profileVault.read(), status: await profileVault.status() }, origin, extensionId);
+            }
+            if (req.url === "/v1/profile-backup" && req.method === "PUT") {
+                const body = await bodyJson(req, 10 * 1024 * 1024 + 4096);
+                const result = await profileVault.write(body.backup);
+                return send(res, 200, { result }, origin, extensionId);
+            }
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
             if (req.method === "GET" && req.url === "/v1/workspaces") {
