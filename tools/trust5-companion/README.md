@@ -36,3 +36,8 @@ This version executes bounded **text, Build and Swarm** tasks through an OpenAI-
 
 
 Optional unattended queue processing: the Windows startup installer asks whether to auto-start the worker at user logon. If enabled, it resumes queued tasks after Windows and the Companion start, provided the model endpoint is configured and reachable. This can consume model/API credits. The worker cannot run while the PC is off or asleep; desktop-control sessions still require a user to start them visibly. Run `uninstall-startup.ps1` to remove the startup task and disable auto-start.
+
+
+## Encrypted profile backup
+
+When paired with the Windows Companion, open **Settings → Backup & Restore** and choose **Back up settings and API keys**. Trust5 saves registered Preferences and API Keys plus saved Memory notes, Projects, project instructions, project text attachments and shared project notes to a separate local vault. The vault is protected at rest with Windows DPAPI using the current Windows user; there is no plaintext fallback. Use **Restore from Windows backup** after reinstalling the extension, then confirm the restore. The vault is tied to the same Windows user profile and cannot be decrypted by another Windows account or a different PC. Conversation transcripts and the separate Knowledge Library index are not part of this backup yet. The vault is stored under `%USERPROFILE%\\.trust5-companion\\profile.vault`; do not delete that directory if you want to keep the backup.
