@@ -1,0 +1,40 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const { createDesktopController, normalizeAction, buildPowerShellCommand } = require("./desktopControl");
+
+test("desktop input validates text, keys and coordinates", () => {
+    assert.equal(normalizeAction({ action: "key", key: "CTRL_S" }).key, "^s");
+    assert.equal(normalizeAction({ action: "type_text", text: "Hello" }).text, "Hello");
+    assert.throws(() => normalizeAction({ action: "key", key: "POWERSHELL" }), /approved key list/);
+    assert.throws(() => normalizeAction({ action: "type_text", text: "x".repeat(2001) }), /2,000/);
+    assert.throws(() => normalizeAction({ action: "click", x: -1, y: 0 }), /coordinates/);
+});
+
+test("desktop control requires an explicit bounded session and stop disables future actions", async () => {
+    const actions = [];
+    const desktop = createDesktopController({
+        platform: "win32",
+        executeAction: async (action) => { actions.push(action); return { success: true }; }
+    });
+    await assert.rejects(() => desktop.perform({ action: "key", key: "ENTER" }), /Start a visible/);
+    const started = desktop.start(6000000);
+    assert.equal(started.active, true);
+    assert.ok(started.remainingMs <= 600000);
+    await desktop.perform({ action: "key", key: "ENTER" });
+    desktop.stop();
+    await assert.rejects(() => desktop.perform({ action: "key", key: "ENTER" }), /Start a visible/);
+    assert.equal(actions.length, 1);
+});
+
+test("desktop control cannot start on non-Windows platforms", () => {
+    const desktop = createDesktopController({ platform: "linux" });
+    assert.throws(() => desktop.start(), /only on Windows/);
+});
+
+test("PowerShell actions are encoded and do not interpolate untrusted text as script", () => {
+    const encoded = buildPowerShellCommand({ action: "type_text", text: "x'; Remove-Item *; '" });
+    const decoded = Buffer.from(encoded, "base64").toString("utf16le");
+    assert.match(decoded, /FromBase64String/);
+    assert.doesNotMatch(decoded, /Remove-Item/);
+});

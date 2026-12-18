@@ -4,6 +4,7 @@ const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTa
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
+const { createDesktopController } = require("./desktopControl");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -48,6 +49,7 @@ function createServer(options = {}) {
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
+    const desktop = options.desktop || createDesktopController(options.desktopOptions);
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
@@ -64,7 +66,7 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: "0.2.1", runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-text-worker", "specialist-swarm", "scoped-workspace-read", "allowlisted-app-launch", "project-maintenance-checks"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-text-worker", "specialist-swarm", "scoped-workspace-read", "allowlisted-app-launch", "scoped-desktop-control-session", "project-maintenance-checks"],
                     taskExecution: "openai-compatible-text-only", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
@@ -112,6 +114,17 @@ function createServer(options = {}) {
                 const result = await runWorkspaceCheck(workspaces, String(body.workspaceId || ""), String(body.check || ""));
                 return send(res, 200, { result }, origin, extensionId);
             }
+            if (req.method === "GET" && req.url === "/v1/desktop/status") return send(res, 200, { desktop: desktop.status() }, origin, extensionId);
+            if (req.method === "POST" && req.url === "/v1/desktop/session/start") {
+                const body = await bodyJson(req);
+                return send(res, 202, { desktop: desktop.start(body.durationMs) }, origin, extensionId);
+            }
+            if (req.method === "POST" && req.url === "/v1/desktop/session/stop") return send(res, 200, { desktop: desktop.stop() }, origin, extensionId);
+            if (req.method === "POST" && req.url === "/v1/desktop/action") {
+                const body = await bodyJson(req);
+                const result = await desktop.perform(body);
+                return send(res, 200, { result }, origin, extensionId);
+            }
             if (req.method === "POST" && req.url === "/v1/desktop/launch") {
                 const body = await bodyJson(req);
                 const result = await launchApp(body.app);
@@ -127,7 +140,8 @@ function createServer(options = {}) {
             if (req.url === "/v1/worker/stop" && req.method === "POST") return send(res, 200, { worker: await worker.stop() }, origin, extensionId);
             if (req.url === "/v1/stop-all" && req.method === "POST") {
                 await worker.stop();
-                return send(res, 200, { paused: await store.stopAll(), worker: worker.status() }, origin, extensionId);
+                desktop.stop();
+                return send(res, 200, { paused: await store.stopAll(), worker: worker.status(), desktop: desktop.status() }, origin, extensionId);
             }
             const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
             if (match && req.method === "POST") {

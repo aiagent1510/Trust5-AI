@@ -217,3 +217,25 @@ test("workspace proposal history can be listed after restart without exposing fi
     assert.equal(history[0].path, "notes.md");
     assert.equal(Object.hasOwn(history[0], "originalContent"), false);
 });
+
+test("desktop input requires a visible session and is stopped by stop-all", async (t) => {
+    const actions = [];
+    const desktop = {
+        active: false,
+        status() { return { active: this.active }; },
+        start() { this.active = true; return this.status(); },
+        stop() { this.active = false; return this.status(); },
+        async perform(action) { if (!this.active) { const error = new Error("Start a visible desktop-control session first."); error.code = "SESSION_REQUIRED"; throw error; } actions.push(action); return { success: true }; }
+    };
+    const base = await withServer(t, { desktop });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const denied = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
+    assert.equal(denied.status, 500);
+    await fetch(base + "/v1/desktop/session/start", { method: "POST", headers, body: "{}" });
+    const action = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
+    assert.equal(action.status, 200);
+    assert.equal(actions.length, 1);
+    const stop = await fetch(base + "/v1/stop-all", { method: "POST", headers, body: "{}" });
+    assert.equal(stop.status, 200);
+    assert.equal(desktop.active, false);
+});
