@@ -33,7 +33,7 @@ Statuses:
 | Voice: two-way live conversation | Shipped (GPT-Live sessions) | — |
 | Memory / personalisation | Shipped (local Memory) | — |
 | Library (chat + file history) | Shipped (chat history, Knowledge Library) | — |
-| Scheduled / background tasks | Shipped (24/7 Work queue + Windows Companion) | AI execution while Chrome closed: in progress |
+| Scheduled / background tasks | Persistent queue + Windows Companion worker | Executes while Windows, Companion and the configured model endpoint are available; not a guaranteed 24/7 service |
 | Model picker with capability badges | Shipped (searchable picker, favourites, tested Text/Tools/Vision badges) | — |
 | Code review / agent mode | Shipped (Browser agent with DOM page understanding, action approvals) | — |
 
@@ -51,7 +51,7 @@ Statuses:
 | ASR / TTS | Shipped (voice input; speech synthesis in live voice) | — |
 | Scheduled jobs | Shipped (work queue scheduling) | — |
 | Skills (reusable instruction packs) | Partial: project instructions + memory | Skill library on disk: roadmap |
-| GitHub integration | Shipped for the owner's repos through Build mode workflow | — |
+| GitHub integration | Partial: manually dispatched Actions builder; not yet invoked from extension Build mode | Trust5 Self-Improvement Builder workflow |
 
 ## 4. Priority order for the remaining gaps
 
@@ -70,9 +70,19 @@ Statuses:
 | Specialist swarm | **This PR** | Three concurrent read-only specialist passes plus manager synthesis; the manager can inspect workspace files, stage edits, run fixed checks and use desktop actions during an active session. Role-specific OpenAI-compatible models/endpoints are configurable. |
 | Shared project memory | **This PR** | User-approved local notes are stored per project and included with active project instructions/files in chat and swarm context. |
 | Windows computer access | **This PR** | Explicit workspace-root browsing, safe text-file preview, staged edits with preview/backup/rollback, named app launcher, and visible 10-minute desktop session with screenshot, keyboard and mouse input. The AI browser agent, live voice session and tool-enabled queued task worker can use it only while the session is active. |
-| Project maintenance | **This PR** | Queue and browser agents can read existing workspace files, stage edit proposals, ask before applying, restore backups and run fixed npm test/build/audit checks when requested. Automatic multi-file repair loops and self-deployment remain roadmap. |
+| Project maintenance | **This PR** | Queue and browser agents can read existing workspace files, stage edit proposals, ask before applying, restore backups and run fixed npm test/build/audit checks. The optional GitHub builder proposes bounded multi-file patches, runs checks without the model key, and permits one repair attempt. |
 | Installable ZIP bundle | **This PR** | CI packages the Chrome extension, Windows Companion, optional Live Voice server and Windows installation guide. |
-| Autonomous code repair and rollback | Roadmap | AI-generated multi-file patch plans, automatic test/fix loops, Git branch/PR creation and reviewed rollback of a complete build still need implementation. Single-file staged edit and rollback are shipped. |
+| Autonomous code repair and rollback | **Partial: This PR** | A manually dispatched Actions workflow may generate a patch, test it, retry once and open a PR on a new branch; it never merges or deploys. Complete build-level rollback and direct Build-mode/GitHub chat integration remain roadmap. Single-file staged edit and rollback are available in the Companion. |
 | Full Windows desktop automation | **Partial** | A visible 10-minute session supports desktop screenshots, allowlisted keys, typing and pointer movement/clicks; Stop and Stop All end the session. Broader UI Automation, drag/drop, multi-monitor and app-specific automation remain roadmap. |
 
 | Live voice | **This PR** | Optional WebRTC speech-to-speech session with configurable model/voice/instructions and a more natural conversational system prompt. Local Whisper/Piper provider adapters remain roadmap. |
+
+## 6. GitHub self-improvement workflow
+
+| Capability | Status | Current scope |
+| --- | --- | --- |
+| Model-generated repository changes | **This PR** | An explicitly dispatched GitHub Actions job reads bounded source context and emits an allowlisted diff; model credentials are configured as Actions secrets/variables. |
+| Automated tests and repair | **This PR** | Extension tests/build and Companion tests run in a separate job without the model key or repository write permission. One replacement patch may be requested after a failed check; a second failure stops the workflow. |
+| Branch and pull-request creation | **This PR** | A passing patch is pushed to a new `trust5/agent-*` branch and opened as a pull request against the selected branch. Main is never directly changed by the builder; merging and deployment remain human actions. |
+| Builder self-update / arbitrary actions | **Not allowed** | Its own code, GitHub workflows, extension permissions, package manifests, security code and agent policy are outside the patch allowlist. It cannot execute arbitrary shell commands or deploy releases. |
+| Continuous GitHub-hosted operation | **Not provided** | The coding workflow is manually dispatched. GitHub Actions runs are finite; the Windows Companion worker also stops when its host or model endpoint is unavailable. |

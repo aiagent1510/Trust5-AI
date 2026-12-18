@@ -93,3 +93,11 @@ The Plus menu and user-triggered current-page context are being implemented incr
 - [ ] Persistent project chat histories, shared task checkpoints and remote multi-device sync.
 - [ ] Maintenance agent that generates multi-file patches, creates Git branches/PRs, runs verification loops and supports build-level rollback. It must not self-deploy or alter permissions/security policy without approval.
 - [ ] Local Whisper/Piper voice provider adapters and unified voice-to-tool handoff.
+
+### Implemented development-branch milestone: bounded GitHub self-improvement
+
+- [x] Manually dispatch a GitHub Actions builder with a user-written task and configured model API.
+- [x] Generate allowlisted source patches, run extension tests/build and Companion tests without passing the model credential into test scripts, and permit one repair attempt.
+- [x] Publish only passing work to a new feature branch and open a PR for review; never merge or deploy automatically.
+- [x] Package the validated Chrome extension as a downloadable workflow artifact.
+- [ ] Invoke the coding workflow directly from the extension's Build chat, provide unattended issue/schedule intake, and support complete build-level rollback. The current GitHub workflow is manual and bounded, not a continuously running agent.

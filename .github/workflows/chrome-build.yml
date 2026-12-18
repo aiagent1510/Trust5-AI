@@ -27,6 +27,8 @@ jobs:
         run: node --check tools/live-voice-server/server.mjs
       - name: Test Windows Companion queue
         run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: Test GitHub builder patch policy
+        run: node --test tools/github-builder/*.test.mjs
       - name: Run regression tests
         working-directory: extensions/chrome
         run: npm test
