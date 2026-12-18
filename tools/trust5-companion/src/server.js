@@ -319,17 +319,19 @@ function createServer(options = {}) {
     if (typeof store.recoverInterruptedTasks === "function") server.on("listening", () => store.recoverInterruptedTasks().catch((error) => console.error("[Trust5 Companion] Queue recovery failed:", error)));
     const autoStartWorker = options.autoStartWorker === true || (options.autoStartWorker !== false && process.env.TRUST5_AUTO_START_WORKER === "1");
     if (autoStartWorker) server.on("listening", () => {
-        try {
-            const config = getConfig();
-            if (!config) {
-                console.warn("[Trust5 Companion] Automatic worker start skipped: configure TRUST5_AI_MODEL and the model endpoint first.");
-                return;
+        void providerReady.then(() => {
+            try {
+                const config = getConfig();
+                if (!config) {
+                    console.warn("[Trust5 Companion] Automatic worker start skipped: configure a model endpoint and model ID first.");
+                    return;
+                }
+                worker.start();
+                console.log("[Trust5 Companion] Background task worker auto-started.");
+            } catch (error) {
+                console.warn("[Trust5 Companion] Automatic worker start failed:", error.message);
             }
-            worker.start();
-            console.log("[Trust5 Companion] Background task worker auto-started.");
-        } catch (error) {
-            console.warn("[Trust5 Companion] Automatic worker start failed:", error.message);
-        }
+        });
     });
     return server;
 }
