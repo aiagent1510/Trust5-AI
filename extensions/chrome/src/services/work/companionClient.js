@@ -232,3 +232,11 @@ export async function loadCompanionProfileBackup() {
     const { baseUrl, token } = await getPairedCompanionCredentials();
     return request(baseUrl, token, "/v1/profile-backup");
 }
+
+
+export async function scanPairedCompanionSystem() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/system/scan");
+    if (!result.scan || result.scan.schemaVersion !== 1) throw new Error("Companion returned an unsupported system scan result.");
+    return result.scan;
+}

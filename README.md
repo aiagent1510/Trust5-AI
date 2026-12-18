@@ -151,3 +151,8 @@ GitHub Actions produces a dedicated `trust5-chrome-webstore-upload` artifact fro
 ## Encrypted settings and project backup
 
 The paired Windows Companion exposes an authenticated profile-backup endpoint. Trust5 Settings → Backup & Restore saves registered Preferences, API Keys and User Data (including chat history and pinned prompts), saved Memory notes, project instructions, attached project text, shared project notes and Knowledge Library documents, chunks and available embeddings to a separate Windows DPAPI CurrentUser-encrypted vault. Restore is explicit and confirmation-gated. This local vault survives extension uninstall/reinstall for the same Windows user; it is not decryptable by another Windows account or a different PC. The encrypted backup is limited to 50 MB; larger Knowledge Libraries may need to be reduced or exported separately.
+
+
+## PC / Laptop System Scanner
+
+The paired Windows Companion exposes an authenticated, read-only local inventory at `GET /v1/system/scan`. Open Trust5 Settings → **System Scanner** → **Start PC scan** to inspect the Companion host's hardware, common development tools, known AI applications and fixed local model endpoints. The scanner does not inspect credentials or personal file contents and does not scan the network. See [`docs/features/PC-SYSTEM-SCANNER.md`](docs/features/PC-SYSTEM-SCANNER.md) for scope, privacy boundaries and limitations. Network-wide scanning is a separate future feature that requires individually authorised machines.
