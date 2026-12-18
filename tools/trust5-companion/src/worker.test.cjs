@@ -35,3 +35,50 @@ test("worker reports provider errors without leaking response bodies", async () 
         fetch: async () => ({ ok: false, status: 503 })
     }), /HTTP 503/);
 });
+
+
+test("worker claims and completes a queued task, then stops cleanly", async () => {
+    let claimed = false;
+    let completed = null;
+    let resolveCompleted;
+    const completedSignal = new Promise((resolve) => { resolveCompleted = resolve; });
+    const worker = require("./worker").createTaskWorker({
+        workerConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" }),
+        pollMs: 10,
+        store: {
+            claimNextTask: async () => {
+                if (claimed) return null;
+                claimed = true;
+                return { id: "work_loop_01", instruction: "Do a task" };
+            },
+            finishTask: async (id, result) => { completed = { id, result }; resolveCompleted(); },
+            failTask: async () => { throw new Error("Unexpected task failure"); },
+        },
+        executeTask: async () => "worker result",
+    });
+    worker.start();
+    await Promise.race([completedSignal, new Promise((_, reject) => setTimeout(() => reject(new Error("worker timed out")), 1000))]);
+    assert.deepEqual(completed, { id: "work_loop_01", result: "worker result" });
+    const stopped = worker.stop();
+    assert.equal(stopped.running, false);
+});
+
+test("worker releases a claimed task if stop arrives before execution begins", async () => {
+    let releaseCount = 0;
+    let executeCount = 0;
+    const worker = require("./worker").createTaskWorker({
+        workerConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" }),
+        store: {
+            claimNextTask: async () => ({ id: "work_stop_01", instruction: "Do not start" }),
+            releaseClaimedTask: async () => { releaseCount++; },
+            finishTask: async () => {},
+            failTask: async () => {},
+        },
+        executeTask: async () => { executeCount++; return "unexpected"; },
+    });
+    worker.start();
+    worker.stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(releaseCount, 1);
+    assert.equal(executeCount, 0);
+});

@@ -34,3 +34,17 @@ test("interrupted running tasks are returned to the queue after restart", async 
     assert.match(recovered.lastError, /restarted/);
     assert.ok(recovered.logs.some((entry) => entry.event === "recovered-after-restart"));
 });
+
+
+test("a task claimed just before stopping can be released without consuming a retry", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-release-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    await store.addTask({ id: "work_release_01", instruction: "Wait for worker" });
+    const claimed = await store.claimNextTask();
+    const released = await store.releaseClaimedTask(claimed.id);
+    assert.equal(released.status, "queued");
+    assert.equal(released.attempts, 0);
+});
