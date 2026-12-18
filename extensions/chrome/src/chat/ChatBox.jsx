@@ -1067,7 +1067,7 @@ const ChatBox = ({
         e.preventDefault();
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
-        if (workMode === "work" || workMode === "swarm") {
+        if (workMode === "work" || workMode === "swarm" || workMode === "build") {
             try {
                 const taskContextParts = [];
                 if (goalText) taskContextParts.push(formatGoalDirective(goalText));
@@ -1076,7 +1076,7 @@ const ChatBox = ({
                 if (activeTaskProject) taskContextParts.push(buildProjectHistoryContext(companionTasks, activeTaskProject.id));
                 const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
                 const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
-                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text", projectId: activeTaskProject ? String(activeTaskProject.id) : "" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : workMode === "build" ? "build" : "text", projectId: activeTaskProject ? String(activeTaskProject.id) : "" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : task.mode === "build" ? "Build agent" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : task.mode === "build" ? "build task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -1378,9 +1378,9 @@ const ChatBox = ({
 
     return (
         <div className={"chat-box"}>
-            {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
+            {workMode === "build" && <div className="trust5-mode-note">Build mode sends a task to the Windows Companion. It can inspect your approved workspace, run the fixed project checks and stage file changes for review. You approve changes before they are applied.</div>}
             {workMode === "plan" && <div className="trust5-mode-note">Plan mode: Trust5 proposes a verifiable step-by-step plan first and waits for your approval before executing it.</div>}
-            {(workMode === "work" || workMode === "swarm") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet."}</div>}
+            {(workMode === "work" || workMode === "swarm" || workMode === "build") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet."}</div>}
             {screenSharing && <section className="trust5-screen-sharing" aria-label="Screen sharing controls">
                 <video ref={screenVideoRef} className="trust5-screen-preview" autoPlay muted playsInline aria-label="Local preview of the shared screen" />
                 <div className="trust5-screen-share-copy">
@@ -1734,8 +1734,8 @@ const ChatBox = ({
                             <button
                                 type="submit"
                                 className="send-button"
-                                disabled={!inputValue.trim() || (workMode !== "work" && workMode !== "swarm" && hasApiKeys === false)}
-                                title={workMode === "work" || workMode === "swarm" ? "Add task to the work queue" : "Send message"}
+                                disabled={!inputValue.trim() || (workMode !== "work" && workMode !== "swarm" && workMode !== "build" && hasApiKeys === false)}
+                                title={workMode === "work" || workMode === "swarm" || workMode === "build" ? "Add task to the work queue" : "Send message"}
                             >
                                 <SendSvg />
                             </button>

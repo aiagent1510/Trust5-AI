@@ -234,3 +234,20 @@ test("agent worker resumes from a checkpoint and saves progress after tool resul
     assert.doesNotMatch(checkpoints[0].checkpoint, /supersecret-value/);
     assert.ok(checkpoints[0].progress > 0 && checkpoints[0].progress <= 95);
 });
+
+test("build worker uses the staged-edit agent workflow", async () => {
+    const { executeBuildTask } = require("./worker");
+    let sent;
+    const result = await executeBuildTask({ instruction: "Fix a failing test" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        toolHandler: async () => ({ ok: true }),
+        fetch: async (url, options) => {
+            sent = JSON.parse(options.body);
+            return { ok: true, json: async () => ({ choices: [{ message: { content: "Inspected the project and staged the fix for review." } }] }) };
+        }
+    });
+    assert.match(sent.messages[0].content, /Trust5 Build Agent/);
+    assert.match(sent.messages[0].content, /never apply edits yourself/);
+    assert.ok(sent.tools.some((tool) => tool.function.name === "propose_edit"));
+    assert.equal(result, "Inspected the project and staged the fix for review.");
+});

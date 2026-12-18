@@ -49,6 +49,15 @@ test("a task claimed just before stopping can be released without consuming a re
     assert.equal(released.attempts, 0);
 });
 
+test("persistent queue preserves build execution mode", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-build-mode-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    const build = await store.addTask({ id: "work_build_01", instruction: "Fix the build", mode: "build" });
+    assert.equal(build.mode, "build");
+});
 test("persistent queue validates and preserves swarm execution mode", async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-swarm-"));
     process.env.TRUST5_DATA_DIR = dir;

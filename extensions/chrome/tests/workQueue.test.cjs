@@ -83,3 +83,8 @@ test("project history redacts credential-like values and respects its size limit
     assert.doesNotMatch(context, /super-secret-value|live-token-value|sk-12345678901234567890|sk_live_12345678901234567890|xoxb-12345678901234567890|token=abc123/);
     assert.ok(context.length <= 1100);
 });
+
+test("work queue preserves build mode", () => {
+    const build = createWorkTask("Repair the project", { mode: "build" });
+    assert.equal(build.mode, "build");
+});

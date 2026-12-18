@@ -44,7 +44,7 @@ async function addTask(input) {
     const existing = tasks.find((task) => task.id === input.id);
     if (existing) return existing;
     const now = Date.now();
-    const mode = input.mode === "swarm" ? "swarm" : "text";
+    const mode = input.mode === "swarm" ? "swarm" : input.mode === "build" ? "build" : "text";
     const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
     const task = {
         id: input.id, instruction: input.instruction.trim(), mode, projectId, status: "queued",
