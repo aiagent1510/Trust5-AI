@@ -7,7 +7,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
-- Provider router for local Ollama, OpenAI, Anthropic, Gemini, and OpenAI-compatible gateways including OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras.
+- Provider router for local Ollama, OpenAI, Anthropic, Gemini, and OpenAI-compatible gateways including OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras, plus Hugging Face Inference, LM Studio, llama.cpp Server, KoboldCPP and text-generation-webui (20 providers total).
 - Live per-provider model discovery and a compact in-chat model selector, so current flagship IDs come from the user's enabled provider catalog instead of a stale hard-coded list. All third-party gateways use their OpenAI-compatible Chat Completions interface; a model exposed by a gateway but requiring a different protocol will fail the connection test.
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
@@ -27,6 +27,9 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Batched semantic indexing with per-file progress feedback; semantic scans are capped at 5,000 chunks for bounded browser memory use.
 - Assistant queries automatically retrieve up to five relevant knowledge excerpts and ask the model to cite filenames and section numbers.
 - Original browser-agent capability retained as a separate mode, with single-run protection, tab-target locking during active tasks, surfaced action/screenshot errors and cleanup of timed-out copilot listeners.
+- Multi-agent swarm: a manager plan, parallel specialists with shared context, a review pass, bounded revisions and a consolidated result, launched from the chat panel with live per-agent progress and usage.
+- Usage and cost tracking per model call (including swarm agents and reviews), with an Options summary and reset.
+- Versioned backup/restore of extension storage (including API keys) with v1→v2 migration, and loopback model-server discovery for local providers.
 
 ## Local installation (developer build)
 
@@ -53,7 +56,7 @@ The Node test suite covers provider failover error classification, image-payload
 
 ## Configure a provider and add a model
 
-Open **Trust5 settings** using the gear in the Chrome side panel. The settings page is divided into **Models & providers**, **API keys**, **Windows Companion**, and **Voice & Memory**.
+Open **Trust5 settings** using the gear in the Chrome side panel. The settings page is divided into **Models & providers**, **API keys**, **Windows Companion**, **Voice & Memory**, and **Advanced · Swarm & Data**.
 
 1. Open **API keys** and add the key for the cloud provider you plan to use. Save settings. Ollama does not need an API key; a custom OpenAI-compatible endpoint may use one if its server requires it.
 2. Return to **Models & providers**. In **Add a model provider**, choose Ollama, OpenAI, Anthropic, Gemini or a custom OpenAI-compatible endpoint, then select **Add model**.
@@ -118,7 +121,14 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, resumable background tasks, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. Implemented and covered by the Node regression suite (88 tests at the 0.1.0 build) include OCR for scanned PDFs, image attachments, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, resumable background tasks, a broader 20-provider catalog, the separate reusable Trust5 engine, the multi-agent swarm panel, usage/cost tracking, versioned backup/restore with v1→v2 migration, loopback local model-server discovery, and the Windows Companion task bridge. The Knowledge Library supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live WebRTC adapter and local session server provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context. Backups include API keys and are only as safe as the storage location you choose. Swarm runs use the configured provider and incur that provider's usage or cost; local models are free. LAN discovery is not exposed in the UI because the extension cannot safely enumerate the local subnet without explicit user configuration.
+
+## Release
+
+- Installable Chrome ZIP (manifest at archive root; load via `chrome://extensions` → Developer mode → **Load unpacked** → select `extensions/chrome/dist`, or open the ZIP directly): [releases/trust5-ai-assistant-enhanced.zip](releases/trust5-ai-assistant-enhanced.zip)
+- Direct download: https://github.com/aiagent1510/Trust5-AI/raw/kilo/dawn-core-kyb/releases/trust5-ai-assistant-enhanced.zip
+- SHA256: `d5786456d3c6a6c88f99327bf499129489dafc0be9d103718fe9eef0fd98ec64`
+- Verified in real Chromium at this hash: content script injects (`#opensidekick-elements-container`), options (including Advanced · Swarm & Data), sidebar and background worker render with zero page errors; 88 Node tests pass.
 
 ## Licence
 

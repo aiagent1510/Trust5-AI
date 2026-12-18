@@ -622,7 +622,7 @@ export default function Options() {
                     <p className="trust5-footnote">Backups include API keys and are not encrypted beyond this browser profile. Store them offline or in encrypted storage.</p>
                 </section>
                 <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Local model discovery</h2><p>Probe loopback and your local network for OpenAI-compatible model servers (Ollama, LM Studio, vLLM, llama.cpp and other local LLM servers). LAN scanning is opt-in.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Local model discovery</h2><p>Probe loopback for OpenAI-compatible model servers (Ollama, LM Studio, vLLM, llama.cpp and other local LLM servers) and list the models they expose.</p></div></div>
                     <div className="trust5-inline">
                         <button type="button" className="secondary" onClick={detectLocalModels} disabled={networkBusy}>{networkBusy ? "Probing…" : "Detect local models"}</button>
                         <button type="button" className="secondary" onClick={loadUsageSummary} disabled={usageResetting}>Refresh usage</button>
