@@ -19,6 +19,7 @@ export class LiveVoiceClient {
         this.closed = false;
         this.closeTimer = null;
         this.desktopToolsConfigured = false;
+        this.handledDesktopCallIds = new Set();
     }
 
     setStatus(status) {
@@ -70,8 +71,11 @@ export class LiveVoiceClient {
                 let event;
                 try { event = JSON.parse(data); } catch (_) { return; }
                 this.onEvent(event);
-                if (event.type === "response.function_call_arguments.done" && event.name === "windows_desktop") {
-                    this.handleDesktopToolCall(event).catch((error) => this.setStatus("Desktop tool failed · " + error.message));
+                const completedTool = event.type === "response.output_item.done" && event.item?.type === "function_call"
+                    ? { ...event.item, call_id: event.item.call_id }
+                    : event.type === "response.function_call_arguments.done" && event.name === "windows_desktop" ? event : null;
+                if (completedTool?.name === "windows_desktop") {
+                    this.handleDesktopToolCall(completedTool).catch((error) => this.setStatus("Desktop tool failed · " + error.message));
                 }
                 const transcript = parseLiveTranscriptEvent(event);
                 if (transcript) this.onTranscript(transcript);
@@ -161,7 +165,8 @@ export class LiveVoiceClient {
     }
 
     async handleDesktopToolCall(event) {
-        if (!this.events || this.events.readyState !== "open" || !event.call_id) return;
+        if (!this.events || this.events.readyState !== "open" || !event.call_id || this.handledDesktopCallIds.has(event.call_id)) return;
+        this.handledDesktopCallIds.add(event.call_id);
         let output;
         let screenshotDataUrl = "";
         try {
@@ -249,6 +254,7 @@ export class LiveVoiceClient {
         if (this.closeTimer) clearTimeout(this.closeTimer);
         this.closeTimer = null;
         this.desktopToolsConfigured = false;
+        this.handledDesktopCallIds.clear();
         this.closed = true;
         this.microphone?.getTracks().forEach((track) => track.stop());
         this.microphone = null;
