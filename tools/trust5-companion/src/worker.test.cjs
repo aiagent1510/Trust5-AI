@@ -107,3 +107,26 @@ test("swarm fails closed without a configured model", async () => {
     const { executeSwarmTask } = require("./worker");
     await assert.rejects(() => executeSwarmTask({ instruction: "x" }, { env: {} }), /not configured/);
 });
+
+test("swarm roles can use separate user-configured models and endpoints", async () => {
+    const { executeSwarmTask } = require("./worker");
+    const configs = [];
+    const env = {
+        TRUST5_AI_MODEL: "default-model",
+        TRUST5_AI_BASE_URL: "http://127.0.0.1:11434/v1",
+        TRUST5_SWARM_RESEARCH_MODEL: "research-model",
+        TRUST5_SWARM_RESEARCH_BASE_URL: "https://research.example/v1",
+        TRUST5_SWARM_RESEARCH_API_KEY: "research-secret",
+        TRUST5_SWARM_MANAGER_MODEL: "manager-model",
+    };
+    await executeSwarmTask({ instruction: "Test role routing" }, {
+        env,
+        executeText: async (_task, options) => { configs.push(options.config); return "report"; }
+    });
+    assert.equal(configs.length, 4);
+    assert.equal(configs[0].model, "research-model");
+    assert.equal(configs[0].baseUrl, "https://research.example/v1");
+    assert.equal(configs[0].apiKey, "research-secret");
+    assert.equal(configs[1].model, "default-model");
+    assert.equal(configs[3].model, "manager-model");
+});
