@@ -175,6 +175,14 @@ test("workspace edits require preview, apply with backup, and rollback safely", 
     const proposalResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "notes.md", content: "Updated content" }) });
     assert.equal(proposalResponse.status, 202);
     const proposal = (await proposalResponse.json()).proposal;
+    const detailResponse = await fetch(base + "/v1/workspace-proposals/" + proposal.id, { headers });
+    assert.equal(detailResponse.status, 200);
+    const detail = (await detailResponse.json()).proposal;
+    assert.equal(detail.beforePreview, "Original content");
+    assert.equal(detail.afterPreview, "Updated content");
+    assert.equal(Object.hasOwn(detail, "originalContent"), false);
+    const historyResponse = await fetch(base + "/v1/workspace-proposals", { headers });
+    assert.equal((await historyResponse.json()).proposals.length, 1);
     assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
     const applied = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/apply", { method: "POST", headers, body: "{}" });
     assert.equal((await applied.json()).result.applied, true);
