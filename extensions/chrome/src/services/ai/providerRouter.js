@@ -318,7 +318,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         signal,
     }, label);
 
-    if (["openai", "anthropic", "gemini"].includes(provider) && !key) {
+    if (providerRequiresApiKey(provider) && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
     }
     const auth = provider === "openai" || isOpenAICompatibleProvider(provider)
@@ -342,7 +342,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 32 },
             }, "Ollama");
             reply = d.message?.content || d.response || "";
-        } else if (provider === "openai" || provider === "openai-compatible") {
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
             const d = await request(base + "/chat/completions", {
                 model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
             }, provider, auth);
