@@ -150,7 +150,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "UNSUPPORTED" ? 415 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" || error.code === "CONFLICT" ? 409 : error.code === "UNSUPPORTED" ? 501 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }

@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -98,6 +98,12 @@ const ChatBox = ({
     const [computerFileDraft, setComputerFileDraft] = useState("");
     const [computerProposal, setComputerProposal] = useState(null);
     const [computerProposalHistory, setComputerProposalHistory] = useState([]);
+    const [desktopSession, setDesktopSession] = useState({ active: false, remainingMs: 0 });
+    const [desktopText, setDesktopText] = useState("");
+    const [desktopKey, setDesktopKey] = useState("ENTER");
+    const [desktopX, setDesktopX] = useState("400");
+    const [desktopY, setDesktopY] = useState("300");
+    const [desktopActionBusy, setDesktopActionBusy] = useState(false);
     const [computerEditBusy, setComputerEditBusy] = useState(false);
     const [computerCheckBusy, setComputerCheckBusy] = useState("");
     const [computerCheckResult, setComputerCheckResult] = useState(null);
@@ -365,9 +371,10 @@ const ChatBox = ({
 
     const refreshComputerWorkspaces = async () => {
         try {
-            const [roots, proposals] = await Promise.all([listCompanionWorkspaces(), listCompanionWorkspaceProposals()]);
+            const [roots, proposals, desktopStatus] = await Promise.all([listCompanionWorkspaces(), listCompanionWorkspaceProposals(), getCompanionDesktopStatus()]);
             setComputerRoots(roots);
             setComputerProposalHistory(proposals);
+            setDesktopSession(desktopStatus);
             setComputerNotice(roots.length ? "Connected · read-only access to configured workspace folders." : "No workspace folders configured. Set TRUST5_WORKSPACE_ROOTS on Windows and restart the Companion.");
             if (roots.length && !roots.some((root) => root.id === computerWorkspaceId)) {
                 setComputerWorkspaceId(roots[0].id);
@@ -478,6 +485,34 @@ const ChatBox = ({
             setComputerProposal(null);
             setComputerNotice("Pending edit discarded. The file was not changed.");
         } catch (error) { setComputerNotice("Could not discard edit · " + error.message); }
+    };
+
+
+    const startDesktopSession = async () => {
+        try {
+            const status = await startCompanionDesktopSession(600000);
+            setDesktopSession(status);
+            setComputerNotice("Desktop-control session active for up to 10 minutes. Stop it when finished.");
+        } catch (error) { setComputerNotice("Could not start desktop control · " + error.message); }
+    };
+    const stopDesktopSession = async () => {
+        try {
+            const status = await stopCompanionDesktopSession();
+            setDesktopSession(status);
+            setComputerNotice("Desktop-control session stopped.");
+        } catch (error) { setComputerNotice("Could not stop desktop control · " + error.message); }
+    };
+    const sendDesktopAction = async (action) => {
+        if (!desktopSession.active || desktopActionBusy) return;
+        setDesktopActionBusy(true);
+        try {
+            await sendCompanionDesktopAction(action);
+            setComputerNotice("Desktop action sent · " + action.action);
+            setDesktopSession(await getCompanionDesktopStatus());
+        } catch (error) {
+            setComputerNotice("Desktop action failed · " + error.message);
+            try { setDesktopSession(await getCompanionDesktopStatus()); } catch (_) {}
+        } finally { setDesktopActionBusy(false); }
     };
 
     const launchDesktopApp = async (app) => {
@@ -1359,6 +1394,28 @@ const ChatBox = ({
                 <div className="trust5-panel-heading"><strong>Windows computer</strong><span>Scoped Companion access · read-only files</span></div>
                 <p className="trust5-panel-note">Trust5 can only see folders you explicitly configured on Windows. Hidden files, credentials, keys, binaries and paths outside those folders are blocked. File editing and deletion are not enabled.</p>
                 {computerNotice && <p role="status">{computerNotice}</p>}
+
+                <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Windows desktop control · {desktopSession.active ? "ACTIVE" : "OFF"}</div>
+                    <p className="trust5-panel-note">Start a visible 10-minute session to send keyboard and mouse input to the currently focused Windows app. This is separate from file editing. Stop the session at any time; Stop All also ends it.</p>
+                    {desktopSession.active
+                        ? <button type="button" className="is-on" onClick={stopDesktopSession}>Stop desktop control now · {Math.ceil(desktopSession.remainingMs / 60000)} min left</button>
+                        : <button type="button" onClick={startDesktopSession}>Start 10-minute desktop-control session</button>}
+                    <div className="trust5-panel-actions">
+                        <input type="text" value={desktopText} onChange={(event) => setDesktopText(event.target.value)} placeholder="Text to type into the focused app…" aria-label="Text to type into Windows" />
+                        <button type="button" onClick={() => sendDesktopAction({ action: "type_text", text: desktopText })} disabled={!desktopSession.active || desktopActionBusy || !desktopText.trim()}>Type text</button>
+                    </div>
+                    <div className="trust5-panel-actions">
+                        <select value={desktopKey} onChange={(event) => setDesktopKey(event.target.value)} aria-label="Windows key to send">{["ENTER","TAB","ESC","BACKSPACE","DELETE","CTRL_A","CTRL_C","CTRL_V","CTRL_S","CTRL_Z","ALT_F4","UP","DOWN","LEFT","RIGHT","F5"].map((key) => <option key={key} value={key}>{key.replace("_", "+")}</option>)}</select>
+                        <button type="button" onClick={() => sendDesktopAction({ action: "key", key: desktopKey })} disabled={!desktopSession.active || desktopActionBusy}>Press key</button>
+                    </div>
+                    <div className="trust5-panel-actions">
+                        <input type="number" value={desktopX} onChange={(event) => setDesktopX(event.target.value)} aria-label="Mouse X coordinate" />
+                        <input type="number" value={desktopY} onChange={(event) => setDesktopY(event.target.value)} aria-label="Mouse Y coordinate" />
+                        <button type="button" onClick={() => sendDesktopAction({ action: "click", x: Number(desktopX), y: Number(desktopY) })} disabled={!desktopSession.active || desktopActionBusy}>Click position</button>
+                        <button type="button" onClick={() => sendDesktopAction({ action: "move", x: Number(desktopX), y: Number(desktopY) })} disabled={!desktopSession.active || desktopActionBusy}>Move pointer</button>
+                    </div>
+                </div>
                 <div className="trust5-panel-actions">
                     {["notepad", "calculator", "explorer", "paint", "chrome", "edge", "vscode"].map((app) => <button type="button" key={app} onClick={() => launchDesktopApp(app)}>{app === "vscode" ? "VS Code" : app[0].toUpperCase() + app.slice(1)}</button>)}
                     <button type="button" onClick={refreshComputerWorkspaces}>Refresh folders</button>

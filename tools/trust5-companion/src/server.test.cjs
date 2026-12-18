@@ -230,7 +230,7 @@ test("desktop input requires a visible session and is stopped by stop-all", asyn
     const base = await withServer(t, { desktop });
     const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
     const denied = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
-    assert.equal(denied.status, 500);
+    assert.equal(denied.status, 409);
     await fetch(base + "/v1/desktop/session/start", { method: "POST", headers, body: "{}" });
     const action = await fetch(base + "/v1/desktop/action", { method: "POST", headers, body: JSON.stringify({ action: "key", key: "ENTER" }) });
     assert.equal(action.status, 200);

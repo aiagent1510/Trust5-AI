@@ -178,3 +178,24 @@ export async function listCompanionWorkspaceProposals() {
     const result = await request(baseUrl, token, "/v1/workspace-proposals");
     return Array.isArray(result.proposals) ? result.proposals : [];
 }
+
+export async function getCompanionDesktopStatus() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/status");
+    return result.desktop || { active: false, remainingMs: 0 };
+}
+export async function startCompanionDesktopSession(durationMs = 600000) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/session/start", { method: "POST", body: JSON.stringify({ durationMs }) });
+    return result.desktop || null;
+}
+export async function stopCompanionDesktopSession() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/session/stop", { method: "POST", body: "{}" });
+    return result.desktop || null;
+}
+export async function sendCompanionDesktopAction(action) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/action", { method: "POST", body: JSON.stringify(action) });
+    return result.result || null;
+}
