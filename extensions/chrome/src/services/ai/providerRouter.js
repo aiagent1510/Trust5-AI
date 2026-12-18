@@ -3,6 +3,7 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
+import modelIntelligence from "./modelIntelligence.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -34,6 +35,8 @@ const DEFAULTS = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
+    autoModelRouting: false,
+    modelIntelligenceResults: [],
 };
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
@@ -84,7 +87,7 @@ function normalizeMessages(messages, systemPrompt) {
 
 export async function getProviderSettings() {
     const [
-        provider, model, profiles, activeId, autoFailover, fallbackProviders,
+        provider, model, profiles, activeId, autoFailover, fallbackProviders, autoModelRouting, modelIntelligenceResults,
         allowCloudFallback, embeddingModel, ollamaBaseUrl, openaiBaseUrl,
         openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
         systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
@@ -92,7 +95,7 @@ export async function getProviderSettings() {
     ] = await Promise.all([
         preference("provider"), preference("model"), preference("modelProfiles"),
         preference("activeModelProfileId"), preference("autoFailover"),
-        preference("fallbackProviders"), preference("allowCloudFallback"),
+        preference("fallbackProviders"), preference("autoModelRouting"), preference("modelIntelligenceResults"), preference("allowCloudFallback"),
         preference("embeddingModel"), preference("ollamaBaseUrl"),
         preference("openaiBaseUrl"), preference("openaiModel"),
         preference("anthropicModel"), preference("geminiModel"),
@@ -106,6 +109,8 @@ export async function getProviderSettings() {
         provider,
         model,
         autoFailover,
+        autoModelRouting: autoModelRouting === true,
+        modelIntelligenceResults: Array.isArray(modelIntelligenceResults) ? modelIntelligenceResults : [],
         fallbackProviders,
         allowCloudFallback,
         embeddingModel,
@@ -157,9 +162,9 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         return listOllamaModels(selected.baseUrl);
     }
 
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
-    const authRequired = providerRequiresApiKey(selected.provider);
+    const authRequired = selected.requiresKey;
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
     }
@@ -219,7 +224,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
  */
 export async function testModelProfile(profile, apiKeyOverride = "") {
     const selected = normalizeModelProfile(profile);
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
     const prompt = "Reply with exactly: TRUST5_OK";
     let reply = "";
@@ -237,7 +242,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
         }, "Ollama");
         reply = data.message?.content || data.response || "";
     } else if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
-        if (providerRequiresApiKey(selected.provider) && !key) throw new Error("Add the " + selected.provider + " API key in Trust5 settings before testing this profile.");
+        if (selected.requiresKey && !key) throw new Error("Add the " + selected.providerLabel + " API key in Trust5 settings before testing this profile.");
         const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
             method: "POST",
             headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
@@ -301,7 +306,7 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
 export async function testModelProfileCapabilities(profile, apiKeyOverride = "", options = {}) {
     const selected = normalizeModelProfile(profile);
     const { signal, onProgress = () => {} } = options;
-    const keyName = apiKeyNameForProvider(selected.provider);
+    const keyName = selected.keyName || apiKeyNameForProvider(selected.provider);
     const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
     const provider = selected.provider;
     const model = selected.model;
@@ -317,10 +322,10 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         signal,
     }, label);
 
-    if (["openai", "anthropic", "gemini"].includes(provider) && !key) {
+    if (selected.requiresKey && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
     }
-    const auth = provider === "openai" || provider === "openai-compatible"
+    const auth = provider === "openai" || isOpenAICompatibleProvider(provider)
         ? (key ? { Authorization: "Bearer " + key } : {})
         : provider === "anthropic" ? {
             "x-api-key": key,
@@ -341,10 +346,10 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 32 },
             }, "Ollama");
             reply = d.message?.content || d.response || "";
-        } else if (provider === "openai" || provider === "openai-compatible") {
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
             const d = await request(base + "/chat/completions", {
                 model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
-            }, provider);
+            }, provider, auth);
             reply = d.choices?.[0]?.message?.content || "";
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
@@ -384,7 +389,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 model, messages: [{ role: "user", content: toolPrompt }], temperature: 0, max_tokens: 128,
                 tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
                 tool_choice: { type: "function", function: { name: "trust5_echo" } },
-            }, provider);
+            }, provider, auth);
             called = Boolean(d.choices?.[0]?.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
@@ -430,7 +435,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                     { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
                     { type: "image_url", image_url: { url: "data:image/png;base64," + redPng } },
                 ] }],
-            }, provider);
+            }, provider, auth);
             reply = d.choices?.[0]?.message?.content || "";
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
@@ -481,9 +486,10 @@ export async function toolCompletion(messages, tools, overrides = {}) {
     const model = overrides.model || settings.model;
     const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.2;
     const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 2048;
-    const keyName = provider === "openai-compatible" ? "openai_compatible" : provider;
-    const key = provider === "ollama" ? "" : String(await apiKey(keyName) || "").trim();
-    if (["openai", "anthropic", "gemini"].includes(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+    const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
+    const keyRequired = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+    const key = provider === "ollama" ? "" : String(keyName ? await apiKey(keyName) : "" || "").trim();
+    if (keyRequired && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
 
     const history = (Array.isArray(messages) ? messages : []).map((message) => ({
         role: message.role, content: message.content,
@@ -611,9 +617,10 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
-        if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
@@ -792,9 +799,10 @@ const providerCooldowns = new Map();
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
-        if (providerRequiresApiKey(provider) && !hasKey) return false;
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !hasKey) return false;
         if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
     }
@@ -811,9 +819,10 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
         body = { model: settings.model, messages: history.map(imagesForOllama), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
+        const keyName = provider === settings.provider ? (settings.apiKeyName || apiKeyNameForProvider(provider)) : apiKeyNameForProvider(provider);
         const key = keyName ? await apiKey(keyName) : "";
-        if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
+        const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
+        if (requiresKey && !key) throw new Error("No " + provider + " API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
         body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
@@ -847,14 +856,40 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
 
 /** Stream assistant output with optional automatic provider failover. */
 export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
-    const settings = await getProviderSettings();
-    const primary = overrides.provider || settings.provider;
+    let settings = await getProviderSettings();
     const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
     const history = normalizeMessages(messages, systemPrompt);
+    const hasImages = hasImageAttachments(history);
+    const originalProvider = overrides.provider || settings.provider;
+    // Auto-routing is opt-in, text-only, and uses only previously tested profiles.
+    // Screenshots are deliberately never routed to a different provider.
+    if (!overrides.provider && settings.autoModelRouting === true && !hasImages) {
+        const latestUserText = [...history].reverse().find((message) => message.role === "user")?.content || "";
+        const task = modelIntelligence.classifyTaskIntent(latestUserText);
+        const localOnly = settings.provider === "ollama" && settings.allowCloudFallback !== true;
+        const preferred = modelIntelligence.selectBestModelCandidate(settings.modelIntelligenceResults, {
+            requiredCapabilities: ["text"],
+            taskType: task.type,
+            preferLocal: true,
+            localOnly,
+        });
+        const selectedProfile = preferred && (settings.modelProfiles || []).find((profile) => profile?.id === preferred.id);
+        if (selectedProfile) {
+            try {
+                const normalized = normalizeModelProfile(selectedProfile);
+                if (normalized.id !== settings.activeModelProfileId) {
+                    settings = applyModelProfile(settings, normalized);
+                    if (typeof overrides.onProviderSwitch === "function") {
+                        overrides.onProviderSwitch({ from: originalProvider, to: normalized.provider, reason: "best previously tested model for this task" });
+                    }
+                }
+            } catch (_) { /* Keep the user's active profile if a saved candidate is no longer valid. */ }
+        }
+    }
+    const primary = overrides.provider || settings.provider;
     const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
     const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
     const configuredBackups = Array.isArray(settings.fallbackProviders) ? settings.fallbackProviders : [];
-    const hasImages = hasImageAttachments(history);
     // Never forward a screen capture to a secondary provider without a separate explicit choice.
     const enabled = settings.autoFailover === true && overrides.disableFailover !== true && !hasImages;
     const allowCloud = settings.allowCloudFallback === true;
@@ -928,4 +963,69 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         }
     }
     throw lastError || new Error("No eligible AI provider is available. Check your failover settings and configured API keys.");
+}
+
+
+/**
+ * Task-aware candidate ranking. Scores are based on measured model health and
+ * empirically tested capabilities, not vendor marketing labels.
+ */
+export function classifyTrust5Task(instruction, context = {}) {
+    return modelIntelligence.classifyTaskIntent(instruction, context);
+}
+
+export function rankTrust5Models(candidates, options = {}) {
+    return modelIntelligence.rankModelCandidates(candidates, options);
+}
+
+
+/**
+ * Run real, opt-in capability checks across saved profiles and rank them for
+ * the requested task. Checks are sequential to avoid flooding local GPUs or
+ * provider rate limits. No credentials are returned or persisted.
+ */
+export async function evaluateTrust5Models(profiles, options = {}) {
+    const requested = options.instruction
+        ? modelIntelligence.classifyTaskIntent(options.instruction, options.context || {})
+        : { type: options.taskType || "general", requiredCapabilities: options.requiredCapabilities || ["text"] };
+    const candidates = [];
+    const results = [];
+    for (const rawProfile of (Array.isArray(profiles) ? profiles : []).slice(0, 20)) {
+        if (options.signal?.aborted) throw new DOMException("Model evaluation cancelled.", "AbortError");
+        let profile;
+        try { profile = normalizeModelProfile(rawProfile); }
+        catch (error) { results.push({ profile: rawProfile?.name || "Unknown profile", error: error.message }); continue; }
+        const started = Date.now();
+        let evidence;
+        try {
+            evidence = await testModelProfileCapabilities(profile, "", {
+                signal: options.signal,
+                onProgress: (event) => options.onProgress?.({ profile: profile.name, ...event }),
+            });
+        } catch (error) {
+            if (error.name === "AbortError") throw error;
+            evidence = { results: { text: "fail", tools: "fail", vision: "fail" }, overall: "fail", errors: { test: error.message } };
+        }
+        const latencyMs = Math.max(1, Date.now() - started);
+        const capabilities = {
+            text: evidence.results?.text === "pass",
+            tools: evidence.results?.tools === "pass",
+            vision: evidence.results?.vision === "pass",
+        };
+        candidates.push({
+            id: profile.id, name: profile.name, provider: profile.provider, model: profile.model,
+            local: profile.provider === "ollama" || /localhost|127\.0\.0\.1/.test(profile.baseUrl),
+            capabilities, taskTypes: [],
+            health: { successRate: evidence.overall === "pass" ? 1 : evidence.overall === "partial" ? 0.5 : 0, sampleCount: 1, latencyMs, lastCheckedAt: Date.now() },
+            evidence,
+        });
+        results.push({ profile: profile.name, latencyMs, evidence });
+    }
+    const ranked = modelIntelligence.rankModelCandidates(candidates, {
+        requiredCapabilities: requested.requiredCapabilities,
+        taskType: requested.type,
+        preferLocal: options.preferLocal === true,
+        costSensitive: options.costSensitive === true,
+    });
+    return { task: requested, ranked, results, evaluatedAt: new Date().toISOString() };
 }

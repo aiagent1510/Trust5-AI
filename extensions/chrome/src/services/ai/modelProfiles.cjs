@@ -43,7 +43,7 @@ function providerRequiresApiKey(provider) {
 }
 function getModelProfileDefaults(provider) {
     const selected = getProviderDefinition(provider);
-    return { provider, model: selected.model, baseUrl: selected.baseUrl };
+    return { provider, model: selected.model, baseUrl: selected.baseUrl, keyName: selected.keyName, providerLabel: selected.label, requiresKey: selected.requiresKey };
 }
 function createModelProfile(provider = "ollama", id = "profile-" + Date.now().toString(36), name) {
     const defaults = getModelProfileDefaults(provider);
@@ -72,7 +72,11 @@ function normalizeModelProfile(profile) {
         }
     }
     // Deliberately return only non-secret configuration. Provider API keys live in the separate API-key storage category.
-    return { id, name, provider, model, baseUrl };
+    const keyName = String(profile.keyName === undefined ? definition.keyName : profile.keyName || "").trim();
+    if (keyName && !/^[a-z0-9_-]{1,80}$/i.test(keyName)) throw new Error("The provider key name contains unsupported characters.");
+    const providerLabel = String(profile.providerLabel || definition.label).trim().slice(0, 100);
+    const requiresKey = profile.requiresKey === undefined ? definition.requiresKey : Boolean(profile.requiresKey);
+    return { id, name, provider, model, baseUrl, keyName, providerLabel, requiresKey };
 }
 function resolveActiveModelProfile(profiles, activeId) {
     if (!Array.isArray(profiles) || !activeId) return null;
@@ -90,6 +94,9 @@ function applyModelProfile(settings, profile) {
         activeModelProfileId: selected.id,
         activeModelProfileName: selected.name,
         activeModelName: selected.model,
+        apiKeyName: selected.keyName,
+        apiKeyRequired: selected.requiresKey,
+        activeModelProfileLabel: selected.providerLabel,
     };
     if (selected.provider === "ollama") next.ollamaBaseUrl = selected.baseUrl;
     if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
@@ -99,6 +106,10 @@ function applyModelProfile(settings, profile) {
     if (selected.provider === "anthropic") next.anthropicModel = selected.model;
     if (selected.provider === "gemini") next.geminiModel = selected.model;
     return next;
+}
+function apiKeyNameForProfile(profile) {
+    const selected = normalizeModelProfile(profile);
+    return selected.keyName;
 }
 function apiKeyNameForProvider(provider) {
     return getProviderDefinition(provider).keyName;
@@ -119,4 +130,5 @@ module.exports = {
     resolveActiveModelProfile,
     applyModelProfile,
     apiKeyNameForProvider,
+    apiKeyNameForProfile,
 };

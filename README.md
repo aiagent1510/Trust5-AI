@@ -12,6 +12,7 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Optional automatic provider failover with an ordered backup list, retry handling for quota/rate-limit and temporary service failures, and visible provider-switch notices in chat.
 - Local-first privacy control: cloud failover from Ollama is disabled unless the user explicitly enables it. Unconfigured backup providers are skipped.
 - Multi-profile model manager: add a profile by provider, discover models exposed to the configured account or endpoint, select a model, test a real response and switch the active profile.
+- Evidence-based model intelligence: classify a requested task, run opt-in text/tool/vision capability probes across saved profiles, rank eligible models using measured latency and observed reliability, and retain the latest ranking locally. Optional automatic routing can choose the best recently tested model for text requests; it is off by default, requires fresh evidence, respects local-only privacy and never reroutes screen captures. Evaluation sends test prompts to configured providers and may incur API charges.
 - Live model discovery for Ollama, OpenAI, Anthropic, Gemini and OpenAI-compatible endpoints; Ollama also supports streamed local model downloads.
 - Provider/model, endpoint, generation and system-prompt preferences.
 - API keys stored as AES-GCM ciphertext in the extension's local-storage category. The key is deterministically derived from the publicly visible extension ID and storage-key name; this is obfuscation against casual inspection, not a security boundary against extension inspection or access to an unlocked Chrome profile.
@@ -19,8 +20,13 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Tab-scoped conversations ignore stale async loads and stop active work when you switch target tabs, preventing cross-tab reply leakage.
 - Permission-based Screen Vision: the user starts Chrome's native screen chooser, sees a local preview and persistent Stop sharing control, and manually sends a still frame to the active vision-capable model. No audio or automatic frame streaming is captured; screenshots are not saved in chat history, and image requests never automatically fail over to another provider.
 - Assistant conversations persisted separately by browser tab.
-- Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval for relevant assistant questions and per-note deletion.
-- A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls and a separate local credential/session server.
+- Explicit, user-managed local Memory notes stored in IndexedDB, with opt-in retrieval, per-note editing/deletion, delete-all, and explicit JSON backup import/export.
+- A shared voice layer for Chrome speech recognition/synthesis plus an optional GPT-Live WebRTC speech-to-speech session, with microphone controls, configurable conversational style and voice-to-Windows desktop tool calls during an explicitly started desktop session. The local live voice server requires a separate random bearer pairing token as well as the exact extension Origin.
+- Swarm task mode: three specialist roles (research, planning, critical review) run concurrently, then a manager synthesizes their reports. Each role can use a separately configured OpenAI-compatible model/endpoint/key; all default to the main Companion model if no role-specific profile is configured.
+- Build task mode: queued development agent inspects approved workspace files, runs fixed tests/build/audit checks and stages file replacements for preview. Applying a staged edit remains a separate user-approved action; this requires the Windows Companion.
+- Project-specific shared memory notes stored locally in IndexedDB. User-approved notes, project instructions and project files are included in active chat/build/swarm context; memory is never auto-captured.
+- Windows computer control through the Companion: explicitly configured workspace roots, safe text/source previews, staged file edits with backup/rollback, allowlisted app launch, and a user-started 10-minute keyboard/mouse/screenshot session that the AI browser agent can use.
+- User-requested project maintenance checks for npm tests, builds and dependency audits, with timeouts, bounded output and secret redaction. The queued agent can inspect configured workspaces, stage edit proposals and run fixed checks; applying edits still requires explicit approval. Arbitrary shell commands and automatic deployment are not enabled.
 - One-off attachment extraction for text/code, PDF, DOCX, XLSX and ZIP archives. Imports are limited to 25 MB per file, 200 PDF pages, 100 ZIP entries, 15 MB per expanded ZIP entry, 50 MB total expanded archive data, and 2 MB of extracted text.
 - Local IndexedDB Knowledge Library with overlapping text chunks, indexed-term retrieval, optional Ollama semantic embeddings, source metadata, document listing and deletion.
 - Hybrid keyword/vector retrieval using the local `nomic-embed-text` model by default; if Ollama embeddings are unavailable, Trust5 falls back to keyword retrieval.
@@ -29,6 +35,8 @@ Current product version: **0.1.0**. CI installs locked dependencies, runs the No
 - Original browser-agent capability retained as a separate mode, with single-run protection, tab-target locking during active tasks, surfaced action/screenshot errors and cleanup of timed-out copilot listeners.
 
 ## Local installation (developer build)
+
+A ready-to-use bundle is now produced by the `Chrome extension build` workflow as the `trust5-installable-bundle` artifact. It contains the unpacked Chrome extension, Windows Companion, optional Live Voice session server and the Windows setup guide. It is a ZIP bundle, not a signed `.exe`; Chrome still requires the user to load the unpacked extension through `chrome://extensions`.
 
 Requirements: Node.js 18 or newer and Google Chrome.
 
@@ -105,7 +113,7 @@ The helper requires Node.js 18+, an OpenAI API key with GPT-Live access, and the
 
 ## Local Memory
 
-Memory notes are created only when the user explicitly adds them in the Memory panel. They remain in the local Chrome profile's IndexedDB store and are not uploaded as a library or profile sync service. When **Use relevant notes in assistant answers** is enabled, matching notes are included in the prompt sent to the selected AI provider. Delete individual notes in the panel or disable retrieval in settings. Memory data is not currently encrypted at rest.
+Memory notes are created only when the user explicitly adds them in the Memory panel. They remain in the local Chrome profile's IndexedDB store and are not uploaded as a library or profile sync service. When **Use relevant notes in assistant answers** is enabled, matching notes are included in the prompt sent to the selected AI provider. Notes can be edited or deleted individually; Delete all is available in the panel. Export creates a JSON backup containing the notes, and import merges notes while skipping duplicate content. Keep exported backups private: memory data is not encrypted at rest. Do not save passwords, API keys, payment data, authentication cookies or sensitive page contents as memories.
 
 ## Security and privacy notes
 
@@ -118,8 +126,24 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 ## Important implementation status
 
-This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, persistent project workspaces, richer document previews, resumable background tasks, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
+This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, project-scoped conversation histories, persistent remote project sync, richer document previews, scheduled/event-triggered background tasks, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
 ## Licence
 
 The upstream project is licensed under Apache License 2.0. The original `LICENSE` and attribution are retained. Trust5 changes are maintained in this fork.
+
+## GitHub self-improvement builder (development branch)
+
+The development branch includes an opt-in GitHub Actions coding agent. After its workflow is available on a branch, a repository maintainer can dispatch **Trust5 Self-Improvement Builder** with a concrete task. Trust5 sends bounded repository context to the configured model, proposes an allowlisted source diff, runs extension tests/build and Companion tests without exposing the model key to test scripts, makes at most one repair attempt, then opens a feature-branch pull request only if checks pass. It never commits directly to the selected base branch, auto-merges or deploys. Review all generated code before merging. Setup, model variables, privacy, and limits are documented in [`tools/github-builder/README.md`](tools/github-builder/README.md).
+
+This is an on-demand hosted job, not an always-awake coding process. The Windows Companion separately runs queued work while its Windows host and configured model remain available. The builder does not include the earlier v0.9.8 ZIP's Scout/free-provider catalog and local API-key vault; that ZIP is a separate implementation and has not been merged into this React/OpenSidekick fork.
+
+
+## Correct Chrome download
+
+GitHub Actions produces a dedicated `trust5-chrome-webstore-upload` artifact from the built extension directory. The downloaded artifact ZIP itself is the Chrome Web Store upload and has `manifest.json` at its archive root. For **Load unpacked**, extract that ZIP first and select the extracted directory containing `manifest.json`. Do not select the ZIP itself or the outer all-in-one installer artifact. The all-in-one artifact is for installing the extension together with the Windows Companion and optional Live Voice server; it extracts once into those three component folders.
+
+
+## Encrypted settings and project backup
+
+The paired Windows Companion exposes an authenticated profile-backup endpoint. Trust5 Settings → Backup & Restore saves registered Preferences, API Keys and User Data (including chat history and pinned prompts), saved Memory notes, project instructions, attached project text, shared project notes and Knowledge Library documents, chunks and available embeddings to a separate Windows DPAPI CurrentUser-encrypted vault. Restore is explicit and confirmation-gated. This local vault survives extension uninstall/reinstall for the same Windows user; it is not decryptable by another Windows account or a different PC. The encrypted backup is limited to 50 MB; larger Knowledge Libraries may need to be reduced or exported separately.

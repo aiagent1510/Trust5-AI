@@ -11,14 +11,15 @@ import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { startListening, stopListening } from "../services/voice/voiceManager";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
-import { addMemory, listMemories, deleteMemory } from "../services/memory/memoryStore";
+import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories, importMemories } from "../services/memory/memoryStore";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction } from "../services/work/companionClient";
+import { buildProjectHistoryContext } from "../services/work/workQueueUtils.cjs";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, applyCompanionWorkspaceChanges, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionWorkspaceProposal, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
-import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
+import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
 
@@ -34,6 +35,7 @@ const ChatBox = ({
     onToggleCopilot,
     onEditLastMessage,
     hasUserMessages = false,
+    onVoiceTranscript = () => {},
 }) => {
     const [inputValue, setInputValue] = useState("");
     const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -43,6 +45,8 @@ const ChatBox = ({
     const screenVideoRef = useRef(null);
     const textareaRef = useRef(null);
     const liveVoiceRef = useRef(null);
+    const liveVoiceCaptionsRef = useRef({ user: "", assistant: "" });
+    const voiceTranscriptSavedRef = useRef(false);
     const [isListening, setIsListening] = useState(false);
     const [liveVoiceActive, setLiveVoiceActive] = useState(false);
     const [liveVoiceStatus, setLiveVoiceStatus] = useState("");
@@ -51,6 +55,8 @@ const ChatBox = ({
     const [memoryDraft, setMemoryDraft] = useState("");
     const [memoryEntries, setMemoryEntries] = useState([]);
     const [memoryEnabled, setMemoryEnabled] = useState(false);
+    const [memoryEditingId, setMemoryEditingId] = useState("");
+    const [memoryNotice, setMemoryNotice] = useState("");
     const [hasApiKeys, setHasApiKeys] = useState(null);
     const [knowledgeMode, setKnowledgeMode] = useState(false);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
@@ -62,6 +68,10 @@ const ChatBox = ({
     const [workQueueOpen, setWorkQueueOpen] = useState(false);
     const [workQueueError, setWorkQueueError] = useState("");
     const [workQueueNotice, setWorkQueueNotice] = useState("");
+    const [companionWorker, setCompanionWorker] = useState(null);
+    const [companionTasks, setCompanionTasks] = useState([]);
+    const [companionRuntimeError, setCompanionRuntimeError] = useState("");
+    const [workerActionBusy, setWorkerActionBusy] = useState(false);
     const [composerNotice, setComposerNotice] = useState("");
     const [goalText, setGoalTextState] = useState("");
     const [goalDraft, setGoalDraft] = useState("");
@@ -74,12 +84,35 @@ const ChatBox = ({
     const [projectMode, setProjectMode] = useState(false);
     const [projectFiles, setProjectFiles] = useState([]);
     const [projectNotice, setProjectNotice] = useState("");
+    const [projectMemoryNotes, setProjectMemoryNotes] = useState([]);
+    const [projectMemoryLabel, setProjectMemoryLabel] = useState("");
+    const [projectMemoryDraft, setProjectMemoryDraft] = useState("");
     const [connectorsOpen, setConnectorsOpen] = useState(false);
     const [connectors, setConnectors] = useState([]);
     const [connectorNameDraft, setConnectorNameDraft] = useState("");
     const [connectorUrlDraft, setConnectorUrlDraft] = useState("");
     const [connectorNotice, setConnectorNotice] = useState("");
     const [connectorCheckingId, setConnectorCheckingId] = useState("");
+    const [computerOpen, setComputerOpen] = useState(false);
+    const [computerRoots, setComputerRoots] = useState([]);
+    const [computerWorkspaceId, setComputerWorkspaceId] = useState("");
+    const [computerPath, setComputerPath] = useState("");
+    const [computerFiles, setComputerFiles] = useState([]);
+    const [computerFile, setComputerFile] = useState(null);
+    const [computerFileDraft, setComputerFileDraft] = useState("");
+    const [computerProposal, setComputerProposal] = useState(null);
+    const [computerProposalHistory, setComputerProposalHistory] = useState([]);
+    const [computerBatchReview, setComputerBatchReview] = useState([]);
+    const [desktopSession, setDesktopSession] = useState({ active: false, remainingMs: 0 });
+    const [desktopText, setDesktopText] = useState("");
+    const [desktopKey, setDesktopKey] = useState("ENTER");
+    const [desktopX, setDesktopX] = useState("400");
+    const [desktopY, setDesktopY] = useState("300");
+    const [desktopActionBusy, setDesktopActionBusy] = useState(false);
+    const [computerEditBusy, setComputerEditBusy] = useState(false);
+    const [computerCheckBusy, setComputerCheckBusy] = useState("");
+    const [computerCheckResult, setComputerCheckResult] = useState(null);
+    const [computerNotice, setComputerNotice] = useState("");
     const [sketchOpen, setSketchOpen] = useState(false);
     const [sketchColor, setSketchColor] = useState("#111827");
     const [modelProfiles, setModelProfiles] = useState([]);
@@ -93,6 +126,7 @@ const ChatBox = ({
     const modelPickerRef = useRef(null);
     const fileInputRef = useRef(null); // null = loading, false = no keys, true = has keys
     const folderInputRef = useRef(null);
+    const memoryImportRef = useRef(null);
     const sketchCanvasRef = useRef(null);
     const sketchDrawingRef = useRef(null);
     const isTyping = inputValue.trim().length > 0;
@@ -131,12 +165,41 @@ const ChatBox = ({
 
     const refreshWorkTasks = async () => { try { setWorkTasks(await listWorkTasks()); setWorkQueueError(""); } catch (error) { setWorkQueueError(error.message || "Could not load work queue."); } };
 
+    const refreshCompanionRuntime = async () => {
+        try {
+            const runtime = await getPairedCompanionRuntime();
+            setCompanionWorker(runtime.worker);
+            setCompanionTasks(runtime.tasks);
+            setCompanionRuntimeError("");
+        } catch (error) {
+            setCompanionWorker(null);
+            setCompanionTasks([]);
+            setCompanionRuntimeError(error.message || "Windows Companion is unavailable.");
+        }
+    };
+
+    const controlCompanionWorker = async (action) => {
+        setWorkerActionBusy(true);
+        setWorkQueueError("");
+        try {
+            if (action === "start") await startPairedCompanionWorker();
+            else if (action === "stop") await stopPairedCompanionWorker();
+            else await stopAllPairedCompanionTasks();
+            await refreshCompanionRuntime();
+            setWorkQueueNotice(action === "start" ? "Windows worker started. It will process queued text tasks while the Companion and model remain available." : action === "stop" ? "Worker stopped. Existing queued tasks have been left in place." : "Stop all sent. Queued and running Companion tasks have been paused.");
+            await refreshWorkTasks();
+        } catch (error) {
+            setWorkQueueError(error.message || "Could not control the Windows worker.");
+        } finally { setWorkerActionBusy(false); }
+    };
+
     const refreshProjects = async () => {
         try {
             const [projectList, activeId, files] = await Promise.all([listProjects(), getActiveProjectId(), listAllProjectFiles()]);
             setProjects(projectList);
             setActiveProjectIdState(activeId);
             setProjectFiles(files);
+            setProjectMemoryNotes(activeId ? await listProjectMemory(activeId) : []);
             const selected = projectList.find((profile) => String(profile.id) === String(activeId));
             setProjectInstructionsDraft(selected ? selected.instructions || "" : "");
         } catch (error) {
@@ -243,12 +306,14 @@ const ChatBox = ({
         else if (action === "plan") setWorkMode((mode) => (mode === "plan" ? "chat" : "plan"));
         else if (action === "sketch") setSketchOpen((value) => !value);
         else if (action === "connectors") { setConnectorsOpen((value) => !value); refreshConnectors(); }
+        else if (action === "computer") { setComputerOpen((value) => !value); refreshComputerWorkspaces(); }
         else if (action === "knowledge") setKnowledgeMode((value) => !value);
         else if (action === "library") setKnowledgeOpen((value) => !value);
         else if (action === "memory") setMemoryOpen((value) => !value);
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "computer") { setComputerOpen((open) => !open); refreshComputerWorkspaces(); }
         else if (action === "current-page") addCurrentPageContext();
         else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
         else if (action === "edit-last") {
@@ -308,6 +373,233 @@ const ChatBox = ({
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
     };
 
+
+    const refreshComputerWorkspaces = async () => {
+        try {
+            const [roots, proposals, desktopStatus] = await Promise.all([listCompanionWorkspaces(), listCompanionWorkspaceProposals(), getCompanionDesktopStatus()]);
+            setComputerRoots(roots);
+            setComputerProposalHistory(proposals);
+            setDesktopSession(desktopStatus);
+            setComputerNotice(roots.length ? "Connected · read-only access to configured workspace folders." : "No workspace folders configured. Set TRUST5_WORKSPACE_ROOTS on Windows and restart the Companion.");
+            if (roots.length && !roots.some((root) => root.id === computerWorkspaceId)) {
+                setComputerWorkspaceId(roots[0].id);
+                const files = await listCompanionWorkspaceFiles(roots[0].id, "");
+                setComputerFiles(files);
+                setComputerPath("");
+            }
+        } catch (error) { setComputerNotice("Computer access unavailable · " + error.message); }
+    };
+    const browseComputerFolder = async (workspaceId, relativePath = "") => {
+        try {
+            const files = await listCompanionWorkspaceFiles(workspaceId, relativePath);
+            setComputerWorkspaceId(workspaceId);
+            setComputerPath(relativePath);
+            setComputerFiles(files);
+            setComputerFile(null);
+            setComputerFileDraft("");
+            setComputerProposal(null);
+        } catch (error) { setComputerNotice("Could not open folder · " + error.message); }
+    };
+    const openComputerFile = async (entry) => {
+        try {
+            const relative = computerPath ? computerPath + "/" + entry.name : entry.name;
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, relative);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal(null);
+            setComputerNotice("File opened · " + file.name);
+        } catch (error) { setComputerNotice("Could not read file · " + error.message); }
+    };
+
+    const runComputerCheck = async (check) => {
+        if (!computerWorkspaceId || computerCheckBusy) return;
+        setComputerCheckBusy(check);
+        setComputerCheckResult(null);
+        setComputerNotice("Running approved " + check + " check in the selected workspace…");
+        try {
+            const result = await runCompanionMaintenanceCheck(computerWorkspaceId, check);
+            setComputerCheckResult(result);
+            setComputerNotice(result?.success ? check + " check passed." : check + " check finished with errors.");
+            return result;
+        } catch (error) { setComputerNotice("Maintenance check failed · " + error.message); return null; }
+        finally { setComputerCheckBusy(""); }
+    };
+
+
+    const previewComputerFileChange = async () => {
+        if (!computerFile || !computerWorkspaceId || computerEditBusy) return;
+        setComputerEditBusy(true);
+        try {
+            const proposal = await proposeCompanionWorkspaceChange(computerWorkspaceId, computerFile.path, computerFileDraft);
+            setComputerProposal(proposal);
+            setComputerNotice("Edit preview ready. The file has not been changed.");
+        } catch (error) { setComputerNotice("Could not prepare edit preview · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+    const applyComputerFileChange = async (runTestsAfterApply = false) => {
+        if (!computerProposal || computerProposal.status !== "pending" || computerEditBusy) return;
+        if (!window.confirm("Apply the reviewed change to " + computerProposal.path + "? Trust5 will save a backup first." + (runTestsAfterApply ? " Then run the project tests." : ""))) return;
+        setComputerEditBusy(true);
+        try {
+            await applyCompanionWorkspaceChange(computerProposal.id);
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, computerProposal.path);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal({ ...computerProposal, status: "applied" });
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            setComputerNotice("Change applied. A backup is available for rollback.");
+            if (runTestsAfterApply) {
+                const testResult = await runComputerCheck("tests");
+                setComputerNotice(testResult?.success ? "Change applied and project tests passed. A backup is available for rollback." : "Change applied but project tests did not pass. Review the output or roll back the change.");
+            }
+        } catch (error) { setComputerNotice("Change was not applied · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+    const rollbackComputerFileChange = async () => {
+        if (!computerProposal || computerProposal.status !== "applied" || computerEditBusy) return;
+        if (!window.confirm("Restore the original backup for " + computerProposal.path + "?")) return;
+        setComputerEditBusy(true);
+        try {
+            await rollbackCompanionWorkspaceChange(computerProposal.id);
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, computerProposal.path);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal({ ...computerProposal, status: "rolled-back" });
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            setComputerNotice("Original file restored from backup.");
+        } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+
+
+    const reviewSavedComputerChange = async (proposal) => {
+        if (!proposal || proposal.status !== "pending" || computerEditBusy) return;
+        setComputerEditBusy(true);
+        try {
+            if (proposal.workspaceId !== computerWorkspaceId) setComputerWorkspaceId(proposal.workspaceId);
+            const [details, file] = await Promise.all([
+                getCompanionWorkspaceProposal(proposal.id),
+                readCompanionWorkspaceFile(proposal.workspaceId, proposal.path)
+            ]);
+            setComputerFile(file);
+            setComputerFileDraft(file.content);
+            setComputerProposal(details);
+            setComputerNotice("Review the proposed change below. Nothing is written until you confirm Apply.");
+        } catch (error) { setComputerNotice("Could not load edit proposal · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+
+
+    const reviewPendingComputerBatch = async () => {
+        const pending = computerProposalHistory
+            .filter((proposal) => proposal.workspaceId === computerWorkspaceId && proposal.status === "pending")
+            .slice(0, 10);
+        if (pending.length < 2) {
+            setComputerNotice("At least two pending proposals in this workspace are needed for a multi-file batch.");
+            return;
+        }
+        setComputerEditBusy(true);
+        try {
+            const details = await Promise.all(pending.map((proposal) => getCompanionWorkspaceProposal(proposal.id)));
+            setComputerBatchReview(details.filter(Boolean));
+            setComputerNotice("Review every file preview below. Nothing is written until you explicitly apply the reviewed batch.");
+        } catch (error) {
+            setComputerNotice("Could not load the pending batch previews · " + error.message);
+        } finally { setComputerEditBusy(false); }
+    };
+
+    const applyReviewedComputerBatch = async (runTestsAfterApply = true) => {
+        if (computerBatchReview.length < 2 || computerEditBusy) return;
+        if (computerBatchReview.some((proposal) => proposal.workspaceId !== computerWorkspaceId)) {
+            setComputerNotice("The selected workspace changed. Review the pending batch again before applying it.");
+            setComputerBatchReview([]);
+            return;
+        }
+        const ids = computerBatchReview.map((proposal) => proposal.id);
+        if (!window.confirm("Apply all " + ids.length + " reviewed file changes to this workspace? Trust5 will back up every original file and attempt to restore the whole batch if an apply step fails.")) return;
+        setComputerEditBusy(true);
+        try {
+            const result = await applyCompanionWorkspaceChanges(ids);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            setComputerProposal(null);
+            setComputerFile(null);
+            setComputerFileDraft("");
+            setComputerBatchReview([]);
+            setComputerNotice("Applied " + (result?.count || ids.length) + " reviewed file changes. Individual original backups are available in Saved change history.");
+            if (runTestsAfterApply) {
+                const testResult = await runComputerCheck("tests");
+                setComputerNotice(testResult?.success
+                    ? "All " + (result?.count || ids.length) + " file changes applied and project tests passed. Backups are available for rollback."
+                    : "File changes were applied, but project tests did not pass. Review the output and roll back affected files from Saved change history.");
+            }
+        } catch (error) {
+            setComputerNotice("Batch was not applied · " + error.message);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals().catch(() => computerProposalHistory));
+        } finally { setComputerEditBusy(false); }
+    };
+
+    const rollbackSavedComputerChange = async (proposal) => {
+        if (!proposal || proposal.status !== "applied" || computerEditBusy) return;
+        if (!window.confirm("Restore the original backup for " + proposal.path + "?")) return;
+        setComputerEditBusy(true);
+        try {
+            await rollbackCompanionWorkspaceChange(proposal.id);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            if (proposal.workspaceId === computerWorkspaceId && computerFile?.path === proposal.path) {
+                const file = await readCompanionWorkspaceFile(computerWorkspaceId, proposal.path);
+                setComputerFile(file);
+                setComputerFileDraft(file.content);
+            }
+            setComputerNotice("Original file restored from backup.");
+        } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+
+    const discardComputerFileChange = async () => {
+        if (!computerProposal || computerProposal.status !== "pending") return;
+        try {
+            await discardCompanionWorkspaceChange(computerProposal.id);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            setComputerProposal(null);
+            setComputerNotice("Pending edit discarded. The file was not changed.");
+        } catch (error) { setComputerNotice("Could not discard edit · " + error.message); }
+    };
+
+
+    const startDesktopSession = async () => {
+        try {
+            const status = await startCompanionDesktopSession(600000);
+            setDesktopSession(status);
+            setComputerNotice("Desktop-control session active for up to 10 minutes. Stop it when finished.");
+        } catch (error) { setComputerNotice("Could not start desktop control · " + error.message); }
+    };
+    const stopDesktopSession = async () => {
+        try {
+            const status = await stopCompanionDesktopSession();
+            setDesktopSession(status);
+            setComputerNotice("Desktop-control session stopped.");
+        } catch (error) { setComputerNotice("Could not stop desktop control · " + error.message); }
+    };
+    const sendDesktopAction = async (action) => {
+        if (!desktopSession.active || desktopActionBusy) return;
+        setDesktopActionBusy(true);
+        try {
+            await sendCompanionDesktopAction(action);
+            setComputerNotice("Desktop action sent · " + action.action);
+            setDesktopSession(await getCompanionDesktopStatus());
+        } catch (error) {
+            setComputerNotice("Desktop action failed · " + error.message);
+            try { setDesktopSession(await getCompanionDesktopStatus()); } catch (_) {}
+        } finally { setDesktopActionBusy(false); }
+    };
+
+    const launchDesktopApp = async (app) => {
+        try {
+            await launchCompanionApp(app);
+            setComputerNotice("Windows launch request sent · " + app);
+        } catch (error) { setComputerNotice("Could not launch " + app + " · " + error.message); }
+    };
+
     const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
         try {
             await updateWorkTask(taskId, nextStatus);
@@ -316,6 +608,7 @@ const ChatBox = ({
                 if (!sync.paired) setWorkQueueError("Task updated in Chrome. Pair the Windows Companion to sync task controls.");
             }
             await refreshWorkTasks();
+            await refreshCompanionRuntime();
         } catch (error) {
             await refreshWorkTasks();
             setWorkQueueError(error.message || "Could not update this task.");
@@ -333,17 +626,74 @@ const ChatBox = ({
     const saveMemoryNote = async () => {
         if (!memoryDraft.trim()) return;
         try {
-            await addMemory(memoryDraft);
+            if (memoryEditingId) await updateMemory(memoryEditingId, memoryDraft);
+            else await addMemory(memoryDraft);
             setMemoryDraft("");
+            setMemoryEditingId("");
+            setMemoryNotice(memoryEditingId ? "Memory note updated." : "Memory note saved.");
             await refreshMemories();
         } catch (error) {
-            window.alert("Could not save memory: " + error.message);
+            setMemoryNotice("Could not save memory: " + error.message);
+        }
+    };
+
+    const editMemoryNote = (item) => {
+        setMemoryEditingId(item.id);
+        setMemoryDraft(item.content);
+        setMemoryNotice("Editing saved note. Save changes or cancel.");
+    };
+
+    const exportMemoryBackup = async () => {
+        try {
+            const memories = await listMemories();
+            const backup = { format: "trust5-memory-backup-v1", exportedAt: new Date().toISOString(), memories };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = "trust5-memory-backup.json";
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+            setMemoryNotice("Memory backup exported. The file contains your saved notes; keep it private.");
+        } catch (error) {
+            setMemoryNotice("Could not export memory: " + error.message);
+        }
+    };
+
+    const importMemoryBackup = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        try {
+            if (file.size > 2 * 1024 * 1024) throw new Error("Memory backup must be 2 MB or smaller.");
+            const result = await importMemories(JSON.parse(await file.text()));
+            await refreshMemories();
+            setMemoryNotice("Imported " + result.added + " notes; skipped " + result.skipped + " duplicates.");
+        } catch (error) {
+            setMemoryNotice("Could not import memory backup: " + error.message);
+        } finally {
+            event.target.value = "";
+        }
+    };
+
+    const removeAllMemoryNotes = async () => {
+        if (!window.confirm("Delete every saved Trust5 memory note from this Chrome profile? This cannot be undone unless you exported a backup.")) return;
+        try {
+            await deleteAllMemories();
+            setMemoryEntries([]);
+            setMemoryDraft("");
+            setMemoryEditingId("");
+            setMemoryNotice("All local memory notes deleted.");
+        } catch (error) {
+            setMemoryNotice("Could not delete memory notes: " + error.message);
         }
     };
 
     const removeMemoryNote = async (memoryId) => {
         try {
             await deleteMemory(memoryId);
+            if (memoryEditingId === memoryId) { setMemoryEditingId(""); setMemoryDraft(""); }
             await refreshMemories();
         } catch (error) {
             window.alert("Could not remove memory: " + error.message);
@@ -380,6 +730,7 @@ const ChatBox = ({
         refreshKnowledgeDocuments();
         refreshMemories();
         refreshWorkTasks();
+        refreshCompanionRuntime();
         refreshModelProfiles();
         refreshProjects();
         refreshConnectors();
@@ -536,11 +887,20 @@ const ChatBox = ({
         }
     };
 
+    const saveLiveVoiceTranscript = () => {
+        if (voiceTranscriptSavedRef.current) return;
+        const transcript = liveVoiceCaptionsRef.current || {};
+        if (!String(transcript.user || "").trim() && !String(transcript.assistant || "").trim()) return;
+        voiceTranscriptSavedRef.current = true;
+        onVoiceTranscript({ user: transcript.user || "", assistant: transcript.assistant || "" });
+    };
+
     const toggleLiveVoice = async () => {
         if (liveVoiceRef.current) {
             const client = liveVoiceRef.current;
             liveVoiceRef.current = null;
             await client.disconnect();
+            saveLiveVoiceTranscript();
             setLiveVoiceActive(false);
             return;
         }
@@ -554,25 +914,31 @@ const ChatBox = ({
                 setLiveVoiceStatus("Enable GPT-Live in Trust5 settings first.");
                 return;
             }
+            liveVoiceCaptionsRef.current = { user: "", assistant: "" };
+            voiceTranscriptSavedRef.current = false;
             setLiveVoiceCaptions({ user: "", assistant: "" });
             const client = new LiveVoiceClient({
                 onTranscript: ({ role, delta }) => {
-                    setLiveVoiceCaptions((current) => ({
+                    const current = liveVoiceCaptionsRef.current || { user: "", assistant: "" };
+                    liveVoiceCaptionsRef.current = {
                         ...current,
                         [role]: ((current[role] || "") + delta).slice(-6000),
-                    }));
+                    };
+                    setLiveVoiceCaptions(liveVoiceCaptionsRef.current);
                 },
                 onStatus: (message) => {
                     setLiveVoiceStatus(message);
                     if (message.toLowerCase().includes("connected")) setLiveVoiceActive(true);
                     if (/ended|disconnected|failed|stopped/i.test(message)) {
+                        saveLiveVoiceTranscript();
                         setLiveVoiceActive(false);
                         if (liveVoiceRef.current === client) liveVoiceRef.current = null;
                     }
                 },
             });
             liveVoiceRef.current = client;
-            await client.connect(settings.liveVoiceSessionUrl);
+            const voiceToken = await storageManager.getValue(StorageCategoryEnum.ApiKeys, "live_voice");
+            await client.connect(settings.liveVoiceSessionUrl, voiceToken);
             setLiveVoiceActive(true);
         } catch (error) {
             liveVoiceRef.current?.cleanup();
@@ -660,7 +1026,7 @@ const ChatBox = ({
             return;
         }
         if (workMode === "work") {
-            setScreenShareStatus("Switch to Chat or Build to ask a model about a screen capture. The 24/7 Work queue accepts text tasks only.");
+            setScreenShareStatus("Switch to Chat or Build to ask a model about a screen capture. The Work queue accepts text tasks and swarm jobs only.");
             return;
         }
         if (isOperating) return;
@@ -701,8 +1067,16 @@ const ChatBox = ({
         e.preventDefault();
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
-        if (workMode === "work") {
-            try { const task = await enqueueWorkTask(instruction); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice("Accepted by Windows Companion · queued, not yet executing."); } else { setWorkQueueNotice("Saved locally · pair the Windows Companion in Settings to sync this task."); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+        if (workMode === "work" || workMode === "swarm" || workMode === "build") {
+            try {
+                const taskContextParts = [];
+                if (goalText) taskContextParts.push(formatGoalDirective(goalText));
+                const activeTaskProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
+                if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles, projectMemoryNotes));
+                if (activeTaskProject) taskContextParts.push(buildProjectHistoryContext(companionTasks, activeTaskProject.id));
+                const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
+                const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
+                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : workMode === "build" ? "build" : "text", projectId: activeTaskProject ? String(activeTaskProject.id) : "" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : task.mode === "build" ? "Build agent" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : task.mode === "build" ? "build task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -710,7 +1084,7 @@ const ChatBox = ({
             const contextPrefixes = [];
             if (goalText) contextPrefixes.push(formatGoalDirective(goalText));
             const activeProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
-            if (activeProject) contextPrefixes.push(buildProjectContext(activeProject, projectFiles));
+            if (activeProject) contextPrefixes.push(buildProjectContext(activeProject, projectFiles, projectMemoryNotes));
             const contextPrefix = contextPrefixes.length ? contextPrefixes.join("\n\n") + "\n\n" : "";
             const modePrefixes = {
                 plan: "PLAN MODE: Respond with a numbered step-by-step plan for this request before doing any of it. List the steps, the files, data or permissions needed, the risks, and how each step can be verified. Do not execute the steps and do not claim anything was changed until I approve the plan. ",
@@ -845,6 +1219,25 @@ const ChatBox = ({
         }
     };
 
+
+    const saveProjectMemoryHandler = async () => {
+        if (!activeProjectId) return;
+        try {
+            await addProjectMemory(activeProjectId, projectMemoryLabel, projectMemoryDraft);
+            setProjectMemoryLabel("");
+            setProjectMemoryDraft("");
+            setProjectMemoryNotes(await listProjectMemory(activeProjectId));
+            setProjectNotice("Shared project memory saved locally. It will be included for agents working in this project.");
+        } catch (error) { setProjectNotice(error.message || "Could not save project memory."); }
+    };
+    const removeProjectMemoryHandler = async (memoryId) => {
+        try {
+            await deleteProjectMemory(memoryId);
+            setProjectMemoryNotes(await listProjectMemory(activeProjectId));
+            setProjectNotice("Project memory note deleted.");
+        } catch (error) { setProjectNotice(error.message || "Could not delete project memory."); }
+    };
+
     const removeProjectFileHandler = async (fileId) => {
         try {
             await deleteProjectFile(fileId);
@@ -972,11 +1365,22 @@ const ChatBox = ({
         setSketchOpen(false);
     };
 
+    useEffect(() => {
+        if (!workQueueOpen) return undefined;
+        const refresh = () => {
+            void refreshCompanionRuntime();
+            void refreshWorkTasks();
+        };
+        refresh();
+        const interval = setInterval(refresh, 5000);
+        return () => clearInterval(interval);
+    }, [workQueueOpen]);
+
     return (
         <div className={"chat-box"}>
-            {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
+            {workMode === "build" && <div className="trust5-mode-note">Build mode sends a task to the Windows Companion. It can inspect your approved workspace, run the fixed project checks and stage file changes for review. You approve changes before they are applied.</div>}
             {workMode === "plan" && <div className="trust5-mode-note">Plan mode: Trust5 proposes a verifiable step-by-step plan first and waits for your approval before executing it.</div>}
-            {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings to sync tasks to its persistent queue. AI execution while Chrome is closed is still being built.</div>}
+            {(workMode === "work" || workMode === "swarm" || workMode === "build") && <div className="trust5-mode-note">{workMode === "swarm" ? "Swarm mode: three specialist agents work in parallel, then a manager combines their reports. Pair the Windows Companion, configure a model and start the worker. This first release uses the same configured model for each role." : "Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Windows desktop control is available only during a user-started 10-minute session; browser-tab automation remains separate."}</div>}
             {screenSharing && <section className="trust5-screen-sharing" aria-label="Screen sharing controls">
                 <video ref={screenVideoRef} className="trust5-screen-preview" autoPlay muted playsInline aria-label="Local preview of the shared screen" />
                 <div className="trust5-screen-share-copy">
@@ -990,10 +1394,20 @@ const ChatBox = ({
             </section>}
             {screenShareStatus && <p className={screenSharing ? "trust5-screen-share-status active" : "trust5-screen-share-status"} role="status" aria-live="polite">{screenShareStatus}</p>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
-                <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
+                <div className="trust5-queue-heading"><strong>Work queue</strong><span>Chrome + Windows Companion</span></div>
+                <div className="trust5-companion-worker">
+                    <div className="trust5-companion-worker-heading"><strong>Windows AI worker</strong><span className={companionWorker?.running ? "is-running" : "is-stopped"}>{companionWorker?.state || (companionRuntimeError ? "not connected" : "checking")}</span></div>
+                    <p>{companionWorker?.configured === false ? "Connected, but no model is configured. Set TRUST5_AI_MODEL on the Windows Companion." : companionRuntimeError || "Processes queued text tasks or multi-agent swarm jobs using the model configured on the Windows Companion."}</p>
+                    <div className="trust5-companion-worker-actions">
+                        <button type="button" onClick={() => controlCompanionWorker(companionWorker?.running ? "stop" : "start")} disabled={workerActionBusy || (!companionWorker && !!companionRuntimeError) || (!companionWorker?.running && companionWorker?.configured === false)}>{workerActionBusy ? "Working…" : companionWorker?.running ? "Stop worker" : "Start worker"}</button>
+                        <button type="button" onClick={() => controlCompanionWorker("stop-all")} disabled={workerActionBusy || !companionWorker}>Stop all tasks</button>
+                        <button type="button" onClick={refreshCompanionRuntime} disabled={workerActionBusy}>Refresh</button>
+                    </div>
+                    {companionTasks.some((task) => task.status === "completed" && task.result) && <div className="trust5-companion-results"><strong>Latest completed results</strong>{companionTasks.filter((task) => task.status === "completed" && task.result).slice(-3).reverse().map((task) => <details key={task.id}><summary>{task.instruction.slice(0, 100)}</summary><pre>{task.result}</pre></details>)}</div>}
+                </div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}{workQueueNotice && <p role="status">{workQueueNotice}</p>}
                 {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
-                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{task.status} · priority {task.priority} · attempts {task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
+                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{(companionTasks.find((remote) => remote.id === task.id)?.status || task.status)} · priority {task.priority} · attempts {companionTasks.find((remote) => remote.id === task.id)?.attempts ?? task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
                     <div className="trust5-task-actions">
                         {task.status === "queued" && <button type="button" onClick={() => changeQueuedTask(task.id, "paused", "pause")}>Pause</button>}
                         {task.status === "paused" && <button type="button" onClick={() => changeQueuedTask(task.id, "queued", "resume")}>Resume</button>}
@@ -1009,8 +1423,19 @@ const ChatBox = ({
                 <label className="trust5-memory-toggle"><input type="checkbox" checked={memoryEnabled} onChange={(e) => toggleMemoryUse(e.target.checked)} /> Use relevant notes in assistant answers</label>
                 <p>Stored locally in this Chrome profile and not encrypted at rest. Do not save passwords or API keys.</p>
                 <textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="Add a preference, project detail or instruction you want Trust5 to remember…" />
-                <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>Save memory note</button>
-                {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
+                <div className="trust5-panel-actions">
+                    <button type="button" onClick={saveMemoryNote} disabled={!memoryDraft.trim()}>{memoryEditingId ? "Save changes" : "Save memory note"}</button>
+                    {memoryEditingId && <button type="button" onClick={() => { setMemoryEditingId(""); setMemoryDraft(""); setMemoryNotice(""); }}>Cancel edit</button>}
+                </div>
+                {memoryNotice && <p role="status">{memoryNotice}</p>}
+                <div className="trust5-panel-actions">
+                    <button type="button" onClick={exportMemoryBackup}>Export backup</button>
+                    <button type="button" onClick={() => memoryImportRef.current?.click()}>Import backup</button>
+                    {memoryEntries.length > 0 && <button type="button" onClick={removeAllMemoryNotes}>Delete all</button>}
+                    <input ref={memoryImportRef} type="file" accept="application/json,.json" hidden onChange={importMemoryBackup} />
+                </div>
+                <p>Backups contain your saved notes. Review the file before sharing it; never store passwords, API keys or sensitive page contents in memory.</p>
+                {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><span className="trust5-task-actions"><button type="button" onClick={() => editMemoryNote(item)} title="Edit memory note">Edit</button><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></span></li>)}</ul>}
             </div>}
             {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
             {goalText && !goalOpen && <div className="trust5-goal-chip" role="status">
@@ -1048,11 +1473,102 @@ const ChatBox = ({
                         </span>
                     </li>)}
                 </ul>}
+
+                {activeProjectId && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Shared project memory · {projectMemoryNotes.length}/100 notes</div>
+                    <p className="trust5-panel-note">Save approved project facts and decisions here. Chat, Build and Swarm agents receive these notes when this project is active. Nothing is captured automatically.</p>
+                    <input type="text" value={projectMemoryLabel} onChange={(event) => setProjectMemoryLabel(event.target.value)} placeholder="Memory title…" aria-label="Project memory title" />
+                    <textarea rows="2" value={projectMemoryDraft} onChange={(event) => setProjectMemoryDraft(event.target.value)} placeholder="A decision, technical fact or project detail to share with agents…" aria-label="Project memory note" />
+                    <button type="button" onClick={saveProjectMemoryHandler} disabled={!projectMemoryLabel.trim() || !projectMemoryDraft.trim() || projectMemoryNotes.length >= 100}>Save shared memory</button>
+                    {projectMemoryNotes.length > 0 && <ul>{projectMemoryNotes.map((note) => <li key={note.id}><span><strong>{note.label}</strong><small>{note.content}</small></span><button type="button" onClick={() => removeProjectMemoryHandler(note.id)}>Delete</button></li>)}</ul>}
+                </div>}
+
+                {activeProjectId && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Project task history</div>
+                    {workTasks.filter((task) => String(task.projectId || "") === String(activeProjectId)).length === 0
+                        ? <p className="trust5-panel-empty">No queued or completed tasks are linked to this project yet.</p>
+                        : <ul>{workTasks.filter((task) => String(task.projectId || "") === String(activeProjectId)).slice(-10).reverse().map((task) => <li key={task.id}><span><strong>{task.mode === "swarm" ? "Swarm · " : ""}{task.instruction.slice(0, 90)}</strong><small>{task.status} · {new Date(task.updatedAt).toLocaleString()}</small></span></li>)}</ul>}
+                </div>}
                 {activeProjectId && <div className="trust5-project-files">
                     <div className="trust5-panel-subheading">Project files</div>
                     {projectFiles.filter((file) => file.projectId === String(activeProjectId)).length === 0 ? <p className="trust5-panel-empty">No files yet. Turn on “Attach files into project” and use Add → Attach files.</p> : <ul>{projectFiles.filter((file) => file.projectId === String(activeProjectId)).map((file) => <li key={file.id}><span><strong>{file.name}</strong><small>{Math.max(1, Math.round(file.text.length / 1024))} KB of text</small></span><button type="button" onClick={() => removeProjectFileHandler(file.id)}>Remove</button></li>)}</ul>}
                 </div>}
             </div>}
+
+            {computerOpen && <div className="trust5-project-panel" aria-label="Windows computer access">
+                <div className="trust5-panel-heading"><strong>Windows computer</strong><span>Scoped Companion access · read-only files</span></div>
+                <p className="trust5-panel-note">Trust5 can only see folders you explicitly configured on Windows. Hidden files, credentials, keys, binaries and paths outside those folders are blocked. File editing and deletion are not enabled.</p>
+                {computerNotice && <p role="status">{computerNotice}</p>}
+
+                <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Windows desktop control · {desktopSession.active ? "ACTIVE" : "OFF"}</div>
+                    <p className="trust5-panel-note">Start a visible 10-minute session to send keyboard and mouse input to the currently focused Windows app. This is separate from file editing. Stop the session at any time; Stop All also ends it.</p>
+                    {desktopSession.active
+                        ? <button type="button" className="is-on" onClick={stopDesktopSession}>Stop desktop control now · {Math.ceil(desktopSession.remainingMs / 60000)} min left</button>
+                        : <button type="button" onClick={startDesktopSession}>Start 10-minute desktop-control session</button>}
+                    <div className="trust5-panel-actions">
+                        <input type="text" value={desktopText} onChange={(event) => setDesktopText(event.target.value)} placeholder="Text to type into the focused app…" aria-label="Text to type into Windows" />
+                        <button type="button" onClick={() => sendDesktopAction({ action: "type_text", text: desktopText })} disabled={!desktopSession.active || desktopActionBusy || !desktopText.trim()}>Type text</button>
+                    </div>
+                    <div className="trust5-panel-actions">
+                        <select value={desktopKey} onChange={(event) => setDesktopKey(event.target.value)} aria-label="Windows key to send">{["ENTER","TAB","ESC","BACKSPACE","DELETE","CTRL_A","CTRL_C","CTRL_V","CTRL_S","CTRL_Z","ALT_F4","UP","DOWN","LEFT","RIGHT","F5"].map((key) => <option key={key} value={key}>{key.replace("_", "+")}</option>)}</select>
+                        <button type="button" onClick={() => sendDesktopAction({ action: "key", key: desktopKey })} disabled={!desktopSession.active || desktopActionBusy}>Press key</button>
+                    </div>
+                    <div className="trust5-panel-actions">
+                        <input type="number" value={desktopX} onChange={(event) => setDesktopX(event.target.value)} aria-label="Mouse X coordinate" />
+                        <input type="number" value={desktopY} onChange={(event) => setDesktopY(event.target.value)} aria-label="Mouse Y coordinate" />
+                        <button type="button" onClick={() => sendDesktopAction({ action: "click", x: Number(desktopX), y: Number(desktopY) })} disabled={!desktopSession.active || desktopActionBusy}>Click position</button>
+                        <button type="button" onClick={() => sendDesktopAction({ action: "move", x: Number(desktopX), y: Number(desktopY) })} disabled={!desktopSession.active || desktopActionBusy}>Move pointer</button>
+                    </div>
+                </div>
+                <div className="trust5-panel-actions">
+                    {["notepad", "calculator", "explorer", "paint", "chrome", "edge", "vscode"].map((app) => <button type="button" key={app} onClick={() => launchDesktopApp(app)}>{app === "vscode" ? "VS Code" : app[0].toUpperCase() + app.slice(1)}</button>)}
+                    <button type="button" onClick={refreshComputerWorkspaces}>Refresh folders</button>
+                </div>
+                {computerRoots.length === 0 ? <p className="trust5-panel-empty">No approved folders found. Configure TRUST5_WORKSPACE_ROOTS in the Windows Companion environment.</p> : <div>
+                    <div className="trust5-panel-actions">{computerRoots.map((root) => <button type="button" key={root.id} className={computerWorkspaceId === root.id ? "is-on" : ""} onClick={() => browseComputerFolder(root.id, "")}>{root.name}</button>)}</div>
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={() => runComputerCheck("tests")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "tests" ? "Running tests…" : "Run tests"}</button>
+                        <button type="button" onClick={() => runComputerCheck("build")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "build" ? "Building…" : "Run build"}</button>
+                        <button type="button" onClick={() => runComputerCheck("audit")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "audit" ? "Auditing…" : "Run security audit"}</button>
+                    </div>
+                    {computerCheckResult && <div className="trust5-project-files"><strong>{computerCheckResult.check} · {computerCheckResult.success ? "passed" : "failed"} · {computerCheckResult.durationMs} ms</strong><pre className="trust5-computer-file-preview">{computerCheckResult.output || "(No output)"}</pre></div>}
+
+                    <div className="trust5-panel-subheading">{computerRoots.find((root) => root.id === computerWorkspaceId)?.name || "Workspace"} / {computerPath || "root"}</div>
+                    <div className="trust5-panel-actions">
+                        {computerPath && <button type="button" onClick={() => browseComputerFolder(computerWorkspaceId, computerPath.split("/").slice(0, -1).join("/"))}>Up one folder</button>}
+                    </div>
+                    <ul className="trust5-project-list">{computerFiles.map((entry) => <li key={entry.name}><span className="trust5-project-copy"><strong>{entry.type === "directory" ? "▸ " : "▤ "}{entry.name}</strong><small>{entry.type === "directory" ? "Folder" : "Text/source file"}</small></span><button type="button" onClick={() => entry.type === "directory" ? browseComputerFolder(computerWorkspaceId, computerPath ? computerPath + "/" + entry.name : entry.name) : openComputerFile(entry)}>{entry.type === "directory" ? "Open" : "Preview"}</button></li>)}</ul>
+                </div>}
+
+                {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).length > 0 && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Saved change history {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId && proposal.status === "pending").length >= 2 && <button type="button" onClick={reviewPendingComputerBatch} disabled={computerEditBusy}>Review pending batch</button>}</div>
+                    <ul>{computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).slice(0, 10).map((proposal) => <li key={proposal.id}><span><strong>{proposal.path}</strong><small>{proposal.status} · {new Date(proposal.createdAt).toLocaleString()}</small></span>{proposal.status === "pending" && <button type="button" onClick={() => reviewSavedComputerChange(proposal)} disabled={computerEditBusy}>Review</button>}{proposal.status === "applied" && <button type="button" onClick={() => rollbackSavedComputerChange(proposal)} disabled={computerEditBusy}>Rollback</button>}</li>)}</ul>
+                </div>}
+                {computerBatchReview.length > 0 && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Review multi-file batch · {computerBatchReview.length} files</div>
+                    {computerBatchReview.map((proposal) => <section key={proposal.id} className="trust5-project-files">
+                        <strong>{proposal.path}</strong>
+                        <div><small>Original preview</small><pre className="trust5-computer-file-preview">{String(proposal.beforePreview || "").slice(0, 1200)}</pre></div>
+                        <div><small>Proposed preview</small><pre className="trust5-computer-file-preview">{String(proposal.afterPreview || "").slice(0, 1200)}</pre></div>
+                        {proposal.truncated && <small>Preview clipped for display; full contents are retained for the guarded apply.</small>}
+                    </section>)}
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={() => applyReviewedComputerBatch(true)} disabled={computerEditBusy || !!computerCheckBusy}>Apply all & run tests</button>
+                        <button type="button" onClick={() => applyReviewedComputerBatch(false)} disabled={computerEditBusy}>Apply all without tests</button>
+                        <button type="button" onClick={() => setComputerBatchReview([])} disabled={computerEditBusy}>Cancel batch</button>
+                    </div>
+                </div>}
+                {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={previewComputerFileChange} disabled={computerEditBusy || computerFileDraft === computerFile.content}>{computerEditBusy ? "Working…" : "Preview changes"}</button>
+                        {computerProposal?.status === "pending" && <><button type="button" onClick={() => applyComputerFileChange(false)} disabled={computerEditBusy}>Apply reviewed change</button><button type="button" onClick={() => applyComputerFileChange(true)} disabled={computerEditBusy || !!computerCheckBusy}>Apply & run tests</button><button type="button" onClick={discardComputerFileChange} disabled={computerEditBusy}>Discard</button></>}
+                        {computerProposal?.status === "applied" && <button type="button" onClick={rollbackComputerFileChange} disabled={computerEditBusy}>Rollback from backup</button>}
+                        <button type="button" onClick={() => { setComputerFile(null); setComputerFileDraft(""); setComputerProposal(null); }}>Close editor</button>
+                    </div>
+                    {computerProposal && <div className="trust5-project-files"><strong>Review · {computerProposal.status} · {computerProposal.path}</strong><pre className="trust5-computer-file-preview">--- original\n{computerProposal.beforePreview}\n+++ proposed\n{computerProposal.afterPreview}</pre>{computerProposal.truncated && <small>Preview truncated to 8,000 characters per version. Full file content is retained for apply.</small>}</div>}</div>}
+            </div>}
+
             {connectorsOpen && <div className="trust5-connectors-panel" aria-label="Tools and connectors">
                 <div className="trust5-panel-heading"><strong>Tools & connectors</strong><span>MCP servers · {connectors.length} registered</span></div>
                 <p className="trust5-panel-note">Register a Model Context Protocol server and check which tools it exposes. Checked tools can be used through the provider tool runtime once a tool-calling model is active.</p>
@@ -1103,7 +1619,7 @@ const ChatBox = ({
                         value={inputValue}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
-                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" ? "Give Trust5 a goal to add to the work queue…" : "Message Trust5…"}
+                        placeholder={workMode === "build" ? "Describe what you want Trust5 to build or improve…" : workMode === "plan" ? "Describe what Trust5 should plan…" : workMode === "work" || workMode === "swarm" || workMode === "build" ? (workMode === "swarm" ? "Give the Trust5 swarm a goal to investigate and solve…" : workMode === "build" ? "Describe the code change Trust5 should make…" : "Give Trust5 a goal to add to the work queue…") : "Message Trust5…"}
                         disabled={isOperating}
                         className={inputValue ? "has-text" : ""}
                         rows="1"
@@ -1137,6 +1653,7 @@ const ChatBox = ({
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("live-voice")}><span>◖</span><span><strong>{liveVoiceActive ? "End live voice" : "Live voice conversation"}</strong><small>Two-way spoken conversation</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("queue")}><span>◷</span><span><strong>Work queue</strong><small>{workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length} active tasks</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("connectors")}><span>⧉</span><span><strong>Tools & connectors</strong><small>Register and check MCP servers</small></span></button>
+                                            <button type="button" role="menuitem" onClick={() => runPlusAction("computer")}><span>▣</span><span><strong>Windows computer</strong><small>Browse approved folders and launch apps</small></span></button>
                                         </div>}
                                     </div>
                         {modelProfiles.length > 0 && <div className="trust5-model-picker" ref={modelPickerRef}>
@@ -1162,6 +1679,7 @@ const ChatBox = ({
                             <option value="plan">{workMode === "plan" ? "Leave Plan mode" : "Enter Plan mode"}</option>
                             <option value="sketch">{sketchOpen ? "Close Sketch pad" : "Open Sketch pad…"}</option>
                             <option value="connectors">{connectorsOpen ? "Close Tools & connectors" : "Tools & connectors…"}</option>
+                            <option value="computer">{computerOpen ? "Close Windows computer" : "Windows computer…"}</option>
                             {!screenSharing && <option value="screen">Share screen…</option>}
                             <option value="knowledge">{knowledgeMode ? "Turn off Knowledge mode" : "Turn on Knowledge mode"}</option>
                             <option value="library">{knowledgeOpen ? "Close Knowledge Library" : "Open Knowledge Library"} · {knowledgeDocuments.length}</option>
@@ -1177,18 +1695,19 @@ const ChatBox = ({
                             onChange={(event) => {
                                 const nextMode = event.target.value;
                                 setWorkMode(nextMode);
-                                if (nextMode === "work") {
+                                if (nextMode === "work" || nextMode === "swarm") {
                                     setWorkQueueOpen(true);
                                     refreshWorkTasks();
                                 }
                             }}
                             aria-label="Trust5 working mode"
-                            title="Choose Chat, Plan, Build or 24/7 Work"
+                            title="Choose Chat, Plan, Build, 24/7 Work or Swarm"
                         >
                             <option value="chat">Chat</option>
                             <option value="plan">Plan</option>
                             <option value="build">Build</option>
                             <option value="work">24/7 Work</option>
+                            <option value="swarm">Swarm · 3 specialists</option>
                         </select>
                         <button
                             type="button"
@@ -1215,8 +1734,8 @@ const ChatBox = ({
                             <button
                                 type="submit"
                                 className="send-button"
-                                disabled={!inputValue.trim() || (workMode !== "work" && hasApiKeys === false)}
-                                title={workMode === "work" ? "Add task to the work queue" : "Send message"}
+                                disabled={!inputValue.trim() || (workMode !== "work" && workMode !== "swarm" && workMode !== "build" && hasApiKeys === false)}
+                                title={workMode === "work" || workMode === "swarm" || workMode === "build" ? "Add task to the work queue" : "Send message"}
                             >
                                 <SendSvg />
                             </button>

@@ -13,4 +13,25 @@ function scoreMemoryMatch(query, content) {
     return matches / queryTerms.length;
 }
 
-module.exports = { tokenizeMemoryText, scoreMemoryMatch };
+
+function normalizeMemoryImport(payload) {
+    if (!payload || typeof payload !== "object" || payload.format !== "trust5-memory-backup-v1" || !Array.isArray(payload.memories)) {
+        throw new Error("This is not a supported Trust5 memory backup.");
+    }
+    if (payload.memories.length > 500) throw new Error("A memory backup can contain at most 500 notes.");
+    const seen = new Set();
+    return payload.memories.map((item) => {
+        if (!item || typeof item.content !== "string") throw new Error("A memory backup contains an invalid note.");
+        const content = item.content.trim();
+        if (!content || content.length > 6000) throw new Error("Memory notes must contain 1–6,000 characters.");
+        const label = typeof item.label === "string" ? item.label.trim().slice(0, 120) : "";
+        return { label: label || "Saved note", content };
+    }).filter((item) => {
+        const key = item.content.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+module.exports = { tokenizeMemoryText, scoreMemoryMatch, normalizeMemoryImport };
+
