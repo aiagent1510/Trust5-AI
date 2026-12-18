@@ -980,7 +980,7 @@ export async function evaluateTrust5Models(profiles, options = {}) {
         };
         candidates.push({
             id: profile.id, name: profile.name, provider: profile.provider, model: profile.model,
-            local: profile.provider === "ollama" || /localhost|127\\.0\\.0\\.1/.test(profile.baseUrl),
+            local: profile.provider === "ollama" || /localhost|127\.0\.0\.1/.test(profile.baseUrl),
             capabilities, taskTypes: [],
             health: { successRate: evidence.overall === "pass" ? 1 : evidence.overall === "partial" ? 0.5 : 0, sampleCount: 1, latencyMs, lastCheckedAt: Date.now() },
             evidence,

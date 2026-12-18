@@ -89,6 +89,7 @@ export default function Options() {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
                 setSettings(loaded);
+                setModelRanking(Array.isArray(prefs.modelIntelligenceResults) ? prefs.modelIntelligenceResults : []);
                 const savedProfiles = Array.isArray(prefs.modelProfiles) ? prefs.modelProfiles : [];
                 const initialProfiles = savedProfiles.map((profile) => {
                     try { return normalizeModelProfile(profile); } catch (error) {
@@ -354,6 +355,7 @@ export default function Options() {
                 },
             });
             setModelRanking(result.ranked);
+            await storageManager.setValue(C.Preferences, "modelIntelligenceResults", result.ranked);
             const best = result.ranked.find((candidate) => candidate.eligible);
             setStatus(best
                 ? "Evaluation complete. Best eligible match: " + best.name + " · score " + best.score + "/100. No model was switched automatically."

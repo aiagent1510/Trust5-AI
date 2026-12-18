@@ -100,14 +100,3 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions{justify-content:stretch}
  .trust5-profile-actions button{flex:1}
 }
-
-
-/* Evidence-based model ranking */
-.trust5-model-ranking textarea { width: 100%; min-height: 58px; resize: vertical; }
-.trust5-ranking-list { display: grid; gap: 9px; margin-top: 14px; }
-.trust5-ranking-item { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 11px; border: 1px solid var(--border, #dfe4e8); border-radius: 9px; background: var(--surface, #fff); }
-.trust5-ranking-item > div:first-child { display: grid; gap: 3px; }
-.trust5-ranking-item > div:first-child span, .trust5-ranking-item small { color: var(--muted, #68727c); font-size: 12px; }
-.trust5-ranking-item small { grid-column: 1 / -1; }
-.trust5-ranking-score { font-weight: 700; font-variant-numeric: tabular-nums; }
-.trust5-ranking-item button { justify-self: start; grid-column: 1 / -1; }
