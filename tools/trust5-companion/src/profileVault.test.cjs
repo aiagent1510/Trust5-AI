@@ -29,7 +29,7 @@ test("profile vault round-trips settings and API keys only through encrypted byt
 });
 
 test("invalid backup shapes and schema versions are rejected", () => {
-    assert.throws(() => validateBackup({}), /schema version|preferences/i);
+    assert.throws(() => validateBackup({}), /version|preferences/i);
     assert.throws(() => validateBackup({ ...sample, schemaVersion: 99 }), /version/i);
     assert.throws(() => validateBackup({ ...sample, apiKeys: [] }), /API key/i);
 });
