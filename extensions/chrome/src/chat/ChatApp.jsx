@@ -239,7 +239,7 @@ const ChatApp = () => {
                 console.log("[ChatApp] Processing AI response message");
                 setMessages((prev) => [
                     ...prev,
-                    { type: "sidekick", content: message.aiMessage },
+                    { type: "sidekick", content: message.aiMessage, timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
                 ]);
                 speakResponse(message.aiMessage);
             } else if (message.type === "ACTION_RESPONSE") {
@@ -316,13 +316,14 @@ const ChatApp = () => {
                 setMessages((prev) => [...prev, {
                     type: "action",
                     content: "Automatic failover: switching from " + message.from + " to " + message.to + " (" + message.reason + ").",
+                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
                 }]);
             } else if (message.type === "TRUST5_CHAT_ERROR") {
                 setMessages((prev) => {
                     const next = [...prev];
                     const last = next[next.length - 1];
                     if (last?.type === "sidekick" && last.streaming) next[next.length - 1] = { ...last, streaming: false };
-                    next.push({ type: "sidekick", content: "Trust5 error: " + message.error });
+                    next.push({ type: "sidekick", content: "Trust5 error: " + message.error, timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
                     return next;
                 });
                 setIsOperating(false);
@@ -408,7 +409,8 @@ const ChatApp = () => {
             return;
         }
         const visibleText = imageAttachment ? text + "\n\n[Image attached]" : text;
-        const history = [...messagesRef.current, { type: "user", content: visibleText }];
+        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const history = [...messagesRef.current, { type: "user", content: visibleText, timestamp: now }];
         messagesRef.current = history;
         setMessages(history);
         if (!initializedChat) setInitializedChat(true);
@@ -521,7 +523,7 @@ const ChatApp = () => {
             <div className="messages-container">
                 {messages.map((msg, index) => {
                     if (msg.type === "user") {
-                        return <UserMessage key={index} text={msg.content} />;
+                        return <UserMessage key={index} text={msg.content} timestamp={msg.timestamp} />;
                     } else if (msg.type === "sidekick") {
                         return (
                             <SidekickMessage
@@ -529,6 +531,7 @@ const ChatApp = () => {
                                 text={msg.content}
                                 streaming={!!msg.streaming}
                                 onRegenerate={index === lastAssistantMessageIndex && isAssistantMode && !isOperating ? handleRegenerate : undefined}
+                                timestamp={msg.timestamp}
                             />
                         );
                     } else if (msg.type === "action") {

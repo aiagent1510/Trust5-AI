@@ -14,6 +14,11 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     together: { label: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", baseUrl: "https://api.together.xyz/v1", keyName: "together", requiresKey: true, protocol: "openai-compatible" },
     fireworks: { label: "Fireworks AI", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", baseUrl: "https://api.fireworks.ai/inference/v1", keyName: "fireworks", requiresKey: true, protocol: "openai-compatible" },
     cerebras: { label: "Cerebras", model: "llama-3.3-70b", baseUrl: "https://api.cerebras.ai/v1", keyName: "cerebras", requiresKey: true, protocol: "openai-compatible" },
+    huggingface: { label: "Hugging Face Inference", model: "meta-llama/Llama-3.1-8B-Instruct", baseUrl: "https://api-inference.huggingface.co/v1/", keyName: "huggingface", requiresKey: true, protocol: "openai-compatible" },
+    lmstudio: { label: "LM Studio", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
+    llamacpp: { label: "llama.cpp Server", model: "local-model", baseUrl: "http://localhost:8080/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
+    koboldcpp: { label: "KoboldCPP", model: "local-model", baseUrl: "http://localhost:5001/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
+    textgen: { label: "text-generation-webui", model: "local-model", baseUrl: "http://localhost:5000/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
 });
 
 const PROVIDER_DEFAULTS = Object.freeze(Object.fromEntries(

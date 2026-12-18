@@ -3,9 +3,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "./ChatStyles.css";
 
-const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
+const SidekickMessage = ({ text, streaming = false, onRegenerate, timestamp }) => {
     const [copied, setCopied] = useState(false);
     const content = String(text || "");
+    const timeStamp = timestamp || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
     const copyResponse = async () => {
         try {
@@ -19,6 +20,10 @@ const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
 
     return (
         <article className="sidekick-message" aria-label="Assistant response">
+            <div className="message-header">
+                <span className="message-role">Trust5</span>
+                <span className="message-time">{timeStamp}</span>
+            </div>
             <div className="message-content">
                 <div className="sidekick-markdown">
                     <ReactMarkdown
@@ -26,6 +31,14 @@ const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
                         components={{
                             a: ({ children, ...props }) => (
                                 <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
+                            ),
+                            pre: ({ children, ...props }) => (
+                                <div className="code-block-wrapper" {...props}>
+                                    <button type="button" className="code-copy-button" onClick={copyResponse} title="Copy code">
+                                        {copied ? "✓" : "⎘"}
+                                    </button>
+                                    {children}
+                                </div>
                             ),
                         }}
                     >

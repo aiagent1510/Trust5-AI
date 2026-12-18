@@ -7,6 +7,8 @@ import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
+import { GeminiLiveClient } from "../services/voice/geminiLiveClient";
 
 const defaults = {
     provider: "ollama",
@@ -32,8 +34,13 @@ const defaults = {
     handsFree: false,
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
+    liveVoiceProvider: "gpt-live",
+    geminiApiKey: "",
+    geminiModel: "gemini-2.0-flash-exp",
     memoryEnabled: false,
-    companionBaseUrl: DEFAULT_COMPANION_URL
+    companionBaseUrl: DEFAULT_COMPANION_URL,
+    ocrEnabled: true,
+    ocrLanguage: "eng",
 };
 
 const fallbackProviderNames = SUPPORTED_PROVIDERS;
@@ -497,21 +504,39 @@ export default function Options() {
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
                     <p className="trust5-progress" role="status">{companionStatus}</p>
                 </section>}
-                {activeSettingsSection === "voice" && <section className="trust5-card">
+                {activeSettingsSection === "voice" && <>
+                <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
                     <div className="trust5-grid"><div><label>Temperature · {settings.temperature}</label><input type="range" min="0" max="2" step="0.1" value={settings.temperature} onChange={(e) => update("temperature", Number(e.target.value))} /></div><div><label>Maximum output tokens</label><input type="number" min="256" max="32768" step="256" value={settings.maxTokens} onChange={(e) => update("maxTokens", Number(e.target.value))} /></div></div>
                     <div className="trust5-voice-options">
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.voiceOutput} onChange={(e) => update("voiceOutput", e.target.checked)} /> Speak Trust5 responses aloud</label>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.handsFree} onChange={(e) => update("handsFree", e.target.checked)} /> Enable continuous listening after I press the microphone</label>
-                        <label className="trust5-check"><input type="checkbox" checked={!!settings.liveVoiceEnabled} onChange={(e) => update("liveVoiceEnabled", e.target.checked)} /> Enable GPT-Live natural speech-to-speech</label>
+                        <label className="trust5-check"><input type="checkbox" checked={!!settings.liveVoiceEnabled} onChange={(e) => update("liveVoiceEnabled", e.target.checked)} /> Enable live voice</label>
+                        <label>Live voice provider</label>
+                        <select value={settings.liveVoiceProvider || "gpt-live"} onChange={(e) => update("liveVoiceProvider", e.target.value)}>
+                            <option value="gpt-live">GPT-Live (OpenAI Realtime via local session server)</option>
+                            <option value="gemini-live">Gemini Live (Google Gemini 2.0 multimodal)</option>
+                        </select>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Use saved Trust5 Memory notes when answering</label>
                         <label>Live voice session server URL</label><input type="url" value={settings.liveVoiceSessionUrl} onChange={(e) => update("liveVoiceSessionUrl", e.target.value)} placeholder="http://127.0.0.1:3215/api/session" />
-                        <p className="trust5-footnote">Live voice is optional and uses OpenAI API billing. Run the separate local session server; keep your permanent API key on that server, not in this extension.</p>
+                        {settings.liveVoiceProvider === "gemini-live" && <>
+                            <label>Gemini API key</label><input type="password" autoComplete="off" value={settings.geminiApiKey} onChange={(e) => update("geminiApiKey", e.target.value)} placeholder="Gemini API key for live voice" />
+                            <label>Gemini model</label><input type="text" value={settings.geminiModel || "gemini-2.0-flash-exp"} onChange={(e) => update("geminiModel", e.target.value)} placeholder="gemini-2.0-flash-exp" />
+                        </>}
+                        <p className="trust5-footnote">Live voice is optional. GPT-Live uses OpenAI API billing. Gemini Live sends audio to Google. Run the separate local session server; keep your permanent API key on that server, not in this extension.</p>
                         <label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select>
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
-                </section>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Document Processing (OCR)</h2><p>Enable OCR for scanned PDFs and images. Uses Tesseract.js locally in the browser.</p></div></div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.ocrEnabled} onChange={(e) => update("ocrEnabled", e.target.checked)} /> Enable OCR for scanned PDFs</label>
+                    <label>OCR Language(s)</label>
+                    <input type="text" value={settings.ocrLanguage || "eng"} onChange={(e) => update("ocrLanguage", e.target.value)} placeholder="eng, eng+fra, eng+spa, etc." />
+                    <p className="trust5-footnote">Uses Tesseract language codes (e.g., eng, eng+fra, chi_sim). Additional languages auto-download on first use (~10-20 MB each). Only applies to PDFs with little/no extractable text.</p>
+                </section>
+                </>}
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
                 <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>
             </main>

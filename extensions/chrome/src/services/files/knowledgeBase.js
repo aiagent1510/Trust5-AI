@@ -1,6 +1,8 @@
 import { extractDocumentFile } from "./documentIngestion";
 import { getProviderSettings } from "../ai/providerRouter";
 import { createOllamaEmbeddings, cosineSimilarity } from "../ai/ollamaEmbeddings";
+import storageManager from "../storage/storageManager";
+import { StorageCategoryEnum } from "../storage/enums";
 
 const DB_NAME = "trust5-knowledge";
 const DB_VERSION = 3;
@@ -97,7 +99,20 @@ export async function addDocumentToKnowledge(file, onProgress = () => {}) {
     const db = await openDatabase();
     try {
         onProgress({ stage: "Reading", percent: 5 });
-        const text = await extractDocumentFile(file);
+        
+        // Get OCR settings from storage
+        let ocrOptions = { enableOcr: true, ocrLanguage: "eng" };
+        try {
+            const prefs = await storageManager.getCategoryValues(StorageCategoryEnum.Preferences);
+            ocrOptions = {
+                enableOcr: prefs.ocrEnabled !== false,
+                ocrLanguage: prefs.ocrLanguage || "eng",
+            };
+        } catch (e) {
+            console.warn("[Trust5] Could not load OCR settings, using defaults:", e);
+        }
+        
+        const text = await extractDocumentFile(file, ocrOptions);
         if (!text || !text.trim()) throw new Error("No readable text was found in this file.");
         const pieces = makeChunks(text);
         if (!pieces.length) throw new Error("The document did not contain any searchable text.");

@@ -1030,3 +1030,67 @@
     font-size: 10px;
     line-height: 1.4;
 }
+
+/* Richer document previews for Knowledge Library items. */
+.trust5-knowledge-list {
+    margin: 6px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 420px;
+    overflow-y: auto;
+}
+.trust5-knowledge-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid #e6e9eb;
+    border-radius: 7px;
+    background: #fff;
+    font-size: 11px;
+    line-height: 1.4;
+}
+.trust5-knowledge-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.trust5-knowledge-item-name {
+    font-weight: 700;
+    color: #343a40;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+.trust5-knowledge-item-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.trust5-knowledge-item-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #79828a;
+    font-size: 10px;
+    white-space: nowrap;
+}
+.trust5-knowledge-item-actions {
+    flex: 0 0 auto;
+}
+.trust5-knowledge-item-actions button {
+    padding: 2px 7px;
+    font-size: 10px;
+    background: #fff;
+    border: 1px solid #d0d5d9;
+    color: #a33;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.trust5-knowledge-item-actions button:hover {
+    background: #fbefef;
+}
