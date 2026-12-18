@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities } from "../services/ai/providerRouter";
+import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities, evaluateTrust5Models } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
@@ -55,6 +55,9 @@ export default function Options() {
     const [modelProfiles, setModelProfiles] = useState([]);
     const [newModelProvider, setNewModelProvider] = useState("ollama");
     const [profileTestStates, setProfileTestStates] = useState({});
+    const [modelRanking, setModelRanking] = useState([]);
+    const [rankingTask, setRankingTask] = useState("Research and compare the best options for this project");
+    const [rankingBusy, setRankingBusy] = useState(false);
     const [testingProfileId, setTestingProfileId] = useState("");
     const capabilityTestAbort = useRef(null);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
@@ -334,6 +337,35 @@ export default function Options() {
         capabilityTestAbort.current?.abort();
     };
 
+    const rankConfiguredModels = async () => {
+        if (!modelProfiles.length) return;
+        setRankingBusy(true);
+        setModelRanking([]);
+        setStatus("Testing saved model profiles. This sends small test prompts to each configured provider…");
+        const controller = new AbortController();
+        capabilityTestAbort.current = controller;
+        try {
+            const result = await evaluateTrust5Models(modelProfiles, {
+                instruction: rankingTask,
+                preferLocal: true,
+                signal: controller.signal,
+                onProgress: ({ profile, stage, status: stageStatus }) => {
+                    setStatus("Testing " + profile + " · " + stage + " · " + stageStatus);
+                },
+            });
+            setModelRanking(result.ranked);
+            const best = result.ranked.find((candidate) => candidate.eligible);
+            setStatus(best
+                ? "Evaluation complete. Best eligible match: " + best.name + " · score " + best.score + "/100. No model was switched automatically."
+                : "Evaluation complete. No profile passed all required capability checks. Review the results below.");
+        } catch (error) {
+            setStatus(error.name === "AbortError" ? "Model evaluation cancelled." : "Model evaluation failed: " + error.message);
+        } finally {
+            if (capabilityTestAbort.current === controller) capabilityTestAbort.current = null;
+            setRankingBusy(false);
+        }
+    };
+
     const downloadModel = async () => {
         const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
         if (!selected || selected.provider !== "ollama") {
@@ -465,6 +497,25 @@ export default function Options() {
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
                         <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
                     </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
+                </section>
+                <section className="trust5-card trust5-model-ranking">
+                    <div className="trust5-section-heading"><div><h2>Intelligent model ranking</h2><p>Run opt-in live checks against your saved profiles. Trust5 measures text, tool-calling and vision support, then ranks eligible models for the task you describe. This uses provider requests and may incur API charges.</p></div></div>
+                    <label htmlFor="trust5-ranking-task">What do you want the model to do?</label>
+                    <textarea id="trust5-ranking-task" rows="2" value={rankingTask} onChange={(event) => setRankingTask(event.target.value)} placeholder="Describe the kind of task you need a model for…" />
+                    <div className="trust5-inline">
+                        <button type="button" onClick={rankConfiguredModels} disabled={rankingBusy || busy || !modelProfiles.length || !rankingTask.trim()}>{rankingBusy ? "Evaluating models…" : "Evaluate and rank all saved models"}</button>
+                        {rankingBusy && <button type="button" className="secondary" onClick={cancelCapabilityTest}>Cancel evaluation</button>}
+                    </div>
+                    {modelRanking.length > 0 && <div className="trust5-ranking-list" aria-live="polite">
+                        {modelRanking.map((candidate, index) => <div className="trust5-ranking-item" key={candidate.id || candidate.name}>
+                            <div><strong>{index + 1}. {candidate.name}</strong><span>{candidate.provider} · {candidate.model}</span></div>
+                            <div className="trust5-ranking-score">{candidate.eligible ? candidate.score + "/100" : "Not eligible"}</div>
+                            <small>{candidate.reasons.join(" · ")}</small>
+                            <small>Text: {candidate.capabilities.text ? "yes" : "no"} · Tools: {candidate.capabilities.tools ? "yes" : "no"} · Vision: {candidate.capabilities.vision ? "yes" : "no"}</small>
+                            {candidate.eligible && <button type="button" className="secondary" onClick={() => selectModelProfile(candidate.id)}>Use this model</button>}
+                        </div>)}
+                    </div>}
+                    <p className="trust5-footnote">Ranking is based on observed tests, not model marketing claims. It does not change your active model automatically. Save provider keys first; profiles without valid credentials will be marked unavailable.</p>
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup profile when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
