@@ -74,26 +74,26 @@ const defaults = {
 };
 
 const providerPresets = {
-    ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b" },
-    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
-    openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-    anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219" },
-    gemini: { label: "Google Gemini", model: "gemini-2.5-flash" },
-    zai: { label: "Z.ai · GLM", baseUrl: "https://api.z.ai/api/paas/v4", model: "glm-4.5" },
-    openrouter: { label: "OpenRouter · cloud/free models", baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free" },
-    groq: { label: "Groq · cloud", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
-    deepseek: { label: "DeepSeek · cloud", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-    mistral: { label: "Mistral AI · cloud", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
-    xai: { label: "xAI · Grok", baseUrl: "https://api.x.ai/v1", model: "grok-3-mini" },
-    together: { label: "Together AI · cloud", baseUrl: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
-    fireworks: { label: "Fireworks AI · cloud", baseUrl: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
-    cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
-    perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar" },
-    arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto" },
-    opencode: { label: "OpenCode Zen", baseUrl: "https://opencode.ai/zen/v1", model: "" },
-    ovhcloud: { label: "OVHcloud AI Endpoints", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "qwen3-vl-30b-a3b" },
-    huggingface: { label: "Hugging Face Inference · cloud", baseUrl: "https://router.huggingface.co/v1", model: "" },
-    "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "" },
+    ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b", kind: "local", summary: "Local/self-hosted" },
+    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "", kind: "local", summary: "Local/self-hosted" },
+    openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", summary: "https://api.openai.com/v1" },
+    anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219", summary: "Official provider endpoint" },
+    gemini: { label: "Google Gemini", model: "gemini-2.5-flash", summary: "Official provider endpoint" },
+    zai: { label: "Z.ai · GLM", baseUrl: "https://api.z.ai/api/paas/v4", model: "glm-4.5", summary: "https://api.z.ai/api/paas/v4" },
+    openrouter: { label: "OpenRouter · cloud/free models", baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free", summary: "https://openrouter.ai/api/v1" },
+    groq: { label: "Groq · cloud", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", summary: "https://api.groq.com/openai/v1" },
+    deepseek: { label: "DeepSeek · cloud", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", summary: "https://api.deepseek.com/v1" },
+    mistral: { label: "Mistral AI · cloud", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-latest", summary: "https://api.mistral.ai/v1" },
+    xai: { label: "xAI · Grok", baseUrl: "https://api.x.ai/v1", model: "grok-3-mini", summary: "https://api.x.ai/v1" },
+    together: { label: "Together AI · cloud", baseUrl: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", summary: "https://api.together.xyz/v1" },
+    fireworks: { label: "Fireworks AI · cloud", baseUrl: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", summary: "https://api.fireworks.ai/inference/v1" },
+    cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b", summary: "https://api.cerebras.ai/v1" },
+    perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar", summary: "https://api.perplexity.ai" },
+    arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto", summary: "https://api.arena.ai/v1" },
+    opencode: { label: "OpenCode Zen", baseUrl: "https://opencode.ai/zen/v1", model: "", summary: "https://opencode.ai/zen/v1" },
+    ovhcloud: { label: "OVHcloud AI Endpoints", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "qwen3-vl-30b-a3b", summary: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1" },
+    huggingface: { label: "Hugging Face Inference · cloud", baseUrl: "https://router.huggingface.co/v1", model: "", summary: "https://router.huggingface.co/v1" },
+    "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "", summary: "Custom OpenAI-compatible endpoint" },
 };
 const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
 defaults.compatibleEndpoints = compatibleEndpointDefaults;
@@ -160,6 +160,7 @@ export default function Options() {
     const [modelProfiles, setModelProfiles] = useState([]);
     const [activeProfileId, setActiveProfileId] = useState("");
     const [newProfileProvider, setNewProfileProvider] = useState("ollama");
+    const [providerPickerOpen, setProviderPickerOpen] = useState(false);
     const [profileStatus, setProfileStatus] = useState({});
     const [profileModels, setProfileModels] = useState({});
     const [freeApiProviders, setFreeApiProviders] = useState([]);
@@ -1238,7 +1239,17 @@ export default function Options() {
                             {githubCandidates[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Public GitHub repository reviewed: {githubCandidates[profile.id].repoUrl}</strong><span>License: {githubCandidates[profile.id].license} · Last pushed: {githubCandidates[profile.id].updatedAt}</span>{githubCandidates[profile.id].candidates.length ? githubCandidates[profile.id].candidates.map((candidate) => <button key={candidate.downloadUrl} type="button" className="secondary" onClick={() => chooseGitHubSpec(profile, candidate)}>Select spec: {candidate.path}</button>) : <span>No recognized root-level OpenAPI JSON files. Nested repositories are not crawled.</span>}</div>}
                             {discoveredSpecs[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Detected: {discoveredSpecs[profile.id].title}</strong><span>POST {discoveredSpecs[profile.id].protocol === "responses" ? discoveredSpecs[profile.id].responsePath : discoveredSpecs[profile.id].chatPath} · base URL: {discoveredSpecs[profile.id].baseUrl} · GET /models: {discoveredSpecs[profile.id].modelDiscovery ? "documented" : "not found"}</span><button type="button" className="secondary" onClick={() => applyDiscoveredSpec(profile)}>Use endpoint</button></div>}
                         </article>)}
-                        <div className="trust5-add-model-row"><select aria-label="Provider for new model connection" value={newProfileProvider} onChange={(e) => setNewProfileProvider(e.target.value)}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select><button type="button" onClick={addModelProfile}>＋ Add model</button></div>
+                        <div className="trust5-provider-picker-wrap">
+                            <button type="button" className={`trust5-provider-picker-trigger ${providerPickerOpen ? "is-open" : ""}`} aria-expanded={providerPickerOpen} aria-controls="trust5-provider-picker" onClick={() => setProviderPickerOpen((open) => !open)}>
+                                <span className="trust5-provider-picker-plus">＋</span><span className="trust5-provider-picker-selection"><small>ADD A CONNECTION</small><strong>{providerPresets[newProfileProvider]?.label || "Choose a provider"}</strong></span><span className="trust5-provider-picker-chevron" aria-hidden="true">{providerPickerOpen ? "⌃" : "⌄"}</span>
+                            </button>
+                            {providerPickerOpen && <div className="trust5-provider-picker" id="trust5-provider-picker">
+                                <div className="trust5-provider-picker-heading"><div><strong>Choose a connection</strong><small>Each preset uses a Trust5 provider adapter. Confirm availability and pricing with cloud providers.</small></div><button type="button" className="trust5-picker-close" aria-label="Close provider list" onClick={() => setProviderPickerOpen(false)}>×</button></div>
+                                <div className="trust5-provider-picker-groups">
+                                    {[{ title: "LOCAL · SELF-HOSTED", ids: Object.keys(providerPresets).filter((id) => providerPresets[id].kind === "local") }, { title: "CLOUD · CHECK CURRENT PRICING", ids: Object.keys(providerPresets).filter((id) => providerPresets[id].kind !== "local") }].map((group) => <section key={group.title}><h4>{group.title}</h4>{group.ids.map((id) => { const preset = providerPresets[id]; return <button type="button" key={id} className={`trust5-provider-picker-option ${newProfileProvider === id ? "is-selected" : ""}`} onClick={() => { setNewProfileProvider(id); setProviderPickerOpen(false); addModelProfile(id); }}><span className="trust5-provider-option-copy"><strong>{preset.label}</strong><small>{preset.summary || preset.baseUrl || "Official provider endpoint"}{preset.model ? ` · default model: ${preset.model}` : ""}</small><small>Supports the Trust5 adapter listed in Settings.</small></span><span className="trust5-provider-option-add">＋ Add connection</span></button>; })}</section>)}
+                                </div>
+                            </div>}
+                        </div>
                         {!modelProfiles.length && <p className="trust5-footnote">Add a model connection, then select its circle to make it active. Delete removes only the saved connection, not a model installed on your computer.</p>}
                     </div>
                     <details className="trust5-legacy-provider-settings"><summary>Advanced provider defaults and connection diagnostics</summary>
