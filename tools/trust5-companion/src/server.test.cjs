@@ -3,9 +3,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { createServer, authorized } = require("./server");
+const { createServer, createAgentToolHandler, authorized } = require("./server");
 
 const TOKEN = "a".repeat(64);
+
+test("agent project-check tool never executes package scripts without a user click", async () => {
+    const handler = createAgentToolHandler({ workspaceOptions: {}, workspaceChanges: {}, desktop: {} });
+    const result = await handler("run_check", { check: "tests" });
+    assert.equal(result.executed, false);
+    assert.equal(result.requiresUserConfirmation, true);
+    assert.match(result.message, /not run by the agent/);
+});
 async function withServer(t, options = {}) {
     const server = createServer({
         token: TOKEN,

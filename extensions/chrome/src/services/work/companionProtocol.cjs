@@ -7,6 +7,32 @@ function createTaskId() {
 function createPlatformRequest(path, method = "GET", body) {
     if (path === "/health" && method === "GET") return { route: "/v1/health", method, kind: "health" };
     if (path === "/tasks" && method === "GET") return { route: "/v1/tasks", method, kind: "tasks" };
+    if (path === "/workspace/status" && method === "GET") return { route: "/v1/workspaces", method, kind: "workspaces" };
+    if (path === "/workspace/proposals" && method === "GET") return { route: "/v1/workspace-proposals", method, kind: "proposals" };
+    if (path === "/workspace/check" && method === "POST") return { route: "/v1/maintenance/run", method, kind: "maintenance", body: { workspaceId: body?.workspaceId || "", check: body?.check || "" } };
+    if (path.startsWith("/workspace/files?") && method === "GET") {
+        const query = new URLSearchParams(path.split("?")[1]);
+        const id = query.get("workspaceId") || "";
+        if (!id) throw new Error("Choose an authorized workspace before browsing its files.");
+        const relative = query.get("path") || "";
+        return { route: "/v1/workspaces/" + encodeURIComponent(id) + "/files?path=" + encodeURIComponent(relative), method, kind: "files" };
+    }
+    if (path.startsWith("/workspace/file?") && method === "GET") {
+        const query = new URLSearchParams(path.split("?")[1]);
+        const id = query.get("workspaceId") || "";
+        if (!id) throw new Error("Choose an authorized workspace before opening a file.");
+        return { route: "/v1/workspaces/" + encodeURIComponent(id) + "/file?path=" + encodeURIComponent(query.get("path") || ""), method, kind: "file" };
+    }
+    if (path === "/workspace/proposals" && method === "POST") {
+        if (!body?.workspaceId) throw new Error("Choose an authorized workspace before staging changes.");
+        return { route: "/v1/workspaces/" + encodeURIComponent(body.workspaceId) + "/proposals", method, kind: "proposal", body: { path: body.path, content: body.content } };
+    }
+    const proposalAction = /^\/workspace\/proposals\/([^/]+)(?:\/(approve|reject|rollback))?$/.exec(path);
+    if (proposalAction && method === "GET" && !proposalAction[2]) return { route: "/v1/workspace-proposals/" + encodeURIComponent(decodeURIComponent(proposalAction[1])), method, kind: "proposal" };
+    if (proposalAction && method === "POST" && proposalAction[2]) {
+        const action = { approve: "apply", reject: "discard", rollback: "rollback" }[proposalAction[2]];
+        return { route: "/v1/workspace-proposals/" + encodeURIComponent(decodeURIComponent(proposalAction[1])) + "/" + action, method, kind: "proposalAction", body: {} };
+    }
     if (path === "/worker/status" && method === "GET") return { route: "/v1/worker/status", method, kind: "worker" };
     if (["/worker/start", "/worker/stop"].includes(path) && method === "POST") return { route: "/v1" + path, method, kind: "worker", body: body || {} };
     if (path === "/tasks" && method === "POST") {
@@ -40,6 +66,19 @@ function normalizePlatformResponse(request, data) {
     if (request.kind === "tasks") return Array.isArray(data.tasks) ? data.tasks : [];
     if (request.kind === "task") return data.task || data;
     if (request.kind === "worker") return data.worker || data;
+    if (request.kind === "workspaces") {
+        const workspaces = Array.isArray(data.workspaces) ? data.workspaces : [];
+        return { enabled: workspaces.length > 0, fileCount: 0, platformCompanion: true, workspaces };
+    }
+    if (request.kind === "files") return Array.isArray(data.files) ? data.files : [];
+    if (request.kind === "file") return data.file || data;
+    if (request.kind === "proposals") return (Array.isArray(data.proposals) ? data.proposals : []).map((item) => ({ ...item, status: item.status === "applied" ? "approved" : item.status, updatedAt: item.updatedAt || item.appliedAt || item.rolledBackAt || item.createdAt, reason: item.reason || "Platform proposal" }));
+    if (request.kind === "proposal") {
+        const item = data.proposal || data;
+        const status = item.status === "applied" ? "approved" : item.status;
+        return { ...item, status, path: item.path || item.relativePath, reason: item.reason || "Platform proposal", updatedAt: item.updatedAt || item.createdAt || item.appliedAt || item.rolledBackAt, baseSha256: item.baseSha256 || item.originalHash, proposedSha256: item.proposedSha256 || item.proposedHash, originalContent: item.originalContent || item.beforePreview || "", proposedContent: item.proposedContent || item.afterPreview || "" };
+    }
+    if (request.kind === "proposalAction" || request.kind === "maintenance") return data.result || data;
     return data;
 }
 

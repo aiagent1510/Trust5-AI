@@ -28,8 +28,21 @@ test("task controls translate stop to cancel and worker controls use the explici
     assert.deepEqual(normalizePlatformResponse({ kind: "worker" }, { worker: { running: true } }), { running: true });
 });
 
+test("workspace API adapts Platform workspaces, safe file reads and reviewed edit actions", () => {
+    const roots = createPlatformRequest("/workspace/status");
+    assert.equal(roots.route, "/v1/workspaces");
+    assert.equal(normalizePlatformResponse(roots, { workspaces: [{ id: "project-1", name: "Sample project" }] }).enabled, true);
+    assert.equal(createPlatformRequest("/workspace/files?workspaceId=project-1&path=src", "GET").route, "/v1/workspaces/project-1/files?path=src");
+    assert.equal(createPlatformRequest("/workspace/file?workspaceId=project-1&path=src%2Fmain.js", "GET").route, "/v1/workspaces/project-1/file?path=src%2Fmain.js");
+    const proposal = createPlatformRequest("/workspace/proposals", "POST", { workspaceId: "project-1", path: "src/main.js", content: "safe" });
+    assert.equal(proposal.route, "/v1/workspaces/project-1/proposals");
+    assert.equal(createPlatformRequest("/workspace/proposals/edit-id/approve", "POST").route, "/v1/workspace-proposals/edit-id/apply");
+    assert.equal(createPlatformRequest("/workspace/proposals/edit-id/reject", "POST").route, "/v1/workspace-proposals/edit-id/discard");
+    assert.deepEqual(createPlatformRequest("/workspace/check", "POST", { workspaceId: "project-1", check: "tests" }).body, { workspaceId: "project-1", check: "tests" });
+    assert.throws(() => createPlatformRequest("/workspace/proposals", "POST", { path: "a.js", content: "x" }), /Choose an authorized workspace/);
+});
+
 test("unsupported Platform endpoints fail clearly rather than silently using the legacy contract", () => {
     assert.throws(() => createPlatformRequest("/profile-sync"), /separate encrypted profile-backup/);
-    assert.throws(() => createPlatformRequest("/workspace/status"), /being connected separately/);
     assert.throws(() => createPlatformRequest("/unknown"), /not supported by the selected Platform Companion/);
 });

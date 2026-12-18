@@ -17,7 +17,7 @@ import { getActiveProjectId, listProjects, listProjectFiles } from "../services/
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
-import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, controlWorkspaceProposal } from "../services/work/companionClient";
+import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, runCompanionMaintenanceCheck, controlWorkspaceProposal } from "../services/work/companionClient";
 import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
 const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
 const MAX_IMAGE_TOTAL_BYTES = 4_000_000;
@@ -62,12 +62,17 @@ const ChatBox = ({
     const [companionError, setCompanionError] = useState("");
     const [workspaceEnabled, setWorkspaceEnabled] = useState(false);
     const [workspaceFiles, setWorkspaceFiles] = useState([]);
+    const [workspaceRoots, setWorkspaceRoots] = useState([]);
+    const [workspaceId, setWorkspaceId] = useState("");
+    const [workspacePlatformMode, setWorkspacePlatformMode] = useState(false);
     const [workspaceProposals, setWorkspaceProposals] = useState([]);
     const [workspacePath, setWorkspacePath] = useState("");
     const [workspaceReason, setWorkspaceReason] = useState("");
     const [workspaceDraftContent, setWorkspaceDraftContent] = useState("");
     const [workspaceReview, setWorkspaceReview] = useState(null);
     const [workspaceStatus, setWorkspaceStatus] = useState("");
+    const [workspaceCheck, setWorkspaceCheck] = useState("tests");
+    const [workspaceCheckResult, setWorkspaceCheckResult] = useState(null);
     const [taskBusy, setTaskBusy] = useState(false);
     const [screenFrame, setScreenFrame] = useState(null);
     const [imageAttachments, setImageAttachments] = useState([]);
@@ -130,6 +135,7 @@ const ChatBox = ({
         try {
             const [health, tasks] = await Promise.all([getCompanionHealth(), listCompanionTasks()]);
             setCompanionHealth(health);
+            if (!health.platformCompanion) setTaskMode((current) => current === "build" ? "focused" : current);
             setCompanionTasks(Array.isArray(tasks) ? tasks : []);
             setCompanionError("");
         } catch (error) {
@@ -138,23 +144,45 @@ const ChatBox = ({
         }
     };
 
-    const refreshWorkspace = async () => {
+    const refreshWorkspace = async (workspaceOverride = "") => {
         try {
             const state = await getWorkspaceStatus();
             setWorkspaceEnabled(Boolean(state.enabled));
-            if (!state.enabled) { setWorkspaceStatus("Workspace tools are disabled. Set TRUST5_WORKSPACE_ROOT to an explicitly authorized project folder and restart the Companion."); return; }
-            const [files, proposals] = await Promise.all([listWorkspaceFiles(), listWorkspaceProposals()]);
+            setWorkspacePlatformMode(Boolean(state.platformCompanion));
+            setWorkspaceRoots(Array.isArray(state.workspaces) ? state.workspaces : []);
+            if (!state.enabled) { setWorkspaceStatus("Workspace tools are disabled. Configure an explicitly authorized project folder and restart the Companion."); return; }
+            let activeWorkspaceId = workspaceOverride || workspaceId;
+            if (state.platformCompanion && !activeWorkspaceId && state.workspaces.length === 1) activeWorkspaceId = state.workspaces[0].id;
+            if (state.platformCompanion && activeWorkspaceId) setWorkspaceId(activeWorkspaceId);
+            if (state.platformCompanion && !activeWorkspaceId) {
+                const proposals = await listWorkspaceProposals();
+                setWorkspaceFiles([]); setWorkspaceProposals(Array.isArray(proposals) ? proposals : []);
+                setWorkspaceStatus("Choose one of the explicitly configured workspaces to browse its files."); return;
+            }
+            const [files, proposals] = await Promise.all([listWorkspaceFiles(activeWorkspaceId), listWorkspaceProposals()]);
             setWorkspaceFiles(Array.isArray(files) ? files : []);
             setWorkspaceProposals(Array.isArray(proposals) ? proposals : []);
-            setWorkspaceStatus("Scoped workspace online · " + files.length + " reviewable files · no command execution is enabled.");
+            setWorkspaceStatus("Scoped workspace online · " + files.length + " reviewable files · no command execution is enabled from this panel.");
         } catch (error) { setWorkspaceEnabled(false); setWorkspaceStatus("Workspace unavailable: " + error.message); }
     };
     const loadWorkspaceFile = async (relativePath) => {
         if (!relativePath) return;
         try {
-            const file = await readWorkspaceFile(relativePath);
+            const file = await readWorkspaceFile(relativePath, workspaceId);
             setWorkspacePath(file.path); setWorkspaceDraftContent(file.content); setWorkspaceStatus("Loaded current file for a proposed edit. Nothing has been changed.");
         } catch (error) { setWorkspaceStatus("Could not read workspace file: " + error.message); }
+    };
+    const runWorkspaceCheck = async () => {
+        if (!workspacePlatformMode || !workspaceId || taskBusy) return;
+        const approved = window.confirm("Run npm " + workspaceCheck + " in the selected project? This executes that project's package script where applicable, with a fixed command allowlist and bounded timeout/output. Continue only if you trust the project.");
+        if (!approved) return;
+        setTaskBusy(true); setWorkspaceCheckResult(null);
+        try {
+            const result = await runCompanionMaintenanceCheck(workspaceId, workspaceCheck);
+            setWorkspaceCheckResult(result);
+            setWorkspaceStatus("Project check finished · " + (result.success ? "passed" : "failed") + " · exit " + result.exitCode);
+        } catch (error) { setWorkspaceStatus("Project check failed to start: " + error.message); }
+        finally { setTaskBusy(false); }
     };
     const generateWorkspaceProposalDraft = async () => {
         if (!workspacePath || !workspaceReason.trim() || taskBusy) return;
@@ -172,7 +200,7 @@ const ChatBox = ({
         if (!workspacePath || !workspaceDraftContent || taskBusy) return;
         setTaskBusy(true);
         try {
-            const proposal = await createWorkspaceProposal(workspacePath, workspaceDraftContent, workspaceReason);
+            const proposal = await createWorkspaceProposal(workspacePath, workspaceDraftContent, workspaceReason, workspaceId);
             setWorkspaceStatus("Proposal created and saved. The project file has not been changed; review the diff below before approving.");
             setWorkspaceReason("");
             await refreshWorkspace();
@@ -192,7 +220,7 @@ const ChatBox = ({
             await controlWorkspaceProposal(id, action);
             setWorkspaceStatus(action === "approve" ? "Patch applied with a backup. No tests or builds were run automatically." : action === "rollback" ? "Patch rolled back from its backup." : "Proposal rejected; no file was changed.");
             await refreshWorkspace();
-            setWorkspaceReview(await getWorkspaceProposal(id));
+            setWorkspaceReview(action === "reject" ? null : await getWorkspaceProposal(id));
         } catch (error) { setWorkspaceStatus("Workspace action failed: " + error.message); }
         finally { setTaskBusy(false); }
     };
@@ -603,25 +631,28 @@ const ChatBox = ({
             </div>}
             {tasksOpen && <section className="trust5-tasks-panel" aria-label="Local companion tasks">
                 <div className="trust5-knowledge-heading"><strong>Local background tasks</strong><div className="trust5-inline">{companionHealth?.platformCompanion && (companionHealth.worker?.running ? <button type="button" className="secondary" onClick={() => controlCompanionWorker("stop")} disabled={taskBusy}>Stop Platform worker</button> : <button type="button" onClick={() => controlCompanionWorker("start")} disabled={taskBusy}>Start Platform worker</button>)}<button type="button" onClick={refreshCompanion} disabled={taskBusy}>Refresh</button></div></div>
-                <p className="trust5-task-privacy">{companionHealth?.platformCompanion ? "Platform tasks use a persistent queue and the configured OpenAI-compatible model. Start its worker here; work continues while the Companion host and model endpoint are available, even when this panel closes. Swarm runs specialist passes and manager synthesis. Workspace review and maintenance controls are being integrated separately." : "The paired legacy companion keeps working through its persistent queue while the process and PC are running. Team mode uses planner, worker and reviewer roles on its local model. No shell, browser, network or external-action tools are available."}</p>
+                <p className="trust5-task-privacy">{companionHealth?.platformCompanion ? "Platform tasks use a persistent queue and the configured OpenAI-compatible model. Start its worker here; work continues while the Companion host and model endpoint are available, even when this panel closes. Swarm runs specialist passes and manager synthesis. Project files can be read and proposed edits are reviewed before apply; npm tests/build/audit run only after a separate confirmation." : "The paired legacy companion keeps working through its persistent queue while the process and PC are running. Team mode uses planner, worker and reviewer roles on its local model. No shell, browser, network or external-action tools are available."}</p>
                 <details className="trust5-workspace-proposals"><summary>Scoped code workspace · review and rollback</summary>
                     <p>Only the Companion’s explicitly configured project root is visible. Trust5 will not change a file until you review the old/new text and approve that specific proposal. Every approved change has a backup and guarded rollback. No shell commands, tests or builds run automatically.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={refreshWorkspace}>Refresh workspace</button><span role="status">{workspaceStatus}</span></div>
                     {workspaceEnabled && <>
+                        {workspacePlatformMode && <label>Authorized project workspace<select value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setWorkspacePath(""); setWorkspaceFiles([]); refreshWorkspace(event.target.value); }}><option value="">Select a workspace</option>{workspaceRoots.map((root) => <option key={root.id} value={root.id}>{root.name}</option>)}</select></label>}
+                        {workspacePlatformMode && workspaceId && <div className="trust5-inline"><label>Project check<select value={workspaceCheck} onChange={(event) => setWorkspaceCheck(event.target.value)}><option value="tests">npm test</option><option value="build">npm run build</option><option value="audit">npm audit · high severity</option></select></label><button type="button" className="secondary" onClick={runWorkspaceCheck} disabled={taskBusy}>Run with confirmation</button></div>}
+                        {workspaceCheckResult && <details className="trust5-workspace-diff"><summary>Check output · exit {workspaceCheckResult.exitCode}</summary><pre>{workspaceCheckResult.output || "No output"}</pre></details>}
                         <label>Workspace file<select value={workspacePath} onChange={(event) => setWorkspacePath(event.target.value)}><option value="">Select a reviewable code/text file</option>{workspaceFiles.map((file) => <option key={file} value={file}>{file}</option>)}</select></label>
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={() => loadWorkspaceFile(workspacePath)} disabled={!workspacePath || taskBusy}>Load current file</button><span>Only existing supported text files up to 250 KB are listed.</span></div>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={() => loadWorkspaceFile(workspacePath)} disabled={!workspacePath || taskBusy}>Load current file</button><span>Only existing supported text files are listed (250 KB Legacy / 1 MB Platform Companion read limit).</span></div>
                         <label>Proposed edit · paste an AI-generated replacement here<textarea rows="10" spellCheck={false} value={workspaceDraftContent} onChange={(event) => setWorkspaceDraftContent(event.target.value)} placeholder="Load a file, then paste the full proposed replacement. Trust5 will stage it as a pending proposal, not apply it." /></label>
                         <label>Why this edit is needed<input maxLength={1000} value={workspaceReason} onChange={(event) => setWorkspaceReason(event.target.value)} placeholder="Describe the code change to generate or add a reason for your pasted replacement" /></label>
-                        <div className="trust5-inline"><button type="button" onClick={generateWorkspaceProposalDraft} disabled={taskBusy || !workspacePath || !workspaceReason.trim()}>Generate with local Ollama · stage for review</button><button type="button" className="secondary" onClick={submitWorkspaceProposal} disabled={taskBusy || !workspacePath || !workspaceDraftContent}>Stage pasted replacement</button></div>
-                        <small>Generation sends only the selected file and task to the configured loopback Ollama model. It does not apply edits, run tools, or test the result.</small>
+                        <div className="trust5-inline">{!workspacePlatformMode && <button type="button" onClick={generateWorkspaceProposalDraft} disabled={taskBusy || !workspacePath || !workspaceReason.trim()}>Generate with local Ollama · stage for review</button>}<button type="button" className="secondary" onClick={submitWorkspaceProposal} disabled={taskBusy || !workspacePath || !workspaceDraftContent}>Stage pasted replacement</button></div>
+                        <small>{workspacePlatformMode ? "Platform Build tasks can stage one or more proposed edits for review. This panel never runs project checks; use the explicit task/check flow." : "Generation sends only the selected file and task to the configured loopback Ollama model. It does not apply edits, run tools, or test the result."}</small>
                         <h4>Proposals · {workspaceProposals.length}</h4>
                         {workspaceProposals.map((proposal) => <article className="trust5-workspace-proposal" key={proposal.id}><div><strong>{proposal.path} · {proposal.status}</strong><small>{proposal.reason || "No reason supplied"} · {new Date(proposal.updatedAt).toLocaleString()}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => reviewWorkspaceProposal(proposal.id)}>Review old/new text</button>{proposal.status === "pending" && <><button type="button" onClick={() => actOnWorkspaceProposal(proposal.id, "approve")} disabled={taskBusy}>Approve & apply</button><button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "reject")} disabled={taskBusy}>Reject</button></>}{proposal.status === "approved" && <button type="button" className="danger" onClick={() => actOnWorkspaceProposal(proposal.id, "rollback")} disabled={taskBusy}>Rollback</button>}</div></article>)}
-                        {workspaceReview && <details open className="trust5-workspace-diff"><summary>Review {workspaceReview.path} · {workspaceReview.status}</summary><p>Base SHA-256 {workspaceReview.baseSha256} · proposed SHA-256 {workspaceReview.proposedSha256}</p><div className="trust5-workspace-diff-grid"><div><strong>Before</strong><pre>{workspaceReview.originalContent}</pre></div><div><strong>After</strong><pre>{workspaceReview.proposedContent}</pre></div></div><small>Audit trail: {(workspaceReview.events || []).map((event) => event.type + " at " + new Date(event.at).toLocaleString()).join(" · ")}</small></details>}
+                        {workspaceReview && <details open className="trust5-workspace-diff"><summary>Review {workspaceReview.path} · {workspaceReview.status}</summary><p>Base SHA-256 {workspaceReview.baseSha256} · proposed SHA-256 {workspaceReview.proposedSha256}</p>{workspaceReview.truncated && <p role="note">This Platform proposal preview is truncated to 8 KB per side. Review the full file in your editor before applying.</p>}<div className="trust5-workspace-diff-grid"><div><strong>Before</strong><pre>{workspaceReview.originalContent}</pre></div><div><strong>After</strong><pre>{workspaceReview.proposedContent}</pre></div></div><small>Audit trail: {(workspaceReview.events || []).map((event) => event.type + " at " + new Date(event.at).toLocaleString()).join(" · ")}</small></details>}
                     </>}
                 </details>
                 {companionError && <p className="trust5-task-error" role="status">{companionError}</p>}
                 {companionHealth && <p className="trust5-task-health" role="status">Companion online · {companionHealth.executorConfigured ? "local model ready" : "Ollama model not configured"}{companionHealth.executorConfigured && (companionHealth.teamConfigured ? " · team roles ready" : " · roles share one model") }</p>}
-                <label className="trust5-task-mode-label">Work mode<select className="trust5-task-mode" value={taskMode} onChange={(event) => setTaskMode(event.target.value)}><option value="focused">Focused · one local assistant</option><option value="team">Team · planner, worker, peer review</option></select></label>
+                <label className="trust5-task-mode-label">Work mode<select className="trust5-task-mode" value={taskMode} onChange={(event) => setTaskMode(event.target.value)}><option value="focused">Focused · one assistant</option><option value="team">Team · planner, worker, peer review</option>{companionHealth?.platformCompanion && <option value="build">Build · inspect project, stage edits, run requested checks</option>}</select></label>
                 <div className="trust5-task-compose"><textarea rows="2" maxLength="12000" value={taskDraft} onChange={(e) => setTaskDraft(e.target.value)} placeholder="Queue a local text task. For example: draft a project plan…" /><button type="button" onClick={submitCompanionTask} disabled={taskBusy || !taskDraft.trim()}>Queue task</button></div>
                 {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · {task.mode === "team" ? "team mode" : "focused mode"} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <><small className="trust5-task-result">{task.result}</small><button type="button" onClick={() => onTaskResult?.(task)}>Add result to chat</button></>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}{task.teamMessages?.length > 0 && <details className="trust5-team-transcript"><summary>Team conversation · {task.teamMessages.length} notes</summary>{task.teamMessages.map((note, index) => <div className="trust5-team-message" key={task.id + "-team-" + index}><strong>{note.role}</strong><p>{note.content}</p></div>)}</details>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
             </section>}

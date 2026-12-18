@@ -41,17 +41,8 @@ async function bodyJson(req, maxBytes = MAX_BODY) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw codedError("Request body must be a JSON object.", "VALIDATION_ERROR");
     return parsed;
 }
-function createServer(options = {}) {
-    const token = options.token ?? TOKEN;
-    const extensionId = options.extensionId ?? EXTENSION_ID;
-    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
-    const getConfig = options.workerConfig || getWorkerConfig;
-    const workspaceOptions = { roots: options.workspaceRoots };
-    const launchApp = options.launchApp || launchApprovedApp;
-    const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
-    const desktop = options.desktop || createDesktopController(options.desktopOptions);
-    const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
-    const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
+function createAgentToolHandler({ workspaceOptions, workspaceChanges, desktop }) {
+    return async (name, args = {}) => {
         if (name === "list_workspaces") {
             const roots = await getWorkspaces(workspaceOptions);
             return roots.map(({ id, name }) => ({ id, name }));
@@ -65,11 +56,23 @@ function createServer(options = {}) {
             return workspaceChanges.propose(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.path || ""), args.content);
         }
         if (name === "run_check") {
-            return runWorkspaceCheck(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.check || ""));
+            return { executed: false, requiresUserConfirmation: true, check: String(args.check || ""), message: "Project checks execute package scripts. They were not run by the agent; ask the user to launch this check explicitly from the Trust5 workspace panel." };
         }
         if (name === "desktop_action") return desktop.perform(args);
         throw codedError("This task worker tool is not available.", "FORBIDDEN");
-    });
+    };
+}
+function createServer(options = {}) {
+    const token = options.token ?? TOKEN;
+    const extensionId = options.extensionId ?? EXTENSION_ID;
+    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
+    const getConfig = options.workerConfig || getWorkerConfig;
+    const workspaceOptions = { roots: options.workspaceRoots };
+    const launchApp = options.launchApp || launchApprovedApp;
+    const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
+    const desktop = options.desktop || createDesktopController(options.desktopOptions);
+    const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
+    const agentToolHandler = options.agentToolHandler || createAgentToolHandler({ workspaceOptions, workspaceChanges, desktop });
     const worker = options.worker || createTaskWorker({
         store,
         workerConfig: options.workerConfig,
@@ -220,4 +223,4 @@ if (require.main === module) {
     if (!TOKEN || TOKEN.length < 32) { console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters."); process.exitCode = 1; }
     else createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
 }
-module.exports = { createServer, authorized, bodyJson };
+module.exports = { createServer, createAgentToolHandler, authorized, bodyJson };

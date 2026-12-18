@@ -45,12 +45,43 @@ async function request(path, { method = "GET", body } = {}) {
 export const getCompanionHealth = () => request("/health");
 export const getCompanionProfileSnapshot = () => request("/profile-sync");
 export const getWorkspaceStatus = () => request("/workspace/status");
-export const listWorkspaceFiles = () => request("/workspace/files");
-export const readWorkspaceFile = (relativePath) => request("/workspace/file?path=" + encodeURIComponent(relativePath));
+export async function listWorkspaceFiles(workspaceId = "") {
+    const { apiMode } = await connection();
+    if (apiMode !== "platform") return request("/workspace/files");
+    if (!workspaceId) throw new Error("Select an authorized project workspace first.");
+    const files = [];
+    const pending = [{ path: "", depth: 0 }];
+    let visited = 0;
+    while (pending.length && files.length < 1000 && visited < 100) {
+        const current = pending.shift();
+        visited += 1;
+        const entries = await request("/workspace/files?workspaceId=" + encodeURIComponent(workspaceId) + "&path=" + encodeURIComponent(current.path));
+        for (const entry of entries) {
+            const relative = current.path ? current.path + "/" + entry.name : entry.name;
+            if (entry.type === "directory" && current.depth < 12 && visited + pending.length < 100) pending.push({ path: relative, depth: current.depth + 1 });
+            else if (entry.type === "file") files.push(relative);
+            if (files.length >= 1000) break;
+        }
+    }
+    return files.sort((a, b) => a.localeCompare(b));
+}
+export async function readWorkspaceFile(relativePath, workspaceId = "") {
+    const { apiMode } = await connection();
+    return apiMode === "platform"
+        ? request("/workspace/file?workspaceId=" + encodeURIComponent(workspaceId) + "&path=" + encodeURIComponent(relativePath))
+        : request("/workspace/file?path=" + encodeURIComponent(relativePath));
+}
 export const listWorkspaceProposals = () => request("/workspace/proposals");
 export const getWorkspaceProposal = (proposalId) => request("/workspace/proposals/" + encodeURIComponent(proposalId));
-export const createWorkspaceProposal = (relativePath, content, reason = "") => request("/workspace/proposals", { method: "POST", body: { path: relativePath, content, reason } });
+export async function createWorkspaceProposal(relativePath, content, reason = "", workspaceId = "") {
+    const { apiMode } = await connection();
+    return request("/workspace/proposals", { method: "POST", body: { path: relativePath, content, reason, ...(apiMode === "platform" ? { workspaceId } : {}) } });
+}
 export const generateWorkspaceProposal = (relativePath, instruction) => request("/workspace/proposals/generate", { method: "POST", body: { path: relativePath, instruction } });
+export const runCompanionMaintenanceCheck = (workspaceId, check) => {
+    if (!["tests", "build", "audit"].includes(check)) throw new Error("Unsupported project check.");
+    return request("/workspace/check", { method: "POST", body: { workspaceId, check } });
+};
 export const controlWorkspaceProposal = (proposalId, action) => {
     if (!["approve", "reject", "rollback"].includes(action)) throw new Error("Unsupported workspace proposal action.");
     return request("/workspace/proposals/" + encodeURIComponent(proposalId) + "/" + action, { method: "POST" });
