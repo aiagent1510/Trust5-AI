@@ -44,12 +44,37 @@ function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
     const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
-    const worker = options.worker || createTaskWorker({ store, workerConfig: options.workerConfig, executeTask: options.executeTask, pollMs: options.pollMs });
     const getConfig = options.workerConfig || getWorkerConfig;
     const workspaceOptions = { roots: options.workspaceRoots };
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
+    const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
+        if (name === "list_workspaces") {
+            const roots = await getWorkspaces(workspaceOptions);
+            return roots.map(({ id, name }) => ({ id, name }));
+        }
+        if (name === "read_file") {
+            const file = await readWorkspaceFile(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.path || ""));
+            if (file.content.length > 40000) return { ...file, originalLength: file.content.length, content: file.content.slice(0, 40000), truncated: true };
+            return file;
+        }
+        if (name === "propose_edit") {
+            return workspaceChanges.propose(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.path || ""), args.content);
+        }
+        if (name === "run_check") {
+            return runWorkspaceCheck(await getWorkspaces(workspaceOptions), String(args.workspaceId || ""), String(args.check || ""));
+        }
+        if (name === "desktop_action") return desktop.perform(args);
+        throw codedError("This task worker tool is not available.", "FORBIDDEN");
+    });
+    const worker = options.worker || createTaskWorker({
+        store,
+        workerConfig: options.workerConfig,
+        executeTask: options.executeTask,
+        agentToolHandler,
+        pollMs: options.pollMs
+    });
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
