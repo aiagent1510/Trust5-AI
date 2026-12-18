@@ -142,3 +142,8 @@ This is an on-demand hosted job, not an always-awake coding process. The Windows
 ## Correct Chrome download
 
 GitHub Actions produces a dedicated `trust5-chrome-webstore-upload` artifact containing `Trust5-Chrome-Extension.zip`. This is the single ZIP for Chrome Web Store submission and has `manifest.json` at its archive root. For **Load unpacked**, extract that ZIP first and select the extracted directory containing `manifest.json`. Do not select the ZIP itself or the outer all-in-one installer artifact. The all-in-one artifact is for installing the extension together with the Windows Companion and optional Live Voice server.
+
+
+## Encrypted settings and project backup
+
+The paired Windows Companion exposes an authenticated profile-backup endpoint. Trust5 Settings → Backup & Restore saves the registered Preferences and API Keys categories, saved Memory notes, project instructions, attached project text and shared project notes to a separate Windows DPAPI CurrentUser-encrypted vault. Restore is explicit and confirmation-gated. This local vault survives extension uninstall/reinstall for the same Windows user; it is not decryptable by another Windows account or a different PC. Conversation transcripts and the Knowledge Library index are not included in this backup format yet.
