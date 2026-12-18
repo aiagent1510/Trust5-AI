@@ -128,6 +128,10 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 
 This is an active development build, not a production release. The Knowledge Library now supports hybrid lexical/vector retrieval when the configured local Ollama embedding model is available; it falls back to keyword ranking when embeddings cannot be generated or queried. Semantic scans are capped at 5,000 chunks, so very large libraries need further scaling work. OCR for scanned PDFs, image understanding, advanced Excel formula/chart interpretation, project-scoped conversation histories, persistent remote project sync, richer document previews, scheduled/event-triggered background tasks, broader model catalog/import support and the separate reusable Trust5 engine/API remain follow-on work. The voice manager separates Trust5's chat UI from the browser speech engine. An optional GPT-Live 1.1 WebRTC adapter and local session server now provide real-time speech-to-speech; browser recognition and synthesis remain the no-server fallback. The live session currently runs as a dedicated voice conversation rather than sharing Trust5's ordinary chat history or browser-agent tools. Gemini Live, richer transcript display and voice-triggered Trust5 tool use remain follow-on work. Files are read into browser memory during ingestion within the documented import limits, and the selected model's context window still limits how much material can be used in one request. Browser storage quotas and provider limits apply; Trust5 does not claim unlimited files or context.
 
+## Engineering checkpoint
+
+The current v0.9.9 integration status, verified test results, known gaps and exact next engineering tasks are tracked in [`docs/engineering/INTEGRATION-CHECKPOINT-2026-12-18.md`](docs/engineering/INTEGRATION-CHECKPOINT-2026-12-18.md). This checkpoint distinguishes the local v0.9.9 UI integration bundle from the React frontend currently on `main`.
+
 ## Licence
 
 The upstream project is licensed under Apache License 2.0. The original `LICENSE` and attribution are retained. Trust5 changes are maintained in this fork.
