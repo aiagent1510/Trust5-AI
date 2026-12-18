@@ -173,7 +173,7 @@ function createServer(options = {}) {
             }
             if (req.url === "/v1/profile-backup/portable/import" && req.method === "PUT") {
                 if (!vaultPassphrase) throw codedError("Unlock the portable vault before importing a portable profile backup.", "VAULT_LOCKED");
-                const body = await bodyJson(req, 50 * 1024 * 1024 + 4096);
+                const body = await bodyJson(req, 70 * 1024 * 1024);
                 let encrypted;
                 try { encrypted = typeof body.encryptedBackup === "string" ? JSON.parse(body.encryptedBackup) : body.encryptedBackup; }
                 catch { throw codedError("Portable profile backup is not valid JSON.", "VALIDATION_ERROR"); }
