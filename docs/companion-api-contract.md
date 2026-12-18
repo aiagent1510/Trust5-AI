@@ -52,9 +52,9 @@ Queries the configured provider's live `/models` endpoint. Public endpoints must
 
 Exports or imports the encrypted provider-vault payload. The vault is portable between authorised PCs when the same passphrase is known.
 
-### POST /v1/pair
+### Pairing
 
-One-time local pairing handshake. The Companion must require an explicit user action in its own UI or a short-lived pairing code displayed locally. Never accept an unauthenticated request that silently creates a permanent token.
+There is no unauthenticated `/v1/pair` route. Pairing is completed locally by `install-startup.ps1`, which binds the random bearer token to the exact extension ID in the current Windows user's environment. All subsequent API routes require that bearer token and the matching extension Origin.
 
 ### GET /v1/tasks
 
@@ -81,9 +81,13 @@ Repeated submissions with the same task ID must return the existing task and mus
 
 Each endpoint returns the authoritative updated task. Invalid transitions return HTTP 409 with a machine-readable error.
 
-### GET /v1/events
+### Workspace and desktop endpoints
 
-Optional Server-Sent Events stream for task progress. The extension must reconnect safely and also support polling.
+The Companion also exposes authenticated routes for approved workspace listing/reading, staged file proposals, proposal apply/rollback/discard, fixed maintenance checks, desktop session status/start/stop, allowlisted application launch and bounded desktop actions. Desktop input requires a visible, time-limited session.
+
+### Profile backup
+
+`GET|PUT /v1/profile-backup` reads/writes the Windows DPAPI CurrentUser profile backup. This is separate from the portable provider vault and cannot be moved to another Windows user or PC.
 
 ## Task execution safety
 
