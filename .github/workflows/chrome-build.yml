@@ -73,12 +73,12 @@ jobs:
           cp -R tools/trust5-companion release/Trust5/Windows-Companion
           cp -R tools/live-voice-server release/Trust5/Live-Voice-Server
           cp README.md docs/INSTALL_WINDOWS.md release/Trust5/
-          (cd release && zip -qr ../Trust5-Installer-Bundle.zip Trust5)
       - name: Upload installable Trust5 bundle
         uses: actions/upload-artifact@v5
         with:
           name: trust5-installable-bundle
-          path: Trust5-Installer-Bundle.zip
+          # Upload the assembled folder directly so the artifact ZIP is not nested.
+          path: release/Trust5/
           if-no-files-found: error
       - name: Upload unpacked extension
         uses: actions/upload-artifact@v5
