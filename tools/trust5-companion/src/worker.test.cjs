@@ -86,15 +86,14 @@ test("worker releases a claimed task if stop arrives before execution begins", a
 test("swarm runs three specialists concurrently and a manager synthesizes their reports", async () => {
     const { executeSwarmTask } = require("./worker");
     const calls = [];
-    let active = 0, peak = 0, callCount = 0;
+    let active = 0, peak = 0;
     const result = await executeSwarmTask({ instruction: "Compare three approaches" }, {
         config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
         executeText: async (task) => {
-            const currentCall = ++callCount;
             active++; peak = Math.max(peak, active);
             await new Promise((resolve) => setTimeout(resolve, 5));
             active--; calls.push(task.instruction);
-            return currentCall <= 3 ? "Specialist report " + currentCall : "Manager synthesis";
+            return calls.length <= 3 ? "Specialist report " + calls.length : "Manager synthesis";
         }
     });
     assert.equal(calls.length, 4);

@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
@@ -86,6 +86,13 @@ const ChatBox = ({
     const [connectorUrlDraft, setConnectorUrlDraft] = useState("");
     const [connectorNotice, setConnectorNotice] = useState("");
     const [connectorCheckingId, setConnectorCheckingId] = useState("");
+    const [computerOpen, setComputerOpen] = useState(false);
+    const [computerRoots, setComputerRoots] = useState([]);
+    const [computerWorkspaceId, setComputerWorkspaceId] = useState("");
+    const [computerPath, setComputerPath] = useState("");
+    const [computerFiles, setComputerFiles] = useState([]);
+    const [computerFile, setComputerFile] = useState(null);
+    const [computerNotice, setComputerNotice] = useState("");
     const [sketchOpen, setSketchOpen] = useState(false);
     const [sketchColor, setSketchColor] = useState("#111827");
     const [modelProfiles, setModelProfiles] = useState([]);
@@ -278,12 +285,14 @@ const ChatBox = ({
         else if (action === "plan") setWorkMode((mode) => (mode === "plan" ? "chat" : "plan"));
         else if (action === "sketch") setSketchOpen((value) => !value);
         else if (action === "connectors") { setConnectorsOpen((value) => !value); refreshConnectors(); }
+        else if (action === "computer") { setComputerOpen((value) => !value); refreshComputerWorkspaces(); }
         else if (action === "knowledge") setKnowledgeMode((value) => !value);
         else if (action === "library") setKnowledgeOpen((value) => !value);
         else if (action === "memory") setMemoryOpen((value) => !value);
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "computer") { setComputerOpen((open) => !open); refreshComputerWorkspaces(); }
         else if (action === "current-page") addCurrentPageContext();
         else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
         else if (action === "edit-last") {
@@ -341,6 +350,44 @@ const ChatBox = ({
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+    };
+
+
+    const refreshComputerWorkspaces = async () => {
+        try {
+            const roots = await listCompanionWorkspaces();
+            setComputerRoots(roots);
+            setComputerNotice(roots.length ? "Connected · read-only access to configured workspace folders." : "No workspace folders configured. Set TRUST5_WORKSPACE_ROOTS on Windows and restart the Companion.");
+            if (roots.length && !roots.some((root) => root.id === computerWorkspaceId)) {
+                setComputerWorkspaceId(roots[0].id);
+                const files = await listCompanionWorkspaceFiles(roots[0].id, "");
+                setComputerFiles(files);
+                setComputerPath("");
+            }
+        } catch (error) { setComputerNotice("Computer access unavailable · " + error.message); }
+    };
+    const browseComputerFolder = async (workspaceId, relativePath = "") => {
+        try {
+            const files = await listCompanionWorkspaceFiles(workspaceId, relativePath);
+            setComputerWorkspaceId(workspaceId);
+            setComputerPath(relativePath);
+            setComputerFiles(files);
+            setComputerFile(null);
+        } catch (error) { setComputerNotice("Could not open folder · " + error.message); }
+    };
+    const openComputerFile = async (entry) => {
+        try {
+            const relative = computerPath ? computerPath + "/" + entry.name : entry.name;
+            const file = await readCompanionWorkspaceFile(computerWorkspaceId, relative);
+            setComputerFile(file);
+            setComputerNotice("Read-only preview · " + file.name);
+        } catch (error) { setComputerNotice("Could not read file · " + error.message); }
+    };
+    const launchDesktopApp = async (app) => {
+        try {
+            await launchCompanionApp(app);
+            setComputerNotice("Windows launch request sent · " + app);
+        } catch (error) { setComputerNotice("Could not launch " + app + " · " + error.message); }
     };
 
     const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
@@ -1168,6 +1215,26 @@ const ChatBox = ({
                     {projectFiles.filter((file) => file.projectId === String(activeProjectId)).length === 0 ? <p className="trust5-panel-empty">No files yet. Turn on “Attach files into project” and use Add → Attach files.</p> : <ul>{projectFiles.filter((file) => file.projectId === String(activeProjectId)).map((file) => <li key={file.id}><span><strong>{file.name}</strong><small>{Math.max(1, Math.round(file.text.length / 1024))} KB of text</small></span><button type="button" onClick={() => removeProjectFileHandler(file.id)}>Remove</button></li>)}</ul>}
                 </div>}
             </div>}
+
+            {computerOpen && <div className="trust5-project-panel" aria-label="Windows computer access">
+                <div className="trust5-panel-heading"><strong>Windows computer</strong><span>Scoped Companion access · read-only files</span></div>
+                <p className="trust5-panel-note">Trust5 can only see folders you explicitly configured on Windows. Hidden files, credentials, keys, binaries and paths outside those folders are blocked. File editing and deletion are not enabled.</p>
+                {computerNotice && <p role="status">{computerNotice}</p>}
+                <div className="trust5-panel-actions">
+                    {["notepad", "calculator", "explorer", "paint", "chrome", "edge", "vscode"].map((app) => <button type="button" key={app} onClick={() => launchDesktopApp(app)}>{app === "vscode" ? "VS Code" : app[0].toUpperCase() + app.slice(1)}</button>)}
+                    <button type="button" onClick={refreshComputerWorkspaces}>Refresh folders</button>
+                </div>
+                {computerRoots.length === 0 ? <p className="trust5-panel-empty">No approved folders found. Configure TRUST5_WORKSPACE_ROOTS in the Windows Companion environment.</p> : <div>
+                    <div className="trust5-panel-actions">{computerRoots.map((root) => <button type="button" key={root.id} className={computerWorkspaceId === root.id ? "is-on" : ""} onClick={() => browseComputerFolder(root.id, "")}>{root.name}</button>)}</div>
+                    <div className="trust5-panel-subheading">{computerRoots.find((root) => root.id === computerWorkspaceId)?.name || "Workspace"} / {computerPath || "root"}</div>
+                    <div className="trust5-panel-actions">
+                        {computerPath && <button type="button" onClick={() => browseComputerFolder(computerWorkspaceId, computerPath.split("/").slice(0, -1).join("/"))}>Up one folder</button>}
+                    </div>
+                    <ul className="trust5-project-list">{computerFiles.map((entry) => <li key={entry.name}><span className="trust5-project-copy"><strong>{entry.type === "directory" ? "▸ " : "▤ "}{entry.name}</strong><small>{entry.type === "directory" ? "Folder" : "Text/source file"}</small></span><button type="button" onClick={() => entry.type === "directory" ? browseComputerFolder(computerWorkspaceId, computerPath ? computerPath + "/" + entry.name : entry.name) : openComputerFile(entry)}>{entry.type === "directory" ? "Open" : "Preview"}</button></li>)}</ul>
+                </div>}
+                {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><pre className="trust5-computer-file-preview">{computerFile.content}</pre><button type="button" onClick={() => setComputerFile(null)}>Close preview</button></div>}
+            </div>}
+
             {connectorsOpen && <div className="trust5-connectors-panel" aria-label="Tools and connectors">
                 <div className="trust5-panel-heading"><strong>Tools & connectors</strong><span>MCP servers · {connectors.length} registered</span></div>
                 <p className="trust5-panel-note">Register a Model Context Protocol server and check which tools it exposes. Checked tools can be used through the provider tool runtime once a tool-calling model is active.</p>
@@ -1252,6 +1319,7 @@ const ChatBox = ({
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("live-voice")}><span>◖</span><span><strong>{liveVoiceActive ? "End live voice" : "Live voice conversation"}</strong><small>Two-way spoken conversation</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("queue")}><span>◷</span><span><strong>Work queue</strong><small>{workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length} active tasks</small></span></button>
                                             <button type="button" role="menuitem" onClick={() => runPlusAction("connectors")}><span>⧉</span><span><strong>Tools & connectors</strong><small>Register and check MCP servers</small></span></button>
+                                            <button type="button" role="menuitem" onClick={() => runPlusAction("computer")}><span>▣</span><span><strong>Windows computer</strong><small>Browse approved folders and launch apps</small></span></button>
                                         </div>}
                                     </div>
                         {modelProfiles.length > 0 && <div className="trust5-model-picker" ref={modelPickerRef}>
@@ -1277,6 +1345,7 @@ const ChatBox = ({
                             <option value="plan">{workMode === "plan" ? "Leave Plan mode" : "Enter Plan mode"}</option>
                             <option value="sketch">{sketchOpen ? "Close Sketch pad" : "Open Sketch pad…"}</option>
                             <option value="connectors">{connectorsOpen ? "Close Tools & connectors" : "Tools & connectors…"}</option>
+                            <option value="computer">{computerOpen ? "Close Windows computer" : "Windows computer…"}</option>
                             {!screenSharing && <option value="screen">Share screen…</option>}
                             <option value="knowledge">{knowledgeMode ? "Turn off Knowledge mode" : "Turn on Knowledge mode"}</option>
                             <option value="library">{knowledgeOpen ? "Close Knowledge Library" : "Open Knowledge Library"} · {knowledgeDocuments.length}</option>

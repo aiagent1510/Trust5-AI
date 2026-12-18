@@ -120,3 +120,25 @@ export async function stopAllPairedCompanionTasks() {
     const { baseUrl, token } = await getPairedCompanionCredentials();
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
 }
+
+export async function listCompanionWorkspaces() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspaces");
+    return Array.isArray(result.workspaces) ? result.workspaces : [];
+}
+export async function listCompanionWorkspaceFiles(workspaceId, relativePath = "") {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const route = "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/files?path=" + encodeURIComponent(relativePath);
+    const result = await request(baseUrl, token, route);
+    return Array.isArray(result.files) ? result.files : [];
+}
+export async function readCompanionWorkspaceFile(workspaceId, relativePath) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const route = "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/file?path=" + encodeURIComponent(relativePath);
+    const result = await request(baseUrl, token, route);
+    return result.file || null;
+}
+export async function launchCompanionApp(app) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/desktop/launch", { method: "POST", body: JSON.stringify({ app }) });
+}
