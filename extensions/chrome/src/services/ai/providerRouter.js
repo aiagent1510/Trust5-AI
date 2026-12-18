@@ -943,3 +943,55 @@ export function classifyTrust5Task(instruction, context = {}) {
 export function rankTrust5Models(candidates, options = {}) {
     return modelIntelligence.rankModelCandidates(candidates, options);
 }
+
+
+/**
+ * Run real, opt-in capability checks across saved profiles and rank them for
+ * the requested task. Checks are sequential to avoid flooding local GPUs or
+ * provider rate limits. No credentials are returned or persisted.
+ */
+export async function evaluateTrust5Models(profiles, options = {}) {
+    const requested = options.instruction
+        ? modelIntelligence.classifyTaskIntent(options.instruction, options.context || {})
+        : { type: options.taskType || "general", requiredCapabilities: options.requiredCapabilities || ["text"] };
+    const candidates = [];
+    const results = [];
+    for (const rawProfile of (Array.isArray(profiles) ? profiles : []).slice(0, 20)) {
+        if (options.signal?.aborted) throw new DOMException("Model evaluation cancelled.", "AbortError");
+        let profile;
+        try { profile = normalizeModelProfile(rawProfile); }
+        catch (error) { results.push({ profile: rawProfile?.name || "Unknown profile", error: error.message }); continue; }
+        const started = Date.now();
+        let evidence;
+        try {
+            evidence = await testModelProfileCapabilities(profile, "", {
+                signal: options.signal,
+                onProgress: (event) => options.onProgress?.({ profile: profile.name, ...event }),
+            });
+        } catch (error) {
+            if (error.name === "AbortError") throw error;
+            evidence = { results: { text: "fail", tools: "fail", vision: "fail" }, overall: "fail", errors: { test: error.message } };
+        }
+        const latencyMs = Math.max(1, Date.now() - started);
+        const capabilities = {
+            text: evidence.results?.text === "pass",
+            tools: evidence.results?.tools === "pass",
+            vision: evidence.results?.vision === "pass",
+        };
+        candidates.push({
+            id: profile.id, name: profile.name, provider: profile.provider, model: profile.model,
+            local: profile.provider === "ollama" || /localhost|127\\.0\\.0\\.1/.test(profile.baseUrl),
+            capabilities, taskTypes: [],
+            health: { successRate: evidence.overall === "pass" ? 1 : evidence.overall === "partial" ? 0.5 : 0, sampleCount: 1, latencyMs, lastCheckedAt: Date.now() },
+            evidence,
+        });
+        results.push({ profile: profile.name, latencyMs, evidence });
+    }
+    const ranked = modelIntelligence.rankModelCandidates(candidates, {
+        requiredCapabilities: requested.requiredCapabilities,
+        taskType: requested.type,
+        preferLocal: options.preferLocal === true,
+        costSensitive: options.costSensitive === true,
+    });
+    return { task: requested, ranked, results, evaluatedAt: new Date().toISOString() };
+}
