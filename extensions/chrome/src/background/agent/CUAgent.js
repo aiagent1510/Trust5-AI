@@ -9,7 +9,6 @@ import PolicyEngine from "./policy/policyEngine.js";
 import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
 import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
-import { stopCompanionDesktopSession } from "../../services/work/companionClient";
 
 // Singleton instance
 let instance = null;
@@ -105,22 +104,10 @@ export class CUAgent {
                 if (!realAction) break;
                 if (this.cancelRequest) break;
 
-                const rawActionInput = realAction.name === "workspace_files"
-                    ? { ...realAction.input, action: realAction.input.operation }
-                    : realAction.name === "project_maintenance" ? { ...realAction.input, action: "run_check" } : realAction.input;
-                const actionPayload = this.parser.convertToActionData(rawActionInput);
-                if (state.isCopilotMode && ["windows_desktop", "workspace_files", "project_maintenance"].includes(realAction.name)) {
-                    throw new Error("Computer, workspace-edit and maintenance actions are disabled in Copilot mode. Switch to Autopilot to use permitted tools.");
-                }
-                const [result, type] = realAction.name === "windows_desktop"
-                    ? await this.actions.sendDesktopAction(actionPayload)
-                    : realAction.name === "workspace_files"
-                        ? await this.actions.sendWorkspaceAction(actionPayload)
-                        : realAction.name === "project_maintenance"
-                            ? await this.actions.sendMaintenanceAction(actionPayload)
-                            : state.isCopilotMode && actionPayload.name !== "read_page"
-                                ? await this.actions.copilotAction(actionPayload)
-                                : await this.actions.sendAction(actionPayload);
+                const actionPayload = this.parser.convertToActionData(realAction.input);
+                const [result, type] = state.isCopilotMode && actionPayload.name !== "read_page"
+                    ? await this.actions.copilotAction(actionPayload)
+                    : await this.actions.sendAction(actionPayload);
 
                 if (this.cancelRequest) break;
 
@@ -138,7 +125,6 @@ export class CUAgent {
                     role: "user",
                     content: [{
                         type: "tool_result",
-                        tool_name: realAction.name,
                         tool_use_id: realAction.id,
                         content,
                     }],
@@ -193,7 +179,6 @@ export class CUAgent {
 
         this.cancelRequest = true;
         try {
-            await stopCompanionDesktopSession().catch(() => {});
             await this.performStopCleanup();
         } catch (error) {
             console.error("[CUAgent] Stop cleanup failed:", error);

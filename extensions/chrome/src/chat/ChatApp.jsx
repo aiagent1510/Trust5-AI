@@ -13,7 +13,6 @@ import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
-import voiceUtils from "../services/voice/voiceUtils.cjs";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 import { searchMemories } from "../services/memory/memoryStore";
 import chatRequestUtils from "../services/ai/chatRequestUtils.cjs";
@@ -21,7 +20,6 @@ import chatHistoryUtils from "../services/storage/chatHistoryUtils.cjs";
 
 const { shouldAcceptChatMessage } = chatRequestUtils;
 const { normalizeChatHistory } = chatHistoryUtils;
-const { createVoiceTranscriptMessages } = voiceUtils;
 
 
 const ChatApp = () => {
@@ -426,15 +424,6 @@ const ChatApp = () => {
         }
     };
 
-    const handleVoiceTranscript = ({ user, assistant }) => {
-        const additions = createVoiceTranscriptMessages(user, assistant);
-        if (!additions.length) return;
-        const history = normalizeChatHistory([...messagesRef.current, ...additions]);
-        messagesRef.current = history;
-        setMessages(history);
-        setInitializedChat(true);
-    };
-
     const handleRegenerate = async () => {
         if (isOperating || !isAssistantMode) return;
         const latestUserIndex = messages.map((item) => item.type).lastIndexOf("user");
@@ -581,7 +570,6 @@ const ChatApp = () => {
                     onToggleCopilot={handleToggleCopilot}
                     onEditLastMessage={handleEditLastMessage}
                     hasUserMessages={messages.some((item) => item.type === "user")}
-                    onVoiceTranscript={handleVoiceTranscript}
                 />
             </div>
         </div>

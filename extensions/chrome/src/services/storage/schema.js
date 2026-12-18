@@ -31,6 +31,7 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        live_voice: { description: "Bearer token for the local GPT-Live session server", defaultValue: "", sensitive: true },
         openai_compatible: {
             description: "Optional API key for OpenAI-compatible endpoints",
             defaultValue: "",

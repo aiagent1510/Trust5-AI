@@ -49,6 +49,7 @@ const keyFields = [
             label: definition.label + (definition.requiresKey ? " API key" : " API key (optional)"),
         })),
     { key: "companion", label: "Windows Companion pairing token" },
+    { key: "live_voice", label: "Live voice server pairing token" },
 ];
 
 export default function Options() {

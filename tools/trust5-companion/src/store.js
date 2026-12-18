@@ -44,10 +44,8 @@ async function addTask(input) {
     const existing = tasks.find((task) => task.id === input.id);
     if (existing) return existing;
     const now = Date.now();
-    const mode = input.mode === "swarm" ? "swarm" : "text";
-    const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
     const task = {
-        id: input.id, instruction: input.instruction.trim(), mode, projectId, status: "queued",
+        id: input.id, instruction: input.instruction.trim(), status: "queued",
         priority: Number.isInteger(input.priority) ? Math.max(0, Math.min(5, input.priority)) : 2,
         approvalPolicy: "ask-for-consequential-actions", progress: 0, attempts: 0, maxAttempts: 2,
         createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now, updatedAt: now,
@@ -119,21 +117,6 @@ async function releaseClaimedTask(id) {
             logs: [...(task.logs || []), { at: now, event: "worker-released-before-start" }].slice(-100) };
     });
 }
-
-async function checkpointTask(id, checkpoint, progress = 0) {
-    const safeCheckpoint = String(checkpoint || "").trim().slice(0, 6000);
-    if (!safeCheckpoint) return null;
-    const updated = await mutateTask(id, (task) => {
-        if (task.status !== "running") return null;
-        const now = Date.now();
-        const boundedProgress = Number.isFinite(progress) ? Math.max(1, Math.min(95, Math.round(progress))) : task.progress || 1;
-        const nextProgress = Math.max(task.progress || 0, boundedProgress);
-        return { ...task, checkpoint: safeCheckpoint, progress: nextProgress, updatedAt: now,
-            logs: [...(task.logs || []), { at: now, event: "checkpoint-saved", progress: nextProgress }].slice(-100) };
-    });
-    return updated?.status === "running" ? updated : null;
-}
-
 async function finishTask(id, result) {
     return mutateTask(id, (task) => {
         if (task.status !== "running") return null;
@@ -166,4 +149,4 @@ async function recoverInterruptedTasks() {
     if (recovered) await writeTasks(next);
     return recovered;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks };

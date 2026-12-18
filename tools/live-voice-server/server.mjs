@@ -1,8 +1,12 @@
 import http from "node:http";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { isAuthorized } = require("./auth.cjs");
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_LIVE_PORT || 3215);
 const API_KEY = process.env.OPENAI_API_KEY;
+const VOICE_TOKEN = process.env.TRUST5_LIVE_TOKEN || "";
 const ALLOWED_ORIGIN = process.env.TRUST5_EXTENSION_ORIGIN;
 const MODEL = process.env.TRUST5_LIVE_MODEL || "gpt-live-1.1";
 const VOICE = process.env.TRUST5_LIVE_VOICE || "halo";
@@ -35,6 +39,10 @@ const server = http.createServer(async (request, response) => {
     }
     if (request.method !== "POST" || request.url !== "/api/session") {
         send(response, 404, { error: "Not found" }, origin);
+        return;
+    }
+    if (!VOICE_TOKEN || !isAuthorized(request, VOICE_TOKEN)) {
+        send(response, 401, { error: "A valid Trust5 live voice pairing token is required." }, origin);
         return;
     }
     if (!API_KEY) {

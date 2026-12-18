@@ -61,15 +61,3 @@ test("project context assembles name, instructions and owned files only", () => 
     assert.doesNotMatch(context, /other\.txt/);
     assert.equal(buildProjectContext(null, [owned]), "");
 });
-
-test("project memory notes are bounded, normalized and included in shared project context", () => {
-    const { createProjectMemoryRecord, normalizeProjectMemoryList, buildProjectContext } = require("../src/services/projects/projectUtils.cjs");
-    const note = createProjectMemoryRecord("p1", "Architecture", "Use a local-first design.", { id: "m1", now: "2026-12-18T00:00:00Z" });
-    assert.equal(note.projectId, "p1");
-    assert.equal(normalizeProjectMemoryList([note, null]).length, 1);
-    assert.throws(() => createProjectMemoryRecord("", "Title", "Content"), /Select a project/);
-    const context = buildProjectContext({ id: "p1", name: "Trust5" }, [], [note]);
-    assert.match(context, /SHARED PROJECT MEMORY/);
-    assert.match(context, /Use a local-first design/);
-    assert.doesNotMatch(buildProjectContext({ id: "p2", name: "Other" }, [], [note]), /Architecture/);
-});

@@ -26,7 +26,7 @@ export class LiveVoiceClient {
         this.onStatus(status);
     }
 
-    async connect(sessionUrl) {
+    async connect(sessionUrl, authToken = "") {
         if (this.peer) throw new Error("A live voice session is already active.");
         if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
             throw new Error("This Chrome environment does not support WebRTC microphone access.");
@@ -109,7 +109,7 @@ export class LiveVoiceClient {
             try {
                 response = await fetch(sessionUrl, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: "Bearer " + authToken } : {}) },
                     body: JSON.stringify({ sdp }),
                     signal: controller.signal,
                     cache: "no-store",

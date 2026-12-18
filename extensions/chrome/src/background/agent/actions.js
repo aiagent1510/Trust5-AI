@@ -4,7 +4,6 @@ import { state } from "./state";
 import { initializeDebuggerHandler } from "../mainBackground";
 import { getDebuggerInstance } from "../debuggerActions";
 import { readPage, actOnPageRef } from "./pageMap";
-import { getCompanionDesktopStatus, sendCompanionDesktopAction, listCompanionWorkspaces, readCompanionWorkspaceFile, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, runCompanionMaintenanceCheck } from "../../services/work/companionClient";
 
 // Constants for result types
 export const RESULT_SCREENSHOT = "screenshot";
@@ -26,59 +25,6 @@ export class ActionHandler {
      * @param {Object} action - The action to perform { name, params }
      * @returns {Promise<Array>} [result, resultType]
      */
-
-    async sendWorkspaceAction(action) {
-        const params = action.params || {};
-        let result;
-        switch (action.name) {
-            case "list_workspaces":
-                result = await listCompanionWorkspaces();
-                break;
-            case "read_file":
-                result = await readCompanionWorkspaceFile(String(params.workspaceId || ""), String(params.path || ""));
-                if (result?.content && result.content.length > 40000) {
-                    result = { ...result, originalLength: result.content.length, content: result.content.slice(0, 40000), truncated: true };
-                }
-                break;
-            case "propose_edit":
-                result = await proposeCompanionWorkspaceChange(String(params.workspaceId || ""), String(params.path || ""), String(params.content || ""));
-                break;
-            case "apply_edit":
-                result = await applyCompanionWorkspaceChange(String(params.proposalId || ""));
-                break;
-            case "rollback_edit":
-                result = await rollbackCompanionWorkspaceChange(String(params.proposalId || ""));
-                break;
-            case "discard_edit":
-                result = await discardCompanionWorkspaceChange(String(params.proposalId || ""));
-                break;
-            default:
-                throw new Error("Unsupported workspace file operation.");
-        }
-        return [JSON.stringify(result), RESULT_TEXT];
-    }
-
-    async sendMaintenanceAction(action) {
-        const params = action.params || {};
-        const roots = await listCompanionWorkspaces();
-        const requested = String(params.workspace || "").trim().toLowerCase();
-        const workspace = roots.find((item) => item.id.toLowerCase() === requested || item.name.toLowerCase() === requested);
-        if (!workspace) throw new Error("Workspace not found. Call workspace_files with list_workspaces to see configured names.");
-        const result = await runCompanionMaintenanceCheck(workspace.id, String(params.check || ""));
-        return [JSON.stringify(result), RESULT_TEXT];
-    }
-
-    async sendDesktopAction(action) {
-        const status = await getCompanionDesktopStatus();
-        if (!status.active) throw new Error("Start the visible Windows desktop-control session in Trust5 before asking the agent to control Windows.");
-        const result = await sendCompanionDesktopAction({ action: action.name, ...action.params });
-        if (action.name === "screenshot") {
-            if (!result?.screenshotBase64) throw new Error("Windows did not return a desktop screenshot.");
-            return [result.screenshotBase64, RESULT_SCREENSHOT];
-        }
-        return [JSON.stringify(result), RESULT_TEXT];
-    }
-
     async sendAction(action) {
         let result;
         let resultType;

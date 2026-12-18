@@ -18,10 +18,12 @@ This small local service enables real-time speech-to-speech in the Chrome extens
 ```powershell
 $env:OPENAI_API_KEY = "YOUR_OPENAI_API_KEY"
 $env:TRUST5_EXTENSION_ORIGIN = "chrome-extension://YOUR_32_CHARACTER_EXTENSION_ID"
+$env:TRUST5_LIVE_TOKEN = (node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+Write-Host "Copy this pairing token into Trust5 Settings > API keys > Live voice server pairing token:" $env:TRUST5_LIVE_TOKEN
 node .\server.mjs
 ```
 
-The default voice is `halo`; set `TRUST5_LIVE_VOICE` to another supported voice to change it. The default model is `gpt-live-1.1`; set `TRUST5_LIVE_MODEL` to a model available to your OpenAI account to change it. You can customise the assistant behaviour with `TRUST5_LIVE_INSTRUCTIONS`. The server binds to `127.0.0.1` only. It rejects requests unless the Origin exactly matches the extension ID you configured. Do not expose this local service to the public internet. Keep the API key in the server environment; never paste it into Trust5's extension settings or source code.
+The default voice is `halo`; set `TRUST5_LIVE_VOICE` to another supported voice to change it. The default model is `gpt-live-1.1`; set `TRUST5_LIVE_MODEL` to a model available to your OpenAI account to change it. You can customise the assistant behaviour with `TRUST5_LIVE_INSTRUCTIONS`. The server binds to `127.0.0.1` only. It checks both the exact extension Origin and a 256-bit bearer pairing token; Origin checks alone are not authentication. Paste the generated pairing token into Trust5 Settings > API keys > Live voice server pairing token. Keep both the OpenAI API key and pairing token private. Do not expose this local service to the public internet.
 
 ## Configure Trust5
 

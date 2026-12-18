@@ -937,7 +937,8 @@ const ChatBox = ({
                 },
             });
             liveVoiceRef.current = client;
-            await client.connect(settings.liveVoiceSessionUrl);
+            const voiceToken = await storageManager.getValue(StorageCategoryEnum.ApiKeys, "live_voice");
+            await client.connect(settings.liveVoiceSessionUrl, voiceToken);
             setLiveVoiceActive(true);
         } catch (error) {
             liveVoiceRef.current?.cleanup();
