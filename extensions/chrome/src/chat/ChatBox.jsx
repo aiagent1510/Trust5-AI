@@ -15,6 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
+import { buildProjectHistoryContext } from "../services/work/workQueueUtils.cjs";
 import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals, getCompanionWorkspaceProposal, getCompanionDesktopStatus, startCompanionDesktopSession, stopCompanionDesktopSession, sendCompanionDesktopAction } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
@@ -1004,6 +1005,7 @@ const ChatBox = ({
                 if (goalText) taskContextParts.push(formatGoalDirective(goalText));
                 const activeTaskProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
                 if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles, projectMemoryNotes));
+                if (activeTaskProject) taskContextParts.push(buildProjectHistoryContext(companionTasks, activeTaskProject.id));
                 const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
                 const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
                 const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text", projectId: activeTaskProject ? String(activeTaskProject.id) : "" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
