@@ -2,6 +2,30 @@
 
 Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 project. This repository is the independent Trust5 development fork; the upstream project and the live Trust5 website are not modified by work here.
 
+## Live Free API Finder
+
+Trust5 can refresh a live catalogue of free-tier LLM API providers from the public
+[free-llm-api-hub dataset](https://github.com/pacocartones/free-llm-api-hub).
+The catalogue includes source verification dates, model IDs, rate-limit notes,
+signup links, card requirements and commercial-use caveats. Trust5 filters this
+to text providers that declare OpenAI-compatible inference endpoints.
+
+The finder can check whether a provider's `/models` endpoint is online, requires
+a key, is rate-limited, or is unavailable. An endpoint check is not proof that
+chat completions or tool calling work: after adding a provider, enter your own
+key from its official signup page, refresh its models, and run Trust5's
+connection test. Model capability tests remain separate.
+
+**Trust5 does not harvest API keys from GitHub.** Public repositories are used
+only as metadata sources; exposed credentials in commits, gists or issue
+threads are not collected, tested or added. Keys are supplied by the user and
+stored in the encrypted API-key store. Free quotas are provider-controlled and
+may change or prohibit certain uses. Read the linked provider terms before
+using a free tier, especially for commercial or UK/EU-facing services.
+
+The dataset is MIT-licensed; Trust5 consumes its published JSON feed at runtime
+and does not bundle its provider records. Source: [pacocartones/free-llm-api-hub](https://github.com/pacocartones/free-llm-api-hub).
+
 ## Current build
 
 Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
@@ -123,3 +147,16 @@ This is an active development build, not a production release. The Knowledge Lib
 ## Licence
 
 The upstream project is licensed under Apache License 2.0. The original `LICENSE` and attribution are retained. Trust5 changes are maintained in this fork.
+
+### Task-aware free-provider ranking and benchmarks
+
+The Chrome provider settings include task-specific ranking for general chat, coding, vision and browser-agent compatibility. Directory descriptions provide an initial estimate; endpoint probes add reachability and latency evidence. Use **Benchmark top 8** to run a small, deterministic OpenAI-compatible request against up to eight configured providers for the selected task. The vision probe sends a synthetic blue-circle image, and the browser probe requests a harmless function call named `trust5_probe`; neither performs browser actions. These are compatibility smoke tests, not comprehensive quality or security evaluations.
+
+**Auto-select best passing provider** is opt-in. When enabled, Trust5 may switch the active model profile after a task benchmark, but only among providers already added and configured by the user and only when a provider passes the selected task probe. The user can leave this setting off and select a provider manually. Benchmark requests consume provider quota and send the synthetic prompt/image to that provider. Never put private customer data into a benchmark.
+
+The benchmark only supports HTTPS endpoints (or localhost for local development), uses the profile's own key from encrypted API-key storage, and never reads credentials from public repositories. A successful benchmark confirms only the narrow probe that was run; model quality, policy compliance, tool safety, context length and service uptime still require separate evaluation.
+
+
+### Build and installation
+
+From `extensions/chrome`, run `npm ci`, `npm test`, and `npm run build`. The generated unpacked extension is in `dist/`. To install it in Chrome, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the `extensions/chrome/dist` folder. CI packages the same `dist/` output as the `Trust5-Free-API-Finder.zip` workflow artifact; extract the ZIP before loading it in Chrome. Keep this build marked as a development build until the permission model and security limitations above are addressed.

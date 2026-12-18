@@ -11,9 +11,15 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import freeApiDirectoryUtils from "../services/ai/freeApiDirectory.cjs";
+import freeApiRankingUtils from "../services/ai/freeApiRanking.cjs";
+import freeApiBenchmarkUtils from "../services/ai/freeApiBenchmark.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
+const { fetchFreeApiDirectory, probeFreeApiEndpoint } = freeApiDirectoryUtils;
+const { TASKS: freeApiTasks, rankFreeApiProviders } = freeApiRankingUtils;
+const { benchmarkOpenAICompatible } = freeApiBenchmarkUtils;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
@@ -139,6 +145,15 @@ export default function Options() {
     const [profileModels, setProfileModels] = useState({});
     const [discoveredSpecs, setDiscoveredSpecs] = useState({});
     const [githubCandidates, setGithubCandidates] = useState({});
+    const [freeApiDirectory, setFreeApiDirectory] = useState([]);
+    const [freeApiGenerated, setFreeApiGenerated] = useState("");
+    const [freeApiStatus, setFreeApiStatus] = useState("Refresh the public directory to find current free-tier API providers.");
+    const [freeApiBusy, setFreeApiBusy] = useState(false);
+    const [freeApiQuery, setFreeApiQuery] = useState("");
+    const [freeApiTask, setFreeApiTask] = useState("chat");
+    const [freeApiChecks, setFreeApiChecks] = useState({});
+    const [freeApiBenchmarks, setFreeApiBenchmarks] = useState({});
+    const [freeApiAutoSelect, setFreeApiAutoSelect] = useState(false);
     const [localScanStatus, setLocalScanStatus] = useState("");
     const [voiceTestStatus, setVoiceTestStatus] = useState("");
     const [memoryItems, setMemoryItems] = useState([]);
@@ -200,6 +215,7 @@ export default function Options() {
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
                 }
                 setSettings(loaded);
+                setFreeApiBenchmarks(prefs.freeApiBenchmarkHistory && typeof prefs.freeApiBenchmarkHistory === "object" ? prefs.freeApiBenchmarkHistory : {});
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
                 for (const field of keyFields) {
@@ -208,6 +224,18 @@ export default function Options() {
                 setKeys(saved);
                 const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
                 const profiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                let migratedProfileKeys = false;
+                for (const profile of profiles) {
+                    const storedKey = await storageManager.getValue(C.ApiKeys, "profile:" + profile.id);
+                    if (!storedKey && profile.apiKey) {
+                        await storageManager.setValue(C.ApiKeys, "profile:" + profile.id, String(profile.apiKey));
+                        migratedProfileKeys = true;
+                    }
+                    profile.apiKey = String(storedKey || profile.apiKey || "");
+                }
+                if (migratedProfileKeys || profiles.some((profile) => Object.prototype.hasOwnProperty.call(profile, "apiKey"))) {
+                    await storageManager.setValue(C.Preferences, "modelProfiles", profiles.map(({ apiKey, ...profile }) => profile));
+                }
                 const activeId = prefs.activeModelProfileId || "";
                 if (profiles.length) {
                     setModelProfiles(profiles);
@@ -274,7 +302,9 @@ export default function Options() {
         setSettings((current) => ({ ...current, provider: profile.provider, ...(profile.provider === "ollama" ? { model: profile.model, ollamaBaseUrl: profile.baseUrl } : profile.provider === "zai" ? { zaiModel: profile.model, zaiBaseUrl: profile.baseUrl } : profile.provider === "anthropic" ? { anthropicModel: profile.model } : profile.provider === "gemini" ? { geminiModel: profile.model } : { openaiModel: profile.model, openaiBaseUrl: profile.baseUrl, compatibleEndpoints: { ...current.compatibleEndpoints, [profile.provider]: { baseUrl: profile.baseUrl, model: profile.model, protocol: profile.protocol || "chat-completions" } } }) }));
         try {
             const updatedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
-            await storageManager.setValue(C.Preferences, "modelProfiles", updatedProfiles);
+            if (profile.apiKey?.trim()) await storageManager.setValue(C.ApiKeys, "profile:" + profile.id, profile.apiKey.trim());
+            else await storageManager.removeValue(C.ApiKeys, "profile:" + profile.id);
+            await storageManager.setValue(C.Preferences, "modelProfiles", updatedProfiles.map(({ apiKey, ...item }) => item));
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "Could not select profile: " + error.message })); }
@@ -299,7 +329,8 @@ export default function Options() {
         setModelProfiles(remaining);
         setActiveProfileId(nextActive?.id || "");
         try {
-            await storageManager.setValue(C.Preferences, "modelProfiles", remaining);
+            await storageManager.setValue(C.Preferences, "modelProfiles", remaining.map(({ apiKey, ...item }) => item));
+            await storageManager.removeValue(C.ApiKeys, "profile:" + id);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", nextActive?.id || "");
             if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
         } catch (error) { setStatus("Could not remove model profile: " + error.message); }
@@ -329,6 +360,132 @@ export default function Options() {
             setProfileStatus((current) => ({ ...current, [profile.id]: candidates.length ? `Found ${candidates.length} candidate OpenAPI JSON file(s) at the repository root. Select one to place its raw URL in the spec field; it will only be fetched after the separate scan confirmation.` : "No recognized OpenAPI JSON files found at this repository root. Trust5 did not recursively crawl the repository." }));
         } catch (error) { setProfileStatus((current) => ({ ...current, [profile.id]: "GitHub discovery failed: " + (error.name === "AbortError" ? "request timed out after 10 seconds." : error.message) })); }
         finally { clearTimeout(timeoutId); setBusy(false); }
+    };
+
+    const refreshFreeApiDirectory = async () => {
+        setFreeApiBusy(true);
+        setFreeApiStatus("Refreshing the verified public free-API directory from GitHub…");
+        try {
+            const result = await fetchFreeApiDirectory();
+            setFreeApiDirectory(result.providers);
+            setFreeApiGenerated(result.generated);
+            setFreeApiStatus("Loaded " + result.providers.length + " OpenAI-compatible text API providers. Free terms and model availability can change; check each provider's own terms.");
+        } catch (error) {
+            setFreeApiStatus("Could not refresh the free-API directory: " + error.message);
+        } finally { setFreeApiBusy(false); }
+    };
+
+    const checkFreeApiProvider = async (entry) => {
+        setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: "checking", message: "Checking endpoint…" } }));
+        try {
+            const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+            const result = await probeFreeApiEndpoint(entry, profile?.apiKey || "");
+            const messages = {
+                online: "Endpoint online · " + result.models.length + " model(s) listed. Run Test connection on its profile to verify chat/tool support.",
+                "needs-key": "Endpoint reached · needs your own API key. No key was found or sent.",
+                "rate-limited": "Endpoint is rate-limited right now. Try again later.",
+                unavailable: "Endpoint responded with HTTP " + result.httpStatus + ". Check the provider's current API docs.",
+                timeout: "Endpoint check timed out.",
+                "network-error": "Network check failed: " + (result.message || "connection error"),
+            };
+            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: result.status, message: messages[result.status] || result.status, models: result.models, latencyMs: result.latencyMs } }));
+        } catch (error) {
+            setFreeApiChecks((current) => ({ ...current, [entry.id]: { status: "error", message: error.message } }));
+        }
+    };
+
+    const benchmarkFreeApiProvider = async (entry) => {
+        const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+        if (!profile) {
+            setFreeApiStatus("Add this provider first, enter your own API key if required, and save it before running a task benchmark.");
+            return null;
+        }
+        setFreeApiBusy(true);
+        setFreeApiStatus("Running " + (freeApiTasks[freeApiTask]?.label || "chat") + " task benchmark for " + entry.name + "…");
+        try {
+            const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
+            setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+            const history = await storageManager.getValue(C.Preferences, "freeApiBenchmarkHistory") || {};
+            history[entry.id] = { ...(history[entry.id] || {}), [freeApiTask]: result };
+            await storageManager.setValue(C.Preferences, "freeApiBenchmarkHistory", history);
+            setFreeApiStatus(entry.name + ": " + (result.passed ? "task benchmark passed" : result.message || result.status) + (result.latencyMs ? " · " + result.latencyMs + " ms" : ""));
+            if (freeApiAutoSelect && result.passed) {
+                const refreshed = { ...freeApiBenchmarks, [entry.id]: { ...(freeApiBenchmarks[entry.id] || {}), [freeApiTask]: result } };
+                const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => modelProfiles.some((item) => item.freeApiSlug === candidate.id && item.model));
+                const bestProfile = modelProfiles.find((item) => item.freeApiSlug === best?.id);
+                if (bestProfile) selectModelProfile(bestProfile);
+            }
+            return result;
+        } catch (error) {
+            const result = { task: freeApiTask, passed: false, status: "error", message: error.message };
+            setFreeApiBenchmarks((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || {}), [freeApiTask]: result } }));
+            setFreeApiStatus(entry.name + ": " + error.message);
+            return result;
+        } finally {
+            setFreeApiBusy(false);
+        }
+    };
+
+    const benchmarkTopFreeApiProviders = async () => {
+        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask).filter((entry) => modelProfiles.some((profile) => profile.freeApiSlug === entry.id && profile.model)).slice(0, 8);
+        if (!candidates.length) {
+            setFreeApiStatus("Add providers and configure their model IDs before benchmarking.");
+            return;
+        }
+        setFreeApiBusy(true);
+        let passed = 0;
+        const refreshed = { ...freeApiBenchmarks };
+        try {
+            for (const entry of candidates) {
+                const profile = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+                const result = await benchmarkOpenAICompatible(profile, freeApiTask, { apiKey: profile.apiKey || "" });
+                refreshed[entry.id] = { ...(refreshed[entry.id] || {}), [freeApiTask]: result };
+                if (result.passed) passed += 1;
+            }
+            setFreeApiBenchmarks(refreshed);
+            await storageManager.setValue(C.Preferences, "freeApiBenchmarkHistory", refreshed);
+            setFreeApiStatus("Finished " + candidates.length + " real " + freeApiTasks[freeApiTask].label + " probes; " + passed + " passed. Scores now include benchmark evidence.");
+            if (freeApiAutoSelect) {
+                const best = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: refreshed }).find((candidate) => candidates.some((item) => item.id === candidate.id) && candidate.ranking.benchmarkPassed);
+                const bestProfile = modelProfiles.find((item) => item.freeApiSlug === best?.id);
+                if (bestProfile) selectModelProfile(bestProfile);
+            }
+        } finally { setFreeApiBusy(false); }
+    };
+
+    const checkTopFreeApiProviders = async () => {
+        if (!freeApiDirectory.length) {
+            setFreeApiStatus("Refresh the directory first.");
+            return;
+        }
+        const candidates = rankFreeApiProviders(freeApiDirectory, freeApiChecks, freeApiTask, { benchmarks: freeApiBenchmarks }).slice(0, 8);
+        setFreeApiBusy(true);
+        setFreeApiStatus("Checking the top 8 candidates for " + (freeApiTasks[freeApiTask]?.label || "chat") + "…");
+        try {
+            for (const entry of candidates) await checkFreeApiProvider(entry);
+            setFreeApiStatus("Checked " + candidates.length + " provider endpoints. Rankings now include live reachability and response time; run Test connection on a saved profile to verify actual generation.");
+        } finally {
+            setFreeApiBusy(false);
+        }
+    };
+
+    const addFreeApiProfile = (entry) => {
+        const existing = modelProfiles.find((item) => item.freeApiSlug === entry.id);
+        if (existing) {
+            setProfileStatus((current) => ({ ...current, [existing.id]: "Already added. Enter your own key and use Test connection to verify it." }));
+            return;
+        }
+        const id = crypto.randomUUID();
+        const profile = {
+            id, provider: "openai-compatible", name: entry.name + " · Free API",
+            baseUrl: entry.baseUrl, model: entry.models?.[0] || "", apiKey: "",
+            protocol: "chat-completions", freeApiSlug: entry.id,
+            freeApiSource: entry.source, freeTier: entry.freeTier,
+            freeApiVerified: entry.verified, freeApiLastVerified: entry.lastVerified,
+        };
+        setModelProfiles((current) => [...current, profile]);
+        selectModelProfile(profile);
+        setProfileStatus((current) => ({ ...current, [id]: "Added. Paste your own key from the provider's official signup page, then refresh models and test the connection." }));
     };
 
     const chooseGitHubSpec = (profile, candidate) => {
@@ -374,7 +531,9 @@ export default function Options() {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
         try {
             const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
-            await storageManager.setValue(C.Preferences, "modelProfiles", savedProfiles);
+            if (profile.apiKey?.trim()) await storageManager.setValue(C.ApiKeys, "profile:" + profile.id, profile.apiKey.trim());
+            else await storageManager.removeValue(C.ApiKeys, "profile:" + profile.id);
+            await storageManager.setValue(C.Preferences, "modelProfiles", savedProfiles.map(({ apiKey, ...item }) => item));
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
             setActiveProfileId(profile.id);
@@ -455,7 +614,11 @@ export default function Options() {
             const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
             const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
             setSettings(settingsToSave);
-            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles.map(({ apiKey, ...profile }) => profile));
+            for (const profile of modelProfiles) {
+                if (profile.apiKey?.trim()) await storageManager.setValue(C.ApiKeys, "profile:" + profile.id, profile.apiKey.trim());
+                else await storageManager.removeValue(C.ApiKeys, "profile:" + profile.id);
+            }
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
@@ -876,6 +1039,43 @@ export default function Options() {
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
+                    <div className="trust5-free-api-finder">
+                        <div className="trust5-free-api-heading">
+                            <div><h3>Free API finder</h3><p>Discover legitimate free-tier LLM APIs from a public, source-dated GitHub catalogue. Trust5 never imports leaked keys or creates accounts for you.</p></div>
+                            <div className="trust5-inline"><button type="button" className="secondary" onClick={benchmarkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>Benchmark top 8</button><button type="button" className="secondary" onClick={checkTopFreeApiProviders} disabled={freeApiBusy || !freeApiDirectory.length}>Check top 8</button><button type="button" className="secondary" onClick={refreshFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Working…" : "↻ Refresh directory"}</button></div>
+                        </div>
+                        <div className="trust5-free-api-toolbar">
+                            <input aria-label="Search free API providers" value={freeApiQuery} onChange={(e) => setFreeApiQuery(e.target.value)} placeholder="Search free providers, models or limits…" />
+                            <select aria-label="Rank providers for task" value={freeApiTask} onChange={(e) => setFreeApiTask(e.target.value)}>{Object.entries(freeApiTasks).map(([id, task]) => <option key={id} value={id}>Best for: {task.label}</option>)}</select><label className="trust5-free-auto-select"><input type="checkbox" checked={freeApiAutoSelect} onChange={(e) => setFreeApiAutoSelect(e.target.checked)} /> Auto-select best passing provider</label>
+                            <span>{freeApiDirectory.length ? freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())).length + " providers" : "Not loaded"}</span>
+                        </div>
+                        <p className="trust5-provider-test-result" role="status">{freeApiStatus}{freeApiGenerated ? " · Dataset: " + freeApiGenerated : ""}</p>
+                        <div className="trust5-free-api-list">
+                            {rankFreeApiProviders(freeApiDirectory.filter((entry) => (entry.name + " " + entry.freeTier + " " + entry.models.join(" ")).toLowerCase().includes(freeApiQuery.toLowerCase())), freeApiChecks, freeApiTask, { benchmarks: freeApiBenchmarks }).slice(0, 30).map((entry) => {
+                                const check = freeApiChecks[entry.id];
+                                const added = modelProfiles.some((profile) => profile.freeApiSlug === entry.id);
+                                return <article className="trust5-free-api-item" key={entry.id}>
+                                    <div className="trust5-free-api-main">
+                                        <div className="trust5-free-api-title"><strong>{entry.name}</strong><span className={entry.verified ? "trust5-free-badge verified" : "trust5-free-badge"}>{entry.verified ? "SOURCE VERIFIED" : "COMMUNITY LISTED"}</span><span className="trust5-free-badge">{entry.category === "trial" ? "TRIAL" : "FREE TIER"}</span><span className="trust5-free-badge">SCORE {entry.ranking.score}/100</span></div>
+                                        <p>{entry.freeTier || "Free access details not supplied."}</p>
+                                        {entry.rateLimits && <small>Limits: {entry.rateLimits}</small>}
+                                        {entry.models.length > 0 && <small>Models: {entry.models.slice(0, 4).join(", ")}{entry.models.length > 4 ? " +" + (entry.models.length - 4) + " more" : ""}</small>}
+                                        {entry.lastVerified && <small>Last checked against provider sources: {entry.lastVerified}</small>}
+                                        {entry.bestFor && <small>Best for: {entry.bestFor}</small>}{entry.cardRequired === true && <small className="trust5-free-api-note">Payment card required for signup.</small>}{entry.phoneRequired === true && <small className="trust5-free-api-note">Phone verification required.</small>}{entry.commercialOkCondition && <small className="trust5-free-api-note">Commercial-use terms: {entry.commercialOkCondition}</small>}{entry.notes && <small className="trust5-free-api-note">{entry.notes}</small>}
+                                        <small className="trust5-free-api-url">{entry.baseUrl}</small>
+                                        <small className="trust5-free-api-check">Health: {check?.status || "not checked"} · {entry.ranking.confidence} for {entry.ranking.task}{entry.ranking.latencyMs ? " · " + entry.ranking.latencyMs + " ms" : ""}{entry.ranking.benchmarkPassed ? " · TASK PASSED" : entry.ranking.benchmarkScore === 0 ? " · TASK FAILED" : ""}</small>{freeApiBenchmarks[entry.id]?.[freeApiTask] && <small className="trust5-free-api-check" role="status">{freeApiBenchmarks[entry.id][freeApiTask].message}</small>}{check && <small className="trust5-free-api-check" role="status">{check.message}</small>}
+                                    </div>
+                                    <div className="trust5-free-api-actions">
+                                        <a href={entry.signupUrl} target="_blank" rel="noreferrer">Get free key ↗</a>
+                                        {entry.docsUrl && <a href={entry.docsUrl} target="_blank" rel="noreferrer">Docs ↗</a>}
+                                        <button type="button" className="secondary" onClick={() => checkFreeApiProvider(entry)} disabled={freeApiBusy || check?.status === "checking"}>Check endpoint</button><button type="button" className="secondary" onClick={() => benchmarkFreeApiProvider(entry)} disabled={freeApiBusy || !added}>Benchmark task</button>
+                                        <button type="button" onClick={() => addFreeApiProfile(entry)} disabled={added}>{added ? "Added" : "Add provider"}</button>
+                                    </div>
+                                </article>;
+                            })}
+                        </div>
+                        <small className="trust5-free-api-disclaimer">Directory source: pacocartones/free-llm-api-hub. Task probes send small synthetic prompts (and a harmless test image for vision); they do not run browser actions. Benchmarks measure basic compatibility, not overall model quality. Auto-select is opt-in and only switches among providers you have added and configured. “Source verified” refers to the directory's documentation checks, not a live guarantee. Endpoint checks are read-only; an HTTP 401/403 means a key is required, not that the provider is broken. Keys must come from your own provider account.</small>
+                    </div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
                             <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
