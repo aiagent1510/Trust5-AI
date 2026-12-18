@@ -57,7 +57,7 @@ The installer registers a scheduled task to start the Companion when you sign in
 ## Which download should I use?
 
 - **Chrome Web Store upload:** download the artifact named `trust5-chrome-webstore-upload` and upload the downloaded artifact ZIP itself in the Chrome Web Store Developer Dashboard. The artifact ZIP has `manifest.json` at its root (it is not a ZIP-inside-a-ZIP).
-- **Chrome Developer Mode / Load unpacked:** download and extract `trust5-chrome-webstore-upload`, then select the extracted folder containing `manifest.json`; alternatively use the extracted `Trust5/Chrome-Extension` folder from the all-in-one bundle.
+- **Chrome Developer Mode / Load unpacked:** download and extract `trust5-chrome-webstore-upload`, then select the extracted folder containing `manifest.json`; alternatively use the extracted `Chrome-Extension` folder from the all-in-one bundle.
 - **Full Windows installation:** download `trust5-installable-bundle` and extract it once. The extracted folder contains `Chrome-Extension`, `Windows-Companion`, `Live-Voice-Server`, `README.md` and this installation guide.
 
 The CI packaging check verifies Manifest V3 and every local file referenced by the manifest before producing the Chrome ZIP. A passing CI check verifies archive structure; final Chrome Web Store acceptance and browser installation still need to be confirmed in the target Chrome account/device.
