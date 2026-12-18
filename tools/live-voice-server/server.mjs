@@ -20,7 +20,7 @@ function send(response, status, payload, origin) {
         "Access-Control-Allow-Origin": origin,
         "Vary": "Origin",
         "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
         "X-Content-Type-Options": "nosniff",
     };
     response.writeHead(status, headers);
