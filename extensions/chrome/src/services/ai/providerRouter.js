@@ -3,8 +3,10 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import openAiResponses from "./openAiResponses.cjs";
 import providerCapabilities from "./providerCapabilities.cjs";
+import modelIntelligence from "./modelIntelligence.cjs";
 const { buildResponsesRequest, extractResponsesText, parseResponsesEvent, collectResponsesToolCall } = openAiResponses;
 const { getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
+const { selectBestModelCandidate, isLocalModelEndpoint, classifyTaskIntent } = modelIntelligence;
 import { listMcpTools, callMcpTool } from "../work/mcpClient";
 
 const { classifyFailoverError } = providerUtils;
@@ -29,6 +31,8 @@ const DEFAULTS = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
+    autoModelRouting: false,
+    modelIntelligenceResults: [],
 };
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
@@ -64,11 +68,12 @@ async function preference(key) {
     return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
 }
 
-async function apiKey(provider) {
-    const [activeId, profiles] = await Promise.all([
+async function apiKey(provider, profileId = "") {
+    const [storedActiveId, profiles] = await Promise.all([
         preference("activeModelProfileId").catch(() => ""),
         storageManager.getValue(KEYS, "modelProfiles").catch(() => []),
     ]);
+    const activeId = profileId || storedActiveId;
     const active = Array.isArray(profiles) ? profiles.find((profile) => profile?.id === activeId && profile.provider === provider) : null;
     if (active?.apiKey) return active.apiKey;
     return storageManager.getValue(KEYS, provider);
@@ -174,6 +179,8 @@ export async function getProviderSettings() {
         liveVoiceEnabled: await preference("liveVoiceEnabled"),
         liveVoiceSessionUrl: await preference("liveVoiceSessionUrl"),
         memoryEnabled: await preference("memoryEnabled"),
+        autoModelRouting: await preference("autoModelRouting"),
+        modelIntelligenceResults: await preference("modelIntelligenceResults"),
     };
     const activeProfileId = await preference("activeModelProfileId").catch(() => "");
     const profiles = await storageManager.getValue(KEYS, "modelProfiles").catch(() => []);
@@ -472,7 +479,7 @@ const providerCooldowns = new Map();
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
-        const key = await apiKey(compatibleKeyName(provider));
+        const key = await apiKey(compatibleKeyName(provider), settings.activeModelProfileId);
         const profile = settings.compatibleEndpoints?.[provider];
         const baseUrl = provider === "zai" ? settings.zaiBaseUrl : profile?.baseUrl || settings.openaiBaseUrl;
         const model = provider === "zai" ? settings.zaiModel : profile?.model ?? settings.openaiModel;
@@ -494,7 +501,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         body = { model: modelOverride || settings.model, messages: ollamaMessages(history), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
         const isZai = provider === "zai";
-        const key = await apiKey(compatibleKeyName(provider));
+        const key = await apiKey(compatibleKeyName(provider), settings.activeModelProfileId);
         if (KEY_REQUIRED_COMPATIBLE_PROVIDERS.has(provider) && !key) throw new Error("No " + compatibleLabel(provider) + " API key is configured.");
         const endpointProfile = settings.compatibleEndpoints?.[provider];
         const baseUrl = isZai ? settings.zaiBaseUrl : endpointProfile?.baseUrl || settings.openaiBaseUrl;
@@ -509,7 +516,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         }
         return { url, headers, body, protocol };
     } else if (provider === "anthropic") {
-        const key = await apiKey("anthropic");
+        const key = await apiKey("anthropic", settings.activeModelProfileId);
         if (!key) throw new Error("No Anthropic API key is configured.");
         url = "https://api.anthropic.com/v1/messages";
         headers["x-api-key"] = key;
@@ -521,7 +528,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
             messages: anthropicMessages(history), stream: true,
         };
     } else if (provider === "gemini") {
-        const key = await apiKey("gemini");
+        const key = await apiKey("gemini", settings.activeModelProfileId);
         if (!key) throw new Error("No Gemini API key is configured.");
         const model = modelOverride || settings.geminiModel;
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse";
@@ -563,9 +570,48 @@ async function loadModelMcpTools(provider) {
 /** Stream assistant output with optional automatic provider failover. */
 export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
     const settings = await getProviderSettings();
-    const primary = overrides.provider || settings.provider;
+    let primary = overrides.provider || settings.provider;
     const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
     let history = normalizeMessages(messages, systemPrompt);
+    // Opt-in routing uses recent, empirically tested evidence only. Images never
+    // auto-route, and a private/local active endpoint can only select another local profile.
+    if (settings.autoModelRouting === true && !overrides.provider && !history.some((item) => item.images?.length)) {
+        const latestUser = [...history].reverse().find((item) => item.role === "user");
+        const task = modelIntelligence.classifyTaskIntent(latestUser?.content || "");
+        const activeBase = settings.provider === "ollama" ? settings.ollamaBaseUrl : settings.compatibleEndpoints?.[settings.provider]?.baseUrl || settings.openaiBaseUrl;
+        const activeIsLocal = modelIntelligence.isLocalModelEndpoint(settings.provider, activeBase);
+        const profiles = await storageManager.getValue(KEYS, "modelProfiles").catch(() => []);
+        const validatedCandidates = (Array.isArray(settings.modelIntelligenceResults) ? settings.modelIntelligenceResults : []).map((candidate) => {
+            const profile = Array.isArray(profiles) ? profiles.find((item) => item?.id === candidate?.id && item.provider === candidate.provider) : null;
+            if (!profile) return null;
+            const endpoint = profile.baseUrl || (profile.provider === "ollama" ? settings.ollamaBaseUrl : settings.compatibleEndpoints?.[profile.provider]?.baseUrl || settings.openaiBaseUrl);
+            return { ...candidate, local: modelIntelligence.isLocalModelEndpoint(profile.provider, endpoint) };
+        }).filter(Boolean);
+        const rankedCandidate = modelIntelligence.selectBestModelCandidate(validatedCandidates, {
+            requiredCapabilities: task.requiredCapabilities,
+            taskType: task.type,
+            localOnly: activeIsLocal,
+            preferLocal: activeIsLocal,
+            maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+        });
+        if (rankedCandidate) {
+            const profile = Array.isArray(profiles) ? profiles.find((item) => item?.id === rankedCandidate.id && item.provider === rankedCandidate.provider) : null;
+            if (profile) {
+                primary = profile.provider;
+                settings.provider = profile.provider;
+                settings.activeModelProfileId = profile.id;
+                if (profile.provider === "ollama") { settings.model = profile.model; settings.ollamaBaseUrl = profile.baseUrl || settings.ollamaBaseUrl; }
+                else if (profile.provider === "zai") { settings.zaiModel = profile.model; settings.zaiBaseUrl = profile.baseUrl || settings.zaiBaseUrl; }
+                else if (profile.provider === "anthropic") settings.anthropicModel = profile.model;
+                else if (profile.provider === "gemini") settings.geminiModel = profile.model;
+                else {
+                    settings.openaiModel = profile.model;
+                    settings.openaiBaseUrl = profile.baseUrl || settings.openaiBaseUrl;
+                    settings.compatibleEndpoints = { ...settings.compatibleEndpoints, [profile.provider]: { ...(settings.compatibleEndpoints?.[profile.provider] || {}), baseUrl: profile.baseUrl, model: profile.model, protocol: profile.protocol || "chat-completions" } };
+                }
+            }
+        }
+    }
     const activeEndpoint = settings.compatibleEndpoints?.[primary];
     const mcp = await loadModelMcpTools(primary);
     const mcpDefinitions = mcp.definitions;

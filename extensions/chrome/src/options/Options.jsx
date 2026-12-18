@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./Options.css";
 import "./FreeApiDirectory.css";
 import storageManager from "../services/storage/storageManager";
@@ -12,18 +12,28 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
-import providerOriginPermission from "./providerOriginPermission.cjs";
+import providerOriginPermission from "../services/ai/providerOriginPermission.cjs";
 import freeApiDirectory from "../services/ai/freeApiDirectory.cjs";
+import providerEndpoint from "../services/ai/providerEndpoint.cjs";
+import modelCapabilityTest from "../services/ai/modelCapabilityTest.cjs";
+import modelIntelligence from "../services/ai/modelIntelligence.cjs";
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
-const { requestProviderOriginPermission } = providerOriginPermission;
+const { requestProviderOriginPermission, requestProviderOriginsPermission } = providerOriginPermission;
+const { testModelCapabilities } = modelCapabilityTest;
+const { classifyTaskIntent, rankModelCandidates } = modelIntelligence;
 const { DEFAULT_FREE_API_SOURCE, fetchFreeApiDirectory } = freeApiDirectory;
+const { resolveProviderEndpoint } = providerEndpoint;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
+import { extractDocumentFile } from "../services/files/documentIngestion";
+import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
+import { getGoal, setGoal } from "../services/goal/goalStore";
 
 const defaults = {
     provider: "ollama",
     autoFailover: false,
+    autoModelRouting: false,
     fallbackProviders: [],
     allowCloudFallback: false,
     model: "gemma4:e4b",
@@ -184,6 +194,18 @@ export default function Options() {
     const [mcpToolLists, setMcpToolLists] = useState({});
     const [mcpToolArgs, setMcpToolArgs] = useState({});
     const [mcpToolResults, setMcpToolResults] = useState({});
+    const [projects, setProjects] = useState([]);
+    const [activeProject, setActiveProject] = useState(null);
+    const [projectFiles, setProjectFiles] = useState([]);
+    const [projectName, setProjectName] = useState("");
+    const [projectInstructions, setProjectInstructions] = useState("");
+    const [projectStatus, setProjectStatus] = useState("");
+    const [assistantGoal, setAssistantGoal] = useState("");
+    const [rankingTask, setRankingTask] = useState("");
+    const [rankingResults, setRankingResults] = useState([]);
+    const [rankingStatus, setRankingStatus] = useState("");
+    const [rankingBusy, setRankingBusy] = useState(false);
+    const rankingAbortRef = useRef(null);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -503,6 +525,95 @@ export default function Options() {
         }
     };
 
+    const evaluateModelProfiles = async () => {
+        if (!modelProfiles.length || rankingBusy) return;
+        const controller = new AbortController();
+        rankingAbortRef.current = controller;
+        setRankingBusy(true);
+        setRankingResults([]);
+        setRankingStatus("Requesting access to the saved provider hosts. Each eligible profile receives small text, tool and synthetic-image tests.");
+        try {
+            const profiles = modelProfiles.slice(0, 12);
+            const endpoints = profiles.map((profile) => resolveProviderEndpoint(settings, profile));
+            await requestProviderOriginsPermission(endpoints);
+            const intent = classifyTaskIntent(rankingTask);
+            const candidates = [];
+            for (const [index, profile] of profiles.entries()) {
+                if (controller.signal.aborted) throw new DOMException("Model evaluation cancelled.", "AbortError");
+                setRankingStatus("Testing " + (profile.name || profile.provider) + " (" + (index + 1) + "/" + profiles.length + ")…");
+                const keyName = ["openai-compatible", "lmstudio"].includes(profile.provider) ? "openai_compatible" : profile.provider;
+                const key = profile.apiKey || draftKeys[keyName]?.trim() || keys[keyName] || "";
+                let evidence;
+                const started = Date.now();
+                try { evidence = await testModelCapabilities(profile, key, { signal: controller.signal }); }
+                catch (error) {
+                    if (error.name === "AbortError") throw error;
+                    evidence = { provider: profile.provider, model: profile.model, results: { text: "fail", tools: "fail", vision: "fail" }, overall: "fail", latencyMs: Date.now() - started, errors: { test: error.message }, testedAt: new Date().toISOString() };
+                }
+                const capabilities = Object.fromEntries(["text", "tools", "vision"].map((capability) => [capability, evidence.results[capability] === "pass"]));
+                const local = profile.provider === "ollama" || modelIntelligence.isLocalModelEndpoint(profile.provider, profile.baseUrl);
+                candidates.push({ id: profile.id, name: profile.name || profile.model, provider: profile.provider, model: profile.model, baseUrl: profile.baseUrl, local, capabilities, health: { successRate: evidence.overall === "pass" ? 1 : evidence.overall === "partial" ? 0.5 : 0, sampleCount: 1, latencyMs: evidence.latencyMs, lastCheckedAt: Date.now() }, taskTypes: [], evidence: { ...evidence, errors: undefined } });
+            }
+            const ranked = rankModelCandidates(candidates, { requiredCapabilities: intent.requiredCapabilities, taskType: intent.type, preferLocal: true });
+            setRankingResults(ranked);
+            await storageManager.setValue(C.Preferences, "modelIntelligenceResults", ranked);
+            setRankingStatus("Evaluation complete for " + intent.type + ". The best eligible model is listed first; no provider was switched automatically.");
+        } catch (error) { setRankingStatus(error.name === "AbortError" ? "Evaluation cancelled." : "Evaluation failed: " + error.message); }
+        finally { if (rankingAbortRef.current === controller) rankingAbortRef.current = null; setRankingBusy(false); }
+    };
+    const cancelModelEvaluation = () => rankingAbortRef.current?.abort();
+
+    const refreshProjects = async (selectId = activeProject?.id || "") => {
+        try {
+            const [items, activeId] = await Promise.all([listProjects(), getActiveProjectId()]);
+            setProjects(items);
+            const selected = items.find((item) => item.id === (selectId || activeId)) || null;
+            setActiveProject(selected);
+            setProjectName(selected?.name || "");
+            setProjectInstructions(selected?.instructions || "");
+            setProjectFiles(selected ? await listProjectFiles(selected.id) : []);
+        } catch (error) { setProjectStatus("Project storage error: " + error.message); }
+    };
+    useEffect(() => {
+        refreshProjects();
+        getGoal().then(setAssistantGoal).catch((error) => setProjectStatus("Could not load goal: " + error.message));
+        storageManager.getValue(C.Preferences, "modelIntelligenceResults").then((items) => setRankingResults(Array.isArray(items) ? items : [])).catch(() => {});
+    }, []);
+    const saveProject = async () => {
+        try {
+            const record = activeProject
+                ? await updateProject(activeProject.id, { name: projectName, instructions: projectInstructions })
+                : await createProject(projectName, projectInstructions);
+            await setActiveProjectId(record.id);
+            await refreshProjects(record.id);
+            setProjectStatus("Project saved locally and selected for chat context.");
+        } catch (error) { setProjectStatus("Could not save project: " + error.message); }
+    };
+    const selectProject = async (id) => {
+        try { await setActiveProjectId(id); await refreshProjects(id); setProjectStatus(id ? "Project context enabled for new chat turns." : "Project context cleared."); }
+        catch (error) { setProjectStatus(error.message); }
+    };
+    const handleProjectFiles = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file || !activeProject) return;
+        try {
+            const text = await extractDocumentFile(file);
+            await addProjectFile(activeProject.id, file.name, text);
+            await refreshProjects(activeProject.id);
+            setProjectStatus("Added “" + file.name + "” to the active project. Text is stored locally.");
+        } catch (error) { setProjectStatus("Could not add project file: " + error.message); }
+    };
+    const removeProject = async () => {
+        if (!activeProject || !window.confirm("Delete this project and its locally stored project files?")) return;
+        try { await deleteProject(activeProject.id); await setActiveProjectId(""); await refreshProjects(""); setProjectStatus("Project and its files deleted."); }
+        catch (error) { setProjectStatus("Could not delete project: " + error.message); }
+    };
+    const saveAssistantGoal = async () => {
+        try { setAssistantGoal(await setGoal(assistantGoal)); setProjectStatus("Persistent goal saved locally and will be included in new chat requests."); }
+        catch (error) { setProjectStatus("Could not save goal: " + error.message); }
+    };
+
     const refreshGrowthInsights = async () => {
         try {
             const localData = await chrome.storage.local.get(null);
@@ -766,9 +877,12 @@ export default function Options() {
         setBusy(true);
         setStatus("Scanning the selected provider for models…");
         try {
+            const provider = selectedModelProfile?.provider || settings.provider;
+            const endpoint = resolveProviderEndpoint(settings, selectedModelProfile);
+            await requestProviderOriginPermission(endpoint);
             let found;
-            if (settings.provider === "ollama") found = await listOllamaModels(settings.ollamaBaseUrl);
-            else found = await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), providerPresets[settings.provider]?.label || "Provider");
+            if (provider === "ollama") found = await listOllamaModels(endpoint);
+            else found = await listCompatibleModels(endpoint, selectedModelProfile?.apiKey || keyForSelectedProvider(), providerPresets[provider]?.label || "Provider");
             setModels(found);
             setStatus(found.length ? "Found " + found.length + " model(s). Select one below or enter a model ID." : "The endpoint is reachable but returned no models.");
         } catch (error) {
@@ -835,11 +949,14 @@ export default function Options() {
     };
 
     const testSelectedProvider = async () => {
-        const saved = await save();
-        if (!saved) { setProviderTestStatus("Could not test until settings are saved successfully."); return; }
         const provider = selectedModelProfile?.provider || settings.provider;
-        setBusy(true); setProviderTestStatus("Sending a short test prompt to " + (providerPresets[provider]?.label || provider) + "…");
+        setBusy(true);
         try {
+            await requestProviderOriginPermission(resolveProviderEndpoint(settings, selectedModelProfile));
+            const saved = await save();
+            if (!saved) { setProviderTestStatus("Could not test until settings are saved successfully."); return; }
+            setBusy(true);
+            setProviderTestStatus("Sending a short test prompt to " + (providerPresets[provider]?.label || provider) + "…");
             const result = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider, model: activeModel });
             setProviderTestStatus("Connection successful. Model replied: " + String(result || "(empty response)").slice(0, 140));
         } catch (error) {
@@ -879,6 +996,7 @@ export default function Options() {
                 <nav className="trust5-nav" aria-label="Settings sections">
                     <span className="trust5-nav-group">SETUP</span>
                     <a className={activeSection === "providers" ? "trust5-nav-active" : ""} href="#providers">Providers</a>
+                    <a className={activeSection === "intelligence" ? "trust5-nav-active" : ""} href="#intelligence">Intelligence engine</a>
                     <a className={activeSection === "failover" ? "trust5-nav-active" : ""} href="#failover">Reliability</a>
                     <a className={activeSection === "site-permissions" ? "trust5-nav-active" : ""} href="#site-permissions">Site permissions</a>
                     <a className={activeSection === "keys" ? "trust5-nav-active" : ""} href="#keys">Privacy & keys</a>
@@ -892,6 +1010,7 @@ export default function Options() {
                     <a className={activeSection === "growth" ? "trust5-nav-active" : ""} href="#growth">Growth journal</a>
                     <span className="trust5-nav-group">EXTRAS</span>
                     <a className={activeSection === "smart-checks" ? "trust5-nav-active" : ""} href="#smart-checks">Smart checks</a>
+                    <a className={activeSection === "projects" ? "trust5-nav-active" : ""} href="#projects">Projects & goals</a>
                     <a className={activeSection === "workflows" ? "trust5-nav-active" : ""} href="#workflows">Workflows</a>
                     <a className={activeSection === "reminders" ? "trust5-nav-active" : ""} href="#reminders">Scheduled reminders</a>
                     <a className={activeSection === "extras" ? "trust5-nav-active" : ""} href="#extras">Saved prompts</a>
@@ -900,6 +1019,14 @@ export default function Options() {
             </aside>
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <section id="intelligence" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Trust5 Intelligence Engine</h2><p>Run opt-in live capability checks on saved models. Evaluation sends three short prompts per profile, including a synthetic image; provider usage charges may apply.</p></div></div>
+                    <label>Describe the job to rank for</label><textarea rows="3" maxLength={1600} value={rankingTask} onChange={(event) => setRankingTask(event.target.value)} placeholder="e.g. Review screenshots and debug a React app" />
+                    <div className="trust5-inline"><button type="button" onClick={evaluateModelProfiles} disabled={rankingBusy || !modelProfiles.length}>{rankingBusy ? "Testing profiles…" : "Evaluate saved models"}</button>{rankingBusy && <button type="button" className="secondary" onClick={cancelModelEvaluation}>Cancel tests</button>}<span>{rankingStatus}</span></div>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.autoModelRouting} onChange={(event) => update("autoModelRouting", event.target.checked)} /> Allow automatic routing using recent tested model results (save settings to apply)</label>
+                    <p className="trust5-footnote">Automatic routing is intended for ordinary text prompts only. It must not send image/screen-capture requests to another provider, and it will not send local/private-endpoint requests to the cloud. Evidence expires after seven days.</p>
+                    <div className="trust5-feature-list">{rankingResults.map((item, index) => <article className="trust5-feature-row" key={item.id || item.name}><div><strong>#{index + 1} {item.name} · {item.score}/100 {item.eligible ? "· eligible" : "· missing " + (item.missingCapabilities || []).join(", ")}</strong><p>{item.provider} / {item.model} · {item.local ? "local/private" : "cloud"} · text {item.capabilities?.text ? "✓" : "✗"} · tools {item.capabilities?.tools ? "✓" : "✗"} · vision {item.capabilities?.vision ? "✓" : "✗"}</p><small>{item.reasons?.join(" · ")}</small></div>{item.eligible && <button type="button" className="secondary" onClick={() => { const profile = modelProfiles.find((entry) => entry.id === item.id); if (profile) selectModelProfile(profile); }}>Use this model</button>}</article>)}{!rankingResults.length && <p className="trust5-footnote">No evaluation results yet. Results are saved locally when tests finish.</p>}</div>
+                </section>
                 <section id="providers" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
                     <details className="trust5-free-api-directory">
@@ -1046,6 +1173,16 @@ export default function Options() {
                     <div className="trust5-memory-list">{memoryItems.map((item) => <article className="trust5-memory-item" key={item.id}><div><strong>{item.label}</strong><small>{new Date(item.updatedAt || item.createdAt).toLocaleString()}</small></div><p>{item.content}</p><div className="trust5-inline"><button type="button" className="secondary" onClick={() => { setEditingMemoryId(item.id); setMemoryLabel(item.label); setMemoryContent(item.content); }}>Edit</button><button type="button" className="danger" onClick={() => removeMemory(item.id)}>Delete</button></div></article>)}{!memoryItems.length && <p className="trust5-footnote">No saved notes yet. Trust5 does not automatically add conversation content to memory.</p>}</div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Allow relevant saved notes to inform answers</label>
                     <p className="trust5-footnote">Memory is stored locally in your browser's IndexedDB. When enabled, matching notes may be included in the prompt sent to your selected AI provider.</p>
+                </section>
+                <section id="projects" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Projects & persistent goal</h2><p>Project instructions and extracted file text stay in this browser profile and can inform new chat turns. They are shared context, not extra permissions.</p></div><span className="trust5-badge">{projects.length} projects</span></div>
+                    <label>Active project</label><select value={activeProject?.id || ""} onChange={(event) => selectProject(event.target.value)}><option value="">No active project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                    <label>Project name</label><input value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Website redesign" />
+                    <label>Project instructions</label><textarea rows="4" maxLength={8000} value={projectInstructions} onChange={(event) => setProjectInstructions(event.target.value)} placeholder="Goals, terminology, constraints and preferred outputs for this project." />
+                    <div className="trust5-inline"><button type="button" onClick={saveProject} disabled={!projectName.trim()}>{activeProject ? "Save project" : "Create project"}</button><button type="button" className="secondary" onClick={() => { setActiveProject(null); setProjectName(""); setProjectInstructions(""); setProjectFiles([]); }}>＋ New project</button>{activeProject && <button type="button" className="danger" onClick={removeProject}>Delete project</button>}</div>
+                    {activeProject && <><label>Add a reference file</label><input type="file" accept=".txt,.md,.csv,.json,.html,.pdf,.docx,.xlsx,.pptx" onChange={handleProjectFiles} /><p className="trust5-footnote">Trust5 extracts text locally before saving it. Original file bytes are not retained. Avoid adding secrets; project text may be sent to the selected AI provider when you chat.</p><div className="trust5-feature-list">{projectFiles.map((file) => <div className="trust5-feature-row" key={file.id}><div><strong>{file.name}</strong><p>{file.text.length.toLocaleString()} characters stored locally</p></div><button type="button" className="danger" onClick={async () => { await deleteProjectFile(file.id); await refreshProjects(activeProject.id); }}>Remove</button></div>)}{!projectFiles.length && <p className="trust5-footnote">No project references added yet.</p>}</div></>}
+                    <label>Persistent assistant goal</label><textarea rows="3" maxLength={2000} value={assistantGoal} onChange={(event) => setAssistantGoal(event.target.value)} placeholder="A short-term goal to keep in mind across chat turns; clear it when complete." /><button type="button" className="secondary" onClick={saveAssistantGoal}>Save goal</button>
+                    <p role="status" className="trust5-status">{projectStatus}</p>
                 </section>
                 <section id="growth" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Trust5 Growth journal</h2><p>A private, local view of your activity and the skills and workflows you chose to save.</p></div></div>

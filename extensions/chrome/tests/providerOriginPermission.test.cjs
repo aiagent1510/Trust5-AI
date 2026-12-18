@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getProviderOriginPattern, requestProviderOriginPermission } = require("../src/options/providerOriginPermission.cjs");
+const { getProviderOriginPattern, requestProviderOriginPermission, requestProviderOriginsPermission } = require("../src/services/ai/providerOriginPermission.cjs");
 
 test("provider permission scopes the grant to the endpoint hostname, not a broad host wildcard", () => {
     assert.equal(getProviderOriginPattern("https://opencode.ai/zen/v1"), "https://opencode.ai/*");
@@ -20,4 +20,11 @@ test("provider permission is requested for one exact origin and denial is explic
     assert.equal(await requestProviderOriginPermission("https://opencode.ai/zen/v1", permissions, {}), "https://opencode.ai/*");
     assert.deepEqual(calls, [{ origins: ["https://opencode.ai/*"] }]);
     await assert.rejects(requestProviderOriginPermission("https://opencode.ai/v1", { request(_options, callback) { callback(false); } }, {}), /was not granted/);
+});
+
+test("model evaluation requests each unique provider origin in one user gesture", async () => {
+    const calls = [];
+    const permissions = { request(options, callback) { calls.push(options); callback(true); } };
+    assert.deepEqual(await requestProviderOriginsPermission(["https://api.openai.com/v1", "https://api.groq.com/openai/v1", "https://api.openai.com/v1"], permissions, {}), ["https://api.openai.com/*", "https://api.groq.com/*"]);
+    assert.deepEqual(calls, [{ origins: ["https://api.openai.com/*", "https://api.groq.com/*"] }]);
 });

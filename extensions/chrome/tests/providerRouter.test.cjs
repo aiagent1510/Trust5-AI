@@ -25,6 +25,7 @@ function loadRouter(values = {}, keys = {}, mcpMock = {}) {
         if (id === "./providerUtils.cjs") return require("../src/services/ai/providerUtils.cjs");
         if (id === "./openAiResponses.cjs") return require("../src/services/ai/openAiResponses.cjs");
         if (id === "./providerCapabilities.cjs") return require("../src/services/ai/providerCapabilities.cjs");
+        if (id === "./modelIntelligence.cjs") return require("../src/services/ai/modelIntelligence.cjs");
         return require(id);
     };
     mod._compile(compiled, mod.filename);
@@ -375,6 +376,30 @@ test("stream model override is respected and Ollama cloud fallback requires expl
         await router.chatCompletionStream([{ role: "user", content: "x" }], () => {}, { model: "override-model" });
         assert.equal(calls.length, 1);
         assert.equal(calls[0].body.model, "override-model");
+    } finally { global.fetch = original; }
+});
+
+test("automatic routing selects only a fresh tested local profile for local text requests", async () => {
+    const original = global.fetch;
+    let request;
+    global.fetch = async (url, options) => { request = { url: String(url), body: JSON.parse(options.body) }; return jsonResponse({ message: { content: "routed locally" }, done: true }); };
+    const now = Date.now();
+    const router = loadRouter({ provider: "ollama", autoModelRouting: true, modelIntelligenceResults: [{ id: "better-local", name: "Better local", provider: "ollama", model: "vision-capable-local", capabilities: { text: true }, health: { successRate: 1, sampleCount: 1, latencyMs: 30, lastCheckedAt: now } }] }, { modelProfiles: [{ id: "better-local", provider: "ollama", model: "vision-capable-local", baseUrl: "http://127.0.0.1:11434" }] });
+    try {
+        assert.equal(await router.chatCompletionStream([{ role: "user", content: "Give me a quick summary" }], () => {}), "routed locally");
+        assert.equal(request.body.model, "vision-capable-local");
+    } finally { global.fetch = original; }
+});
+
+test("automatic routing never changes provider for image requests", async () => {
+    const original = global.fetch;
+    let request;
+    global.fetch = async (url, options) => { request = { url: String(url), body: JSON.parse(options.body) }; return jsonResponse({ message: { content: "image handled" }, done: true }); };
+    const now = Date.now();
+    const router = loadRouter({ provider: "ollama", autoModelRouting: true, modelIntelligenceResults: [{ id: "cloud", provider: "openai", model: "cloud-vision", capabilities: { text: true, vision: true }, health: { successRate: 1, sampleCount: 5, latencyMs: 30, lastCheckedAt: now } }] }, { openai: "cloud-secret", modelProfiles: [{ id: "cloud", provider: "openai", model: "cloud-vision", baseUrl: "https://api.openai.com/v1", apiKey: "cloud-secret" }] });
+    try {
+        await router.chatCompletionStream([{ role: "user", content: "Describe this screenshot", images: [{ mimeType: "image/png", data: "aW1hZ2U=" }] }], () => {});
+        assert.equal(request.url, "http://localhost:11434/api/chat");
     } finally { global.fetch = original; }
 });
 

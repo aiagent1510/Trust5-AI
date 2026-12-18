@@ -9,19 +9,23 @@ function getProviderOriginPattern(value) {
     }
     return `${url.protocol}//${url.hostname}/*`;
 }
-function requestProviderOriginPermission(value, permissions = globalThis.chrome?.permissions, runtime = globalThis.chrome?.runtime) {
-    const pattern = getProviderOriginPattern(value);
+function requestProviderOriginsPermission(values, permissions = globalThis.chrome?.permissions, runtime = globalThis.chrome?.runtime) {
+    const patterns = [...new Set((Array.isArray(values) ? values : [values]).map(getProviderOriginPattern))];
+    if (!patterns.length) return Promise.resolve([]);
     if (!permissions?.request) return Promise.reject(new Error("Chrome could not request access to this provider. Reopen Trust5 Settings in the extension and try again."));
     return new Promise((resolve, reject) => {
         try {
-            // Must be called synchronously from the user's button gesture. Ask for this exact host only.
-            permissions.request({ origins: [pattern] }, (granted) => {
+            // Must be called synchronously from a user's button gesture. Request exact hosts only.
+            permissions.request({ origins: patterns }, (granted) => {
                 const chromeError = runtime?.lastError?.message;
                 if (chromeError) return reject(new Error("Chrome could not grant provider access: " + chromeError));
-                if (!granted) return reject(new Error("Chrome provider access was not granted. Allow access to " + pattern + " and test the connection again."));
-                resolve(pattern);
+                if (!granted) return reject(new Error("Chrome provider access was not granted. Allow the requested provider hosts and try again."));
+                resolve(patterns);
             });
         } catch (error) { reject(new Error("Chrome could not request provider access: " + (error?.message || "permission request failed"))); }
     });
 }
-module.exports = { getProviderOriginPattern, requestProviderOriginPermission };
+function requestProviderOriginPermission(value, permissions, runtime) {
+    return requestProviderOriginsPermission([value], permissions, runtime).then((patterns) => patterns[0]);
+}
+module.exports = { getProviderOriginPattern, requestProviderOriginPermission, requestProviderOriginsPermission };
