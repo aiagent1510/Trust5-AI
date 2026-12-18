@@ -109,6 +109,14 @@ async function claimNextTask() {
     await writeTasks(tasks);
     return claimed;
 }
+async function releaseClaimedTask(id) {
+    return mutateTask(id, (task) => {
+        if (task.status !== "running") return null;
+        const now = Date.now();
+        return { ...task, status: "queued", attempts: Math.max(0, (task.attempts || 1) - 1), updatedAt: now,
+            logs: [...(task.logs || []), { at: now, event: "worker-released-before-start" }].slice(-100) };
+    });
+}
 async function finishTask(id, result) {
     return mutateTask(id, (task) => {
         if (task.status !== "running") return null;
@@ -141,4 +149,4 @@ async function recoverInterruptedTasks() {
     if (recovered) await writeTasks(next);
     return recovered;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks };

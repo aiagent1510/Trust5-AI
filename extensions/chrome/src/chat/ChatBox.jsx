@@ -1070,7 +1070,7 @@ const ChatBox = ({
         <div className={"chat-box"}>
             {workMode === "build" && <div className="trust5-mode-note">Build requests use a development-focused brief. Direct GitHub coding-agent execution is being connected.</div>}
             {workMode === "plan" && <div className="trust5-mode-note">Plan mode: Trust5 proposes a verifiable step-by-step plan first and waits for your approval before executing it.</div>}
-            {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings to sync tasks to its persistent queue. AI execution while Chrome is closed is still being built.</div>}
+            {workMode === "work" && <div className="trust5-mode-note">Pair the Windows Companion in Settings, configure a model on Windows and start the worker. It can process text tasks while Chrome is closed, provided Windows, the Companion and the model remain running. Browser and desktop actions are not part of this worker yet.</div>}
             {screenSharing && <section className="trust5-screen-sharing" aria-label="Screen sharing controls">
                 <video ref={screenVideoRef} className="trust5-screen-preview" autoPlay muted playsInline aria-label="Local preview of the shared screen" />
                 <div className="trust5-screen-share-copy">
@@ -1089,7 +1089,7 @@ const ChatBox = ({
                     <div className="trust5-companion-worker-heading"><strong>Windows AI worker</strong><span className={companionWorker?.running ? "is-running" : "is-stopped"}>{companionWorker?.state || (companionRuntimeError ? "not connected" : "checking")}</span></div>
                     <p>{companionWorker?.configured === false ? "Connected, but no model is configured. Set TRUST5_AI_MODEL on the Windows Companion." : companionRuntimeError || "Processes queued text tasks using the model configured on the Windows Companion."}</p>
                     <div className="trust5-companion-worker-actions">
-                        <button type="button" onClick={() => controlCompanionWorker(companionWorker?.running ? "stop" : "start")} disabled={workerActionBusy || (!companionWorker && !!companionRuntimeError)}>{workerActionBusy ? "Working…" : companionWorker?.running ? "Stop worker" : "Start worker"}</button>
+                        <button type="button" onClick={() => controlCompanionWorker(companionWorker?.running ? "stop" : "start")} disabled={workerActionBusy || (!companionWorker && !!companionRuntimeError) || (!companionWorker?.running && companionWorker?.configured === false)}>{workerActionBusy ? "Working…" : companionWorker?.running ? "Stop worker" : "Start worker"}</button>
                         <button type="button" onClick={() => controlCompanionWorker("stop-all")} disabled={workerActionBusy || !companionWorker}>Stop all tasks</button>
                         <button type="button" onClick={refreshCompanionRuntime} disabled={workerActionBusy}>Refresh</button>
                     </div>

@@ -57,7 +57,9 @@ function createTaskWorker(options = {}) {
         loopPromise = (async () => {
             try {
                 const task = await store.claimNextTask();
-                if (task && running) {
+                if (task && !running && typeof store.releaseClaimedTask === "function") {
+                    await store.releaseClaimedTask(task.id);
+                } else if (task && running) {
                     lastStartedAt = new Date().toISOString();
                     try {
                         const result = await execute(task, { config: getConfig() });
