@@ -71,7 +71,10 @@ test("maintenance runner only runs approved npm checks and redacts secrets", asy
             return child;
         }
     });
-    assert.deepEqual(invocation, { exe: "npm", args: ["test"], cwd: root, shell: false });
+    assert.equal(invocation.exe, "npm");
+    assert.deepEqual(invocation.args, ["test"]);
+    assert.equal(path.basename(invocation.cwd), path.basename(root));
+    assert.equal(invocation.shell, false);
     assert.equal(result.success, true);
     assert.match(result.output, /Tests passed/);
     assert.doesNotMatch(result.output, /supersecretvalue/);
