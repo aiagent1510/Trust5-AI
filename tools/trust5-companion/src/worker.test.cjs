@@ -130,3 +130,38 @@ test("swarm roles can use separate user-configured models and endpoints", async 
     assert.equal(configs[1].model, "default-model");
     assert.equal(configs[3].model, "manager-model");
 });
+
+test("agent worker executes an approved tool call then returns the final model response", async () => {
+    const { executeAgentTask } = require("./worker");
+    const requests = [];
+    let call = 0;
+    const result = await executeAgentTask({ instruction: "Inspect the project" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "tool-model", apiKey: "test" },
+        toolHandler: async (name, args) => ({ name, workspaces: [{ id: "w1", name: "Trust5" }], args }),
+        fetch: async (_url, options) => {
+            requests.push(JSON.parse(options.body));
+            call++;
+            if (call === 1) return { ok: true, json: async () => ({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "call-1", type: "function", function: { name: "list_workspaces", arguments: "{}" } }] } }] }) };
+            return { ok: true, json: async () => ({ choices: [{ message: { content: "Found the Trust5 workspace." } }] }) };
+        }
+    });
+    assert.equal(result, "Found the Trust5 workspace.");
+    assert.equal(requests[0].tools.length, 5);
+    assert.equal(requests[1].messages.at(-1).role, "tool");
+    assert.equal(requests[1].messages.at(-1).tool_call_id, "call-1");
+});
+
+test("swarm specialists get read-only tools while the manager receives edit and maintenance tools", async () => {
+    const { executeSwarmTask } = require("./worker");
+    const toolSets = [];
+    await executeSwarmTask({ instruction: "Review the project and propose a fix" }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        toolHandler: async () => ({}),
+        executeText: async (_task, options) => { toolSets.push(options.tools.map((tool) => tool.function.name)); return "report"; }
+    });
+    assert.equal(toolSets.length, 4);
+    assert.ok(toolSets[0].includes("read_file"));
+    assert.equal(toolSets[0].includes("propose_edit"), false);
+    assert.ok(toolSets[3].includes("propose_edit"));
+    assert.ok(toolSets[3].includes("run_check"));
+});
