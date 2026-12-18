@@ -7,6 +7,8 @@ test("work task creation validates instructions and applies bounded defaults", (
     assert.equal(task.instruction, "Review the Trust5 extension");
     assert.equal(task.id, "task-1");
     assert.equal(task.status, "queued");
+    const projectTask = createWorkTask("Project task", { projectId: "trust5-project" });
+    assert.equal(projectTask.projectId, "trust5-project");
     assert.equal(task.priority, 5);
     assert.equal(task.maxAttempts, 5);
     assert.equal(task.createdAt, 100);

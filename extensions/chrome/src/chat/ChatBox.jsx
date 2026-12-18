@@ -925,7 +925,7 @@ const ChatBox = ({
                 if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles, projectMemoryNotes));
                 const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
                 const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
-                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text", projectId: activeTaskProject ? String(activeTaskProject.id) : "" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
@@ -1319,6 +1319,13 @@ const ChatBox = ({
                     <textarea rows="2" value={projectMemoryDraft} onChange={(event) => setProjectMemoryDraft(event.target.value)} placeholder="A decision, technical fact or project detail to share with agents…" aria-label="Project memory note" />
                     <button type="button" onClick={saveProjectMemoryHandler} disabled={!projectMemoryLabel.trim() || !projectMemoryDraft.trim() || projectMemoryNotes.length >= 100}>Save shared memory</button>
                     {projectMemoryNotes.length > 0 && <ul>{projectMemoryNotes.map((note) => <li key={note.id}><span><strong>{note.label}</strong><small>{note.content}</small></span><button type="button" onClick={() => removeProjectMemoryHandler(note.id)}>Delete</button></li>)}</ul>}
+                </div>}
+
+                {activeProjectId && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Project task history</div>
+                    {workTasks.filter((task) => String(task.projectId || "") === String(activeProjectId)).length === 0
+                        ? <p className="trust5-panel-empty">No queued or completed tasks are linked to this project yet.</p>
+                        : <ul>{workTasks.filter((task) => String(task.projectId || "") === String(activeProjectId)).slice(-10).reverse().map((task) => <li key={task.id}><span><strong>{task.mode === "swarm" ? "Swarm · " : ""}{task.instruction.slice(0, 90)}</strong><small>{task.status} · {new Date(task.updatedAt).toLocaleString()}</small></span></li>)}</ul>}
                 </div>}
                 {activeProjectId && <div className="trust5-project-files">
                     <div className="trust5-panel-subheading">Project files</div>

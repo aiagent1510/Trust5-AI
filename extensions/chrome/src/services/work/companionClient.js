@@ -65,6 +65,7 @@ export async function syncWorkTaskToCompanion(task) {
         id: task.id,
         instruction: task.instruction,
         mode: task.mode === "swarm" ? "swarm" : "text",
+        projectId: typeof task.projectId === "string" ? task.projectId : "",
         priority: task.priority,
         createdAt: task.createdAt,
     };

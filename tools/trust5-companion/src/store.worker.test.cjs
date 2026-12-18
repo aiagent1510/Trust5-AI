@@ -55,8 +55,9 @@ test("persistent queue validates and preserves swarm execution mode", async (t) 
     delete require.cache[require.resolve("./store")];
     const store = require("./store");
     t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
-    const swarm = await store.addTask({ id: "work_swarm_01", instruction: "Plan a release", mode: "swarm" });
+    const swarm = await store.addTask({ id: "work_swarm_01", instruction: "Plan a release", mode: "swarm", projectId: "project-trust5" });
     const plain = await store.addTask({ id: "work_plain_01", instruction: "Write a summary", mode: "unknown" });
     assert.equal(swarm.mode, "swarm");
+    assert.equal(swarm.projectId, "project-trust5");
     assert.equal(plain.mode, "text");
 });
