@@ -77,3 +77,18 @@ Trust5 is intended to be a full personal AI assistant for Chrome and Windows, no
 ## Current implementation notes
 
 The Plus menu and user-triggered current-page context are being implemented incrementally. Existing model selection, screen-sharing controls, local memory, Knowledge Library, voice and the work queue are present in the current codebase, but that does not mean the full end-to-end product capabilities above are complete. In particular, image attachments, web research, persistent background execution and proactive scheduling still need implementation and testing.
+
+
+## Implemented development milestones (18 December 2026)
+
+- [x] Companion queue with restart recovery, retry limits, pause/resume/cancel and Stop All.
+- [x] Swarm task mode with concurrent research/planning/review specialists and manager synthesis. Roles can be assigned different OpenAI-compatible models/endpoints through Companion environment variables.
+- [x] Local project memory notes with explicit user save/delete controls; active project instructions, files and memory are shared with queued swarm agents.
+- [x] Scoped Windows workspace browsing and text previews for configured folders; allowlisted application launching.
+- [x] User-triggered npm test/build/audit checks with fixed command mapping, timeouts and secret-redacted output.
+- [x] Chrome extension + Companion + optional Live Voice server installable ZIP artifact workflow.
+- [ ] Full desktop interaction (keyboard/mouse/screen automation) with task-scoped grants and visible stop controls.
+- [ ] File editing through staged diffs, backups and explicit apply/rollback approval.
+- [ ] Persistent project chat histories, shared task checkpoints and remote multi-device sync.
+- [ ] Maintenance agent that proposes patches/PRs, runs verification, and supports reviewed rollback. It must not self-deploy or alter permissions/security policy without approval.
+- [ ] Local Whisper/Piper voice provider adapters and unified voice-to-tool handoff.

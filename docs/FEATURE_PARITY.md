@@ -61,3 +61,16 @@ Statuses:
 3. Image generation endpoints.
 4. Project-scoped chat threads and folder sources.
 5. Charts and document export.
+
+
+## 5. New Trust5 development branch capabilities
+
+| Capability | Status | Current scope |
+| --- | --- | --- |
+| Specialist swarm | **This PR** | Three concurrent specialist passes plus manager synthesis; role-specific OpenAI-compatible models/endpoints configurable in the Companion environment. |
+| Shared project memory | **This PR** | User-approved local notes are stored per project and included with active project instructions/files in chat and swarm context. |
+| Windows computer access | **This PR** | Explicit workspace-root browsing, safe text-file preview, symlink/path escape protection and named app launcher. File access remains read-only. |
+| Project maintenance | **This PR** | User-triggered npm test/build/audit checks with fixed commands, timeout and output redaction. No arbitrary shell or self-modification. |
+| Installable ZIP bundle | **This PR** | CI packages the Chrome extension, Windows Companion, optional Live Voice server and Windows installation guide. |
+| Autonomous code repair and rollback | Roadmap | Patch proposal, diff review, backups, approval and rollback still need implementation. |
+| Full Windows desktop automation | Roadmap | Keyboard/mouse/screen interaction with bounded grants and emergency stop still needs implementation. |
