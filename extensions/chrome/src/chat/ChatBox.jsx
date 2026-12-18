@@ -843,7 +843,14 @@ const ChatBox = ({
         const instruction = inputValue.trim();
         if (!instruction || isOperating) return;
         if (workMode === "work" || workMode === "swarm") {
-            try { const task = await enqueueWorkTask(instruction, { mode: workMode === "swarm" ? "swarm" : "text" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
+            try {
+                const taskContextParts = [];
+                if (goalText) taskContextParts.push(formatGoalDirective(goalText));
+                const activeTaskProject = projects.find((profile) => String(profile.id) === String(activeProjectId));
+                if (activeTaskProject) taskContextParts.push(buildProjectContext(activeTaskProject, projectFiles));
+                const taskContext = taskContextParts.join("\n\n").slice(0, 6000);
+                const taskInstruction = (taskContext ? taskContext + "\n\n" : "") + instruction;
+                const task = await enqueueWorkTask(taskInstruction.slice(0, 12000), { mode: workMode === "swarm" ? "swarm" : "text" }); setInputValue(""); setWorkQueueOpen(true); await refreshWorkTasks(); try { const sync = await syncWorkTaskToCompanion(task); if (sync.synced) { setWorkQueueError(""); setWorkQueueNotice(`Accepted by Windows Companion · queued for the ${task.mode === "swarm" ? "3-agent swarm" : "text worker"}.`); await refreshCompanionRuntime(); } else { setWorkQueueNotice(`Saved locally · pair the Windows Companion in Settings to run this ${task.mode === "swarm" ? "swarm task" : "task"}.`); } } catch (syncError) { setWorkQueueNotice(""); setWorkQueueError("Saved in Chrome, but Companion sync failed: " + syncError.message); } }
             catch (error) { setWorkQueueError(error.message || "Could not add this task."); }
             return;
         }
