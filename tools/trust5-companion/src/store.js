@@ -46,8 +46,9 @@ async function addTask(input) {
     const now = Date.now();
     const mode = input.mode === "swarm" ? "swarm" : input.mode === "build" ? "build" : "text";
     const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
+    const workspaceId = typeof input.workspaceId === "string" ? input.workspaceId.trim().slice(0, 128) : "";
     const task = {
-        id: input.id, instruction: input.instruction.trim(), mode, projectId, status: "queued",
+        id: input.id, instruction: input.instruction.trim(), mode, projectId, workspaceId, status: "queued",
         priority: Number.isInteger(input.priority) ? Math.max(0, Math.min(5, input.priority)) : 2,
         approvalPolicy: "ask-for-consequential-actions", progress: 0, attempts: 0, maxAttempts: 2,
         createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now, updatedAt: now,
