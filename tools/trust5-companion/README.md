@@ -44,3 +44,16 @@ The extension includes a Windows Companion pairing panel. During installation, e
 ## Not implemented yet
 
 This foundation does **not** yet execute AI tasks, connect to an AI provider while Chrome is closed, control the Windows desktop, capture the screen, or report completed results into chat. Screen access must remain explicit, visible and user-controlled when added. Do not treat the queue as an autonomous 24/7 worker until those capabilities have been implemented and tested end to end.
+
+
+## Text task worker (0.2.0)
+
+The Companion can optionally run queued **text-only AI tasks** through an OpenAI-compatible chat-completions endpoint. It defaults to local Ollama. Configure these environment variables for the Windows user running the Companion:
+
+- `TRUST5_AI_BASE_URL` (default `http://127.0.0.1:11434/v1`)
+- `TRUST5_AI_MODEL` (required, for example your installed Ollama model name)
+- `TRUST5_AI_API_KEY` (optional for local Ollama; defaults to `ollama`)
+
+Restart the Companion after setting the variables. Authenticated API routes `POST /v1/worker/start`, `POST /v1/worker/stop`, and `GET /v1/worker/status` control/report the worker. `POST /v1/stop-all` stops the worker and pauses queued/running tasks. The worker processes one task at a time and stores the result in the task record. Failed tasks are retried once by default.
+
+**Scope:** this first worker only sends the task's text instruction to the configured model and stores its text answer. It does not run shell commands, edit files, browse authenticated sites, control the desktop, or perform financial/account actions. It is not a 24/7 guarantee: Windows must be running, the Companion must be running, and the configured model endpoint must be reachable. The extension does not yet expose worker controls in its chat UI.

@@ -47,7 +47,7 @@ function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
     const store = options.store || { listTasks, addTask, changeTask, stopAll };
-    return http.createServer(async (req, res) => {
+    const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
         try {
@@ -87,6 +87,10 @@ function createServer(options = {}) {
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
     });
+    if (typeof store.recoverInterruptedTasks === "function") {
+        server.on("listening", () => store.recoverInterruptedTasks().catch((error) => console.error("[Trust5 Companion] Queue recovery failed:", error)));
+    }
+    return server;
 }
 if (require.main === module) {
     if (!TOKEN || TOKEN.length < 32) {

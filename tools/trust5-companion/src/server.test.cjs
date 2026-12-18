@@ -46,8 +46,9 @@ test("extension origin is allowlisted and receives CORS headers", async (t) => {
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
     const health = await allowed.json();
-    assert.equal(health.taskExecution, "not-implemented");
+    assert.equal(health.taskExecution, "openai-compatible-text-only");
     assert.equal(health.alwaysOnWorker, false);
+    assert.equal(health.worker.configured, false);
     const denied = await fetch(base + "/v1/health", { headers: { Origin: "https://evil.example" } });
     assert.equal(denied.status, 403);
 });
@@ -90,4 +91,40 @@ test("unexpected server failures do not leak internal error messages", async (t)
     const response = await fetch(base + "/v1/tasks", { headers: { Authorization: "Bearer " + TOKEN } });
     assert.equal(response.status, 500);
     assert.deepEqual(await response.json(), { error: "internal_server_error" });
+});
+
+
+test("worker start requires an explicit configured model", async (t) => {
+    const base = await withServer(t);
+    const response = await fetch(base + "/v1/worker/start", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + TOKEN }
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error, "worker_not_configured");
+});
+
+test("worker can start and stop with injected test executor", async (t) => {
+    let started = false;
+    const base = await withServer(t, {
+        workerConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" }),
+        executeTask: async () => "test result",
+        store: {
+            listTasks: async () => [],
+            addTask: async (task) => ({ ...task, status: "queued" }),
+            changeTask: async () => null,
+            stopAll: async () => 0,
+            claimNextTask: async () => { started = true; return null; },
+            finishTask: async () => null,
+            failTask: async () => null,
+        },
+    });
+    const headers = { Authorization: "Bearer " + TOKEN };
+    const start = await fetch(base + "/v1/worker/start", { method: "POST", headers });
+    assert.equal(start.status, 202);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const stop = await fetch(base + "/v1/worker/stop", { method: "POST", headers });
+    assert.equal(stop.status, 200);
+    assert.equal(started, true);
+    assert.equal((await stop.json()).worker.running, false);
 });

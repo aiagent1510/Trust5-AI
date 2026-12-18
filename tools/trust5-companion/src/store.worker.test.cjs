@@ -1,0 +1,36 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+
+test("persistent queue claims, completes and retries tasks", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-worker-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    await store.addTask({ id: "work_worker_01", instruction: "Write a summary" });
+    const claimed = await store.claimNextTask();
+    assert.equal(claimed.status, "running");
+    assert.equal(claimed.attempts, 1);
+    const completed = await store.finishTask(claimed.id, "Summary ready");
+    assert.equal(completed.status, "completed");
+    assert.equal(completed.result, "Summary ready");
+    assert.equal(await store.claimNextTask(), null);
+});
+
+test("interrupted running tasks are returned to the queue after restart", async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-recovery-"));
+    process.env.TRUST5_DATA_DIR = dir;
+    delete require.cache[require.resolve("./store")];
+    const store = require("./store");
+    t.after(async () => { delete process.env.TRUST5_DATA_DIR; await fs.rm(dir, { recursive: true, force: true }); });
+    await store.addTask({ id: "work_recover_01", instruction: "Continue after restart" });
+    await store.claimNextTask();
+    assert.equal(await store.recoverInterruptedTasks(), 1);
+    const recovered = (await store.listTasks())[0];
+    assert.equal(recovered.status, "queued");
+    assert.match(recovered.lastError, /restarted/);
+    assert.ok(recovered.logs.some((entry) => entry.event === "recovered-after-restart"));
+});
