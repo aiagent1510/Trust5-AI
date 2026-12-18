@@ -10,6 +10,7 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 - **Backup / restore / migration** (`src/services/storage/backup.js`): exports `chrome.storage.local` + `sync` as a versioned JSON payload (v2), validates app id, migrates older payloads (v1→v2) and fails closed on future versions. Options offers download, restore (replace) and notices.
 - **Local model discovery** (`src/services/ai/networkDiscovery.js`): probes loopback for known OpenAI-compatible server ports and lists exposed models. LAN scanning is implemented with an explicit subnet but is not exposed in the UI.
 - **Provider catalog**: 20 providers including Hugging Face Inference, LM Studio, llama.cpp Server, KoboldCPP and text-generation-webui, with API-key storage entries for the new providers.
+- **Dev engine/CLI** (`tools/trust5-dev`): build/test/package plus recoverable checkpoints and rollback (Git + local snapshots, pre-rollback backup branch), with integration tests and a CI step.
 - **Advanced options section**: swarm defaults, data/backup, local discovery and usage/cost.
 
 ## Verification

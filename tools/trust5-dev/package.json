@@ -1,0 +1,14 @@
+{
+    "name": "trust5-dev",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Trust5 dev engine/CLI: build, test, package, checkpoints and rollback",
+    "bin": {
+        "trust5-dev": "cli.cjs"
+    },
+    "scripts": {
+        "test": "node --test cli.test.cjs",
+        "cli": "node cli.cjs"
+    },
+    "license": "Apache-2.0"
+}
