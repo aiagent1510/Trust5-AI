@@ -1,3 +1,9 @@
+## Portable full-profile backup
+
+The Companion supports a portable encrypted backup of the Trust5 v0.9.9 full-backup format. After unlocking the portable vault, the paired extension can send its in-memory backup to `POST /v1/profile-backup/portable/export`; the Companion validates the payload and encrypts it with AES-256-GCM using the portable vault's scrypt-derived key. The endpoint returns only the encrypted envelope. On another authorised PC, unlock with the same passphrase and send that envelope to `PUT /v1/profile-backup/portable/import`; the Companion decrypts and validates it before returning the backup to the extension's existing restore flow.
+
+The portable profile vault is stored separately as `profile.portable.vault.json`, does not depend on Windows DPAPI, and is transferable between PCs. The encrypted file contains provider keys after decryption, so keep it private and store the passphrase separately. Losing the passphrase makes the backup unrecoverable. This format currently covers the v0.9.9 browser-side full-backup payload; it does not package workspace directories, Companion task queue/checkpoints or staged workspace proposal backups.
+
 # Trust5 Windows Companion
 
 The Companion is a local Windows process for persistent Trust5 task storage and a tool-enabled OpenAI-compatible AI task worker. It binds only to `127.0.0.1`; never expose port 43127 to your LAN or the public internet.

@@ -10,7 +10,7 @@ const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp,
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
 const { createProfileVault } = require("./profileVault");
-const { createPortableVault } = require("./portableVault.cjs");
+const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -68,6 +68,14 @@ async function bodyJson(req, maxBytes = MAX_BODY) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw codedError("Request body must be a JSON object.", "VALIDATION_ERROR");
     return parsed;
 }
+function validatePortableFullBackup(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || value.tool !== "trust5-full-backup" || value.version !== 1 || !value.config || typeof value.config !== "object" || !Array.isArray(value.config.providers) || !Array.isArray(value.vault)) {
+        throw codedError("This is not a supported Trust5 full-profile backup.", "VALIDATION_ERROR");
+    }
+    if (Buffer.byteLength(JSON.stringify(value), "utf8") > 50 * 1024 * 1024) throw codedError("Portable profile backup exceeds the 50 MB limit.", "BODY_TOO_LARGE");
+    return value;
+}
+
 function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
@@ -78,7 +86,8 @@ function createServer(options = {}) {
     let providerSecret = "";
     let vaultPassphrase = options.vaultPassphrase || process.env.TRUST5_PORTABLE_VAULT_PASSPHRASE || "";
     const portableVault = options.portableVault || createPortableVault({ filePath: options.providerVaultFile || path.join(DATA_DIR, "provider.vault.json"), passphrase: vaultPassphrase });
-    if (vaultPassphrase) portableVault.setPassphrase(vaultPassphrase);
+    const portableProfileVault = options.portableProfileVault || createPortableVault({ filePath: options.profilePortableVaultFile || path.join(DATA_DIR, "profile.portable.vault.json"), passphrase: vaultPassphrase });
+    if (vaultPassphrase) { portableVault.setPassphrase(vaultPassphrase); portableProfileVault.setPassphrase(vaultPassphrase); }
     const providerReady = (async () => {
         if (!vaultPassphrase) return;
         const saved = await portableVault.read();
@@ -143,7 +152,7 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
@@ -155,6 +164,23 @@ function createServer(options = {}) {
                 const result = await profileVault.write(body.backup);
                 return send(res, 200, { result }, origin, extensionId);
             }
+            if (req.url === "/v1/profile-backup/portable/export" && req.method === "POST") {
+                if (!vaultPassphrase) throw codedError("Unlock the portable vault before exporting a portable profile backup.", "VAULT_LOCKED");
+                const body = await bodyJson(req, 50 * 1024 * 1024 + 4096);
+                const backup = validatePortableFullBackup(body.backup);
+                await portableProfileVault.write(backup);
+                return send(res, 200, { encryptedBackup: await portableProfileVault.exportEncrypted(), status: await portableProfileVault.status() }, origin, extensionId);
+            }
+            if (req.url === "/v1/profile-backup/portable/import" && req.method === "PUT") {
+                if (!vaultPassphrase) throw codedError("Unlock the portable vault before importing a portable profile backup.", "VAULT_LOCKED");
+                const body = await bodyJson(req, 70 * 1024 * 1024);
+                let encrypted;
+                try { encrypted = typeof body.encryptedBackup === "string" ? JSON.parse(body.encryptedBackup) : body.encryptedBackup; }
+                catch { throw codedError("Portable profile backup is not valid JSON.", "VALIDATION_ERROR"); }
+                const backup = validatePortableFullBackup(decryptObject(encrypted, vaultPassphrase));
+                await portableProfileVault.importEncrypted(JSON.stringify(encrypted));
+                return send(res, 200, { backup, status: await portableProfileVault.status() }, origin, extensionId);
+            }
             if (req.url === "/v1/provider" && req.method === "GET") {
                 return send(res, 200, { provider: providerSettings || { baseUrl: "", model: "", keyless: false }, configured: !!getConfig(), hasApiKey: !!(providerSecret || process.env.TRUST5_AI_API_KEY), vault: await portableVault.status() }, origin, extensionId);
             }
@@ -162,15 +188,16 @@ function createServer(options = {}) {
                 const body = await bodyJson(req);
                 const passphrase = String(body.passphrase || "");
                 portableVault.setPassphrase(passphrase);
+                portableProfileVault.setPassphrase(passphrase);
                 let saved;
-                try { saved = await portableVault.read(); }
-                catch { portableVault.setPassphrase(""); throw codedError("Portable vault passphrase is incorrect or the vault is damaged.", "VAULT_DECRYPT_FAILED"); }
+                try { saved = await portableVault.read(); await portableProfileVault.read(); }
+                catch { portableVault.setPassphrase(""); portableProfileVault.setPassphrase(""); throw codedError("Portable vault passphrase is incorrect or the vault is damaged.", "VAULT_DECRYPT_FAILED"); }
                 vaultPassphrase = passphrase;
                 providerSecret = saved.apiKey || "";
-                return send(res, 200, { unlocked: true, hasApiKey: !!providerSecret, vault: await portableVault.status() }, origin, extensionId);
+                return send(res, 200, { unlocked: true, hasApiKey: !!providerSecret, vault: await portableVault.status(), portableProfile: await portableProfileVault.status() }, origin, extensionId);
             }
             if (req.url === "/v1/provider/lock" && req.method === "POST") {
-                vaultPassphrase = ""; providerSecret = ""; portableVault.setPassphrase("");
+                vaultPassphrase = ""; providerSecret = ""; portableVault.setPassphrase(""); portableProfileVault.setPassphrase("");
                 return send(res, 200, { locked: true }, origin, extensionId);
             }
             if (req.url === "/v1/provider" && req.method === "PUT") {
