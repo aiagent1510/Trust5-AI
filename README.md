@@ -155,3 +155,8 @@ The Chrome provider settings include task-specific ranking for general chat, cod
 **Auto-select best passing provider** is opt-in. When enabled, Trust5 may switch the active model profile after a task benchmark, but only among providers already added and configured by the user and only when a provider passes the selected task probe. The user can leave this setting off and select a provider manually. Benchmark requests consume provider quota and send the synthetic prompt/image to that provider. Never put private customer data into a benchmark.
 
 The benchmark only supports HTTPS endpoints (or localhost for local development), uses the profile's own key from encrypted API-key storage, and never reads credentials from public repositories. A successful benchmark confirms only the narrow probe that was run; model quality, policy compliance, tool safety, context length and service uptime still require separate evaluation.
+
+
+### Build and installation
+
+From `extensions/chrome`, run `npm ci`, `npm test`, and `npm run build`. The generated unpacked extension is in `dist/`. To install it in Chrome, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select the `extensions/chrome/dist` folder. CI packages the same `dist/` output as the `Trust5-Free-API-Finder.zip` workflow artifact; extract the ZIP before loading it in Chrome. Keep this build marked as a development build until the permission model and security limitations above are addressed.
