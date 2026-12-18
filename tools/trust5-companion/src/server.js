@@ -89,6 +89,7 @@ function createServer(options = {}) {
                 return send(res, 200, { file }, origin, extensionId);
             }
 
+            if (req.method === "GET" && req.url === "/v1/workspace-proposals") return send(res, 200, { proposals: await workspaceChanges.list() }, origin, extensionId);
             const proposalMatch = new RegExp("^/v1/workspaces/([^/]+)/proposals$").exec(req.url.split("?")[0]);
             if (req.method === "POST" && proposalMatch) {
                 const body = await bodyJson(req, MAX_WORKSPACE_CHANGE_BODY);

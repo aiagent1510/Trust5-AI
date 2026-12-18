@@ -118,6 +118,15 @@ function createWorkspaceChangeManager(options = {}) {
         return { id: proposal.id, path: proposal.relativePath, rolledBack: true };
     }
 
+    async function list() {
+        await ensureLoaded();
+        return [...proposals.values()].map((item) => ({
+            id: item.id, workspaceId: item.workspaceId, path: item.relativePath,
+            status: item.status, createdAt: item.createdAt,
+            appliedAt: item.appliedAt || null, rolledBackAt: item.rolledBackAt || null,
+        })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    }
+
     async function discard(proposalId) {
         await ensureLoaded();
         const proposal = proposals.get(String(proposalId));
@@ -126,6 +135,6 @@ function createWorkspaceChangeManager(options = {}) {
         await persist();
         return true;
     }
-    return { propose, apply, rollback, discard };
+    return { propose, apply, rollback, discard, list };
 }
 module.exports = { createWorkspaceChangeManager, MAX_EDIT_BYTES };

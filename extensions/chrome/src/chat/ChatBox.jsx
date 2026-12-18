@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck, proposeCompanionWorkspaceChange, applyCompanionWorkspaceChange, rollbackCompanionWorkspaceChange, discardCompanionWorkspaceChange, listCompanionWorkspaceProposals } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -97,6 +97,7 @@ const ChatBox = ({
     const [computerFile, setComputerFile] = useState(null);
     const [computerFileDraft, setComputerFileDraft] = useState("");
     const [computerProposal, setComputerProposal] = useState(null);
+    const [computerProposalHistory, setComputerProposalHistory] = useState([]);
     const [computerEditBusy, setComputerEditBusy] = useState(false);
     const [computerCheckBusy, setComputerCheckBusy] = useState("");
     const [computerCheckResult, setComputerCheckResult] = useState(null);
@@ -364,8 +365,9 @@ const ChatBox = ({
 
     const refreshComputerWorkspaces = async () => {
         try {
-            const roots = await listCompanionWorkspaces();
+            const [roots, proposals] = await Promise.all([listCompanionWorkspaces(), listCompanionWorkspaceProposals()]);
             setComputerRoots(roots);
+            setComputerProposalHistory(proposals);
             setComputerNotice(roots.length ? "Connected · read-only access to configured workspace folders." : "No workspace folders configured. Set TRUST5_WORKSPACE_ROOTS on Windows and restart the Companion.");
             if (roots.length && !roots.some((root) => root.id === computerWorkspaceId)) {
                 setComputerWorkspaceId(roots[0].id);
@@ -431,6 +433,7 @@ const ChatBox = ({
             setComputerFile(file);
             setComputerFileDraft(file.content);
             setComputerProposal({ ...computerProposal, status: "applied" });
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
             setComputerNotice("Change applied. A backup is available for rollback.");
         } catch (error) { setComputerNotice("Change was not applied · " + error.message); }
         finally { setComputerEditBusy(false); }
@@ -445,10 +448,29 @@ const ChatBox = ({
             setComputerFile(file);
             setComputerFileDraft(file.content);
             setComputerProposal({ ...computerProposal, status: "rolled-back" });
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
             setComputerNotice("Original file restored from backup.");
         } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
         finally { setComputerEditBusy(false); }
     };
+
+    const rollbackSavedComputerChange = async (proposal) => {
+        if (!proposal || proposal.status !== "applied" || computerEditBusy) return;
+        if (!window.confirm("Restore the original backup for " + proposal.path + "?")) return;
+        setComputerEditBusy(true);
+        try {
+            await rollbackCompanionWorkspaceChange(proposal.id);
+            setComputerProposalHistory(await listCompanionWorkspaceProposals());
+            if (proposal.workspaceId === computerWorkspaceId && computerFile?.path === proposal.path) {
+                const file = await readCompanionWorkspaceFile(computerWorkspaceId, proposal.path);
+                setComputerFile(file);
+                setComputerFileDraft(file.content);
+            }
+            setComputerNotice("Original file restored from backup.");
+        } catch (error) { setComputerNotice("Rollback was stopped · " + error.message); }
+        finally { setComputerEditBusy(false); }
+    };
+
     const discardComputerFileChange = async () => {
         if (!computerProposal || computerProposal.status !== "pending") return;
         try {
@@ -1355,6 +1377,11 @@ const ChatBox = ({
                         {computerPath && <button type="button" onClick={() => browseComputerFolder(computerWorkspaceId, computerPath.split("/").slice(0, -1).join("/"))}>Up one folder</button>}
                     </div>
                     <ul className="trust5-project-list">{computerFiles.map((entry) => <li key={entry.name}><span className="trust5-project-copy"><strong>{entry.type === "directory" ? "▸ " : "▤ "}{entry.name}</strong><small>{entry.type === "directory" ? "Folder" : "Text/source file"}</small></span><button type="button" onClick={() => entry.type === "directory" ? browseComputerFolder(computerWorkspaceId, computerPath ? computerPath + "/" + entry.name : entry.name) : openComputerFile(entry)}>{entry.type === "directory" ? "Open" : "Preview"}</button></li>)}</ul>
+                </div>}
+
+                {computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).length > 0 && <div className="trust5-project-files">
+                    <div className="trust5-panel-subheading">Saved change history</div>
+                    <ul>{computerProposalHistory.filter((proposal) => proposal.workspaceId === computerWorkspaceId).slice(0, 10).map((proposal) => <li key={proposal.id}><span><strong>{proposal.path}</strong><small>{proposal.status} · {new Date(proposal.createdAt).toLocaleString()}</small></span>{proposal.status === "applied" && <button type="button" onClick={() => rollbackSavedComputerChange(proposal)} disabled={computerEditBusy}>Rollback</button>}</li>)}</ul>
                 </div>}
                 {computerFile && <div className="trust5-project-files"><div className="trust5-panel-subheading">{computerFile.path} · {computerFile.size.toLocaleString()} bytes</div><textarea className="trust5-computer-file-preview" rows="12" value={computerFileDraft} onChange={(event) => setComputerFileDraft(event.target.value)} aria-label={"Edit " + computerFile.name} />
                     <div className="trust5-panel-actions">

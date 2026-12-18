@@ -172,3 +172,9 @@ export async function discardCompanionWorkspaceChange(proposalId) {
     const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/discard", { method: "POST", body: "{}" });
     return !!result.discarded;
 }
+
+export async function listCompanionWorkspaceProposals() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals");
+    return Array.isArray(result.proposals) ? result.proposals : [];
+}

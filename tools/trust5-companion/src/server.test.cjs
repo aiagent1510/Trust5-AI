@@ -199,3 +199,21 @@ test("applied workspace changes remain rollback-capable after the manager restar
     await restartedManager.rollback(workspaces, proposal.id);
     assert.equal(await fs.readFile(path.join(root, "config.json"), "utf8"), "{\"enabled\":false}");
 });
+
+test("workspace proposal history can be listed after restart without exposing file contents", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-history-"));
+    const backupDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-edit-history-backup-"));
+    t.after(async () => { await fs.rm(root, { recursive: true, force: true }); await fs.rm(backupDir, { recursive: true, force: true }); });
+    await fs.writeFile(path.join(root, "notes.md"), "Original");
+    const { getWorkspaces } = require("./workspace");
+    const { createWorkspaceChangeManager } = require("./workspaceChanges");
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const manager = createWorkspaceChangeManager({ backupDir });
+    const proposal = await manager.propose(workspaces, "workspace-0", "notes.md", "Updated");
+    await manager.apply(workspaces, proposal.id);
+    const restarted = createWorkspaceChangeManager({ backupDir });
+    const history = await restarted.list();
+    assert.equal(history[0].status, "applied");
+    assert.equal(history[0].path, "notes.md");
+    assert.equal(Object.hasOwn(history[0], "originalContent"), false);
+});
