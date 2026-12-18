@@ -41,7 +41,12 @@ function createWorkspaceChangeManager(options = {}) {
 
     async function propose(workspaces, workspaceId, relativePath, content) {
         await ensureLoaded();
-        if (proposals.size >= 20) throw codedError("The file-edit history is full. Roll back or discard an older proposal first.", "CONFLICT");
+        if (proposals.size >= 20) {
+            const retired = [...proposals.values()].find((item) => item.status === "rolled-back");
+            if (!retired) throw codedError("The file-edit history is full. Roll back an applied change or discard a pending proposal first.", "CONFLICT");
+            proposals.delete(retired.id);
+            await persist();
+        }
         if (typeof content !== "string" || !content.trim() || Buffer.byteLength(content, "utf8") > MAX_EDIT_BYTES || content.includes("\0")) {
             throw codedError("Proposed file content must be non-empty text no larger than 1 MB.", "VALIDATION_ERROR");
         }
