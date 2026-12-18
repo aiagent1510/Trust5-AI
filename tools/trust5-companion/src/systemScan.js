@@ -49,13 +49,16 @@ function createSystemScanner(options = {}) {
     async function commandAvailable(command) {
         const locator = platform === "win32" ? "where.exe" : "which";
         const output = await runFixedCommand(locator, [command]);
-        return output ? output.split(/\r?\n/)[0].trim() : "";
+        if (!output) return null;
+        const location = output.split(/\r?\n/)[0].trim();
+        const version = await runFixedCommand(command, ["--version"]);
+        return { location, version: version.slice(0, 120) };
     }
 
     async function detectRuntimes() {
         return Promise.all(KNOWN_COMMANDS.map(async ([command, label]) => {
-            const location = await commandAvailable(command);
-            return location ? { id: command, name: label, available: true, location } : { id: command, name: label, available: false };
+            const detected = await commandAvailable(command);
+            return detected ? { id: command, name: label, available: true, ...detected } : { id: command, name: label, available: false };
         }));
     }
 
@@ -129,7 +132,7 @@ function createSystemScanner(options = {}) {
         const interfaces = os.networkInterfaces ? os.networkInterfaces() : {};
         const network = Object.entries(interfaces || {}).flatMap(([name, entries]) => (entries || [])
             .filter((entry) => !entry.internal)
-            .map((entry) => ({ name: String(name).slice(0, 60), family: entry.family, address: entry.address, mac: entry.mac || "" })));
+            .map((entry) => ({ name: String(name).slice(0, 60), family: entry.family, address: entry.address })));
         const [runtimes, installedApps, gpu, disks, aiServices] = await Promise.all([
             detectRuntimes(), detectInstalledApps(), detectGpu(), detectDisks(), detectLocalAiServices()
         ]);
