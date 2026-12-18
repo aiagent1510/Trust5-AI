@@ -29,6 +29,14 @@ if (-not [string]::IsNullOrWhiteSpace($model)) {
 } else {
     Write-Warning "No model selected. The worker will stay disabled until TRUST5_AI_MODEL is configured."
 }
+$autoStart = Read-Host "Automatically start the background task worker at Windows logon? This can process queued tasks and use model/API credits. (y/N)"
+if ($autoStart -match "^(y|yes)$") {
+    [Environment]::SetEnvironmentVariable("TRUST5_AUTO_START_WORKER", "1", "User")
+    Write-Host "Background worker will auto-start at Windows logon when the model is configured."
+} else {
+    [Environment]::SetEnvironmentVariable("TRUST5_AUTO_START_WORKER", "0", "User")
+    Write-Host "Background worker will require manual start from Trust5."
+}
 $workspaceRoots = Read-Host "Approved workspace folder paths separated by semicolons (optional)"
 if (-not [string]::IsNullOrWhiteSpace($workspaceRoots)) {
     $validRoots = @($workspaceRoots.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
