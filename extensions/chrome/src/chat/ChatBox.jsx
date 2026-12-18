@@ -35,6 +35,7 @@ const ChatBox = ({
     onToggleCopilot,
     onEditLastMessage,
     hasUserMessages = false,
+    onVoiceTranscript = () => {},
 }) => {
     const [inputValue, setInputValue] = useState("");
     const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -44,6 +45,8 @@ const ChatBox = ({
     const screenVideoRef = useRef(null);
     const textareaRef = useRef(null);
     const liveVoiceRef = useRef(null);
+    const liveVoiceCaptionsRef = useRef({ user: "", assistant: "" });
+    const voiceTranscriptSavedRef = useRef(false);
     const [isListening, setIsListening] = useState(false);
     const [liveVoiceActive, setLiveVoiceActive] = useState(false);
     const [liveVoiceStatus, setLiveVoiceStatus] = useState("");
@@ -834,11 +837,20 @@ const ChatBox = ({
         }
     };
 
+    const saveLiveVoiceTranscript = () => {
+        if (voiceTranscriptSavedRef.current) return;
+        const transcript = liveVoiceCaptionsRef.current || {};
+        if (!String(transcript.user || "").trim() && !String(transcript.assistant || "").trim()) return;
+        voiceTranscriptSavedRef.current = true;
+        onVoiceTranscript({ user: transcript.user || "", assistant: transcript.assistant || "" });
+    };
+
     const toggleLiveVoice = async () => {
         if (liveVoiceRef.current) {
             const client = liveVoiceRef.current;
             liveVoiceRef.current = null;
             await client.disconnect();
+            saveLiveVoiceTranscript();
             setLiveVoiceActive(false);
             return;
         }
@@ -852,18 +864,23 @@ const ChatBox = ({
                 setLiveVoiceStatus("Enable GPT-Live in Trust5 settings first.");
                 return;
             }
+            liveVoiceCaptionsRef.current = { user: "", assistant: "" };
+            voiceTranscriptSavedRef.current = false;
             setLiveVoiceCaptions({ user: "", assistant: "" });
             const client = new LiveVoiceClient({
                 onTranscript: ({ role, delta }) => {
-                    setLiveVoiceCaptions((current) => ({
+                    const current = liveVoiceCaptionsRef.current || { user: "", assistant: "" };
+                    liveVoiceCaptionsRef.current = {
                         ...current,
                         [role]: ((current[role] || "") + delta).slice(-6000),
-                    }));
+                    };
+                    setLiveVoiceCaptions(liveVoiceCaptionsRef.current);
                 },
                 onStatus: (message) => {
                     setLiveVoiceStatus(message);
                     if (message.toLowerCase().includes("connected")) setLiveVoiceActive(true);
                     if (/ended|disconnected|failed|stopped/i.test(message)) {
+                        saveLiveVoiceTranscript();
                         setLiveVoiceActive(false);
                         if (liveVoiceRef.current === client) liveVoiceRef.current = null;
                     }
