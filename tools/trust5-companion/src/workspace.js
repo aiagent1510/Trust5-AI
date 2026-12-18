@@ -130,7 +130,8 @@ async function runWorkspaceCheck(workspaces, workspaceId, check, options = {}) {
     let packageJson;
     try { packageJson = JSON.parse(await fs.readFile(path.join(workspace.path, "package.json"), "utf8")); }
     catch (_) { throw codedError("The selected workspace has no readable package.json.", "VALIDATION_ERROR"); }
-    if (check !== "audit" && typeof packageJson.scripts?.[check] !== "string") {
+    const scriptName = check === "tests" ? "test" : check;
+    if (check !== "audit" && typeof packageJson.scripts?.[scriptName] !== "string") {
         throw codedError("This project does not define an npm " + check + " script.", "VALIDATION_ERROR");
     }
     if (check === "audit") {
