@@ -5,6 +5,8 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities, evaluateTrust5Models } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+import { listMemories, importMemories } from "../services/memory/memoryStore";
+import { exportProjectData, importProjectData } from "../services/projects/projectStore";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
@@ -189,11 +191,13 @@ export default function Options() {
         setBusy(true);
         setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
         try {
-            const [preferences, apiKeys] = await Promise.all([
+            const [preferences, apiKeys, memories, projects] = await Promise.all([
                 storageManager.getCategoryValues(C.Preferences),
                 storageManager.getCategoryValues(C.ApiKeys),
+                listMemories(),
+                exportProjectData(),
             ]);
-            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys };
+            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, memories, projects };
             const result = await saveCompanionProfileBackup(backup);
             setProfileBackupStatus(result.result?.saved
                 ? "Encrypted backup saved · " + (result.result.encryption || "Windows secure storage")
@@ -233,7 +237,9 @@ export default function Options() {
                     await storageManager.setValue(C.ApiKeys, key, backup.apiKeys[key]);
                 }
             }
-            setProfileBackupStatus("Restore complete. Reloading Trust5 settings…");
+            const memoryResult = Array.isArray(backup.memories) ? await importMemories(backup.memories) : { added: 0, skipped: 0 };
+            const projectResult = backup.projects ? await importProjectData(backup.projects) : { projects: 0, files: 0, memories: 0 };
+            setProfileBackupStatus("Restored settings, API keys, " + memoryResult.added + " memory note(s), " + projectResult.projects + " project(s) and " + projectResult.files + " project file(s). Reloading…");
             window.location.reload();
         } catch (error) {
             setProfileBackupStatus("Restore failed: " + error.message);
@@ -661,14 +667,14 @@ export default function Options() {
                     <p className="trust5-progress" role="status">{companionStatus}</p>
                 </section>}
                 {activeSettingsSection === "backup" && <section className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save registered Trust5 preferences, model profiles, provider endpoints, system instructions, API keys and pairing credentials to the Windows Companion's separate profile vault.</p></div></div>
+                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save Trust5 preferences, model profiles, provider endpoints, system instructions, API keys, pairing credentials, saved memory notes, projects, project instructions, attached project text and shared project notes to the Windows Companion's separate profile vault.</p></div></div>
                     <p className="trust5-footnote">The vault is encrypted at rest using Windows DPAPI for the current Windows user. It remains separate from Chrome storage and survives extension removal or reinstall on this Windows account. A different Windows account or PC cannot decrypt this local vault.</p>
                     <div className="trust5-inline">
                         <button type="button" onClick={backupProfile} disabled={busy}>Back up settings and API keys</button>
                         <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
                     </div>
                     <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
-                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Conversation transcripts, Knowledge Library documents and project attachments are not included in this first profile-backup format.</p>
+                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Conversation transcripts and the separate Knowledge Library's indexed documents/chunks are not included yet. Project attachments stored as project text are included.</p>
                 </section>}
                 {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
