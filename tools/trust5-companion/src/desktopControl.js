@@ -43,7 +43,7 @@ function buildPowerShellCommand(action) {
         "Add-Type -AssemblyName System.Windows.Forms",
         "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Trust5Native { [DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X, int Y); [DllImport(\"user32.dll\")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); }'",
         "switch ([string]$payload.action) {",
-        "  'type_text' { $safe = [regex]::Replace([string]$payload.text, '([+^%~(){}\\[\\]])', '{$1}'); [System.Windows.Forms.SendKeys]::SendWait($safe) }",
+        "  'type_text' { $safe = [string]$payload.text; $safe = $safe.Replace('{','{{}').Replace('}','{}}').Replace('+','{+}').Replace('^','{^}').Replace('%','{%}').Replace('~','{~}').Replace('(','{(}').Replace(')','{)}'); [System.Windows.Forms.SendKeys]::SendWait($safe) }",
         "  'key' { [System.Windows.Forms.SendKeys]::SendWait([string]$payload.key) }",
         "  'move' { $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if ($payload.x -ge $bounds.Width -or $payload.y -ge $bounds.Height) { throw 'Mouse coordinates exceed screen bounds.' }; [Trust5Native]::SetCursorPos([int]$payload.x, [int]$payload.y) | Out-Null }",
         "  'click' { $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; if ($payload.x -ge $bounds.Width -or $payload.y -ge $bounds.Height) { throw 'Mouse coordinates exceed screen bounds.' }; [Trust5Native]::SetCursorPos([int]$payload.x, [int]$payload.y) | Out-Null; [Trust5Native]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [Trust5Native]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero) }",
