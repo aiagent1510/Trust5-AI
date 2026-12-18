@@ -2,7 +2,7 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
-const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp } = require("./workspace");
+const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -84,6 +84,12 @@ function createServer(options = {}) {
                 const workspaces = await getWorkspaces(workspaceOptions);
                 const file = await readWorkspaceFile(workspaces, decodeURIComponent(workspaceFileMatch[1]), query.get("path") || "");
                 return send(res, 200, { file }, origin, extensionId);
+            }
+            if (req.method === "POST" && req.url === "/v1/maintenance/run") {
+                const body = await bodyJson(req);
+                const workspaces = await getWorkspaces(workspaceOptions);
+                const result = await runWorkspaceCheck(workspaces, String(body.workspaceId || ""), String(body.check || ""));
+                return send(res, 200, { result }, origin, extensionId);
             }
             if (req.method === "POST" && req.url === "/v1/desktop/launch") {
                 const body = await bodyJson(req);

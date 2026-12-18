@@ -111,4 +111,75 @@ async function launchApprovedApp(name, options = {}) {
         });
     });
 }
-module.exports = { APPS, SAFE_EXTENSIONS, MAX_FILE_BYTES, getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, safeRelativePath, isWithin };
+
+function redactOutput(value) {
+    return String(value || "")
+        .replace(/Bearer\\s+[A-Za-z0-9._~+/-]{12,}/gi, "Bearer [REDACTED]")
+        .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,})\\b/g, "[REDACTED_KEY]")
+        .replace(/([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*\\s*[:=]\\s*)[^\\s]+/gi, "$1[REDACTED]");
+}
+async function runWorkspaceCheck(workspaces, workspaceId, check, options = {}) {
+    const workspace = workspaceById(workspaces, workspaceId);
+    const commands = {
+        tests: ["test"],
+        build: ["run", "build"],
+        audit: ["audit", "--audit-level=high"],
+    };
+    const args = commands[check];
+    if (!args) throw codedError("Only the tests, build and audit checks are available.", "FORBIDDEN");
+    let packageJson;
+    try { packageJson = JSON.parse(await fs.readFile(path.join(workspace.path, "package.json"), "utf8")); }
+    catch (_) { throw codedError("The selected workspace has no readable package.json.", "VALIDATION_ERROR"); }
+    if (check !== "audit" && typeof packageJson.scripts?.[check] !== "string") {
+        throw codedError("This project does not define an npm " + check + " script.", "VALIDATION_ERROR");
+    }
+    if (check === "audit") {
+        try { await fs.access(path.join(workspace.path, "package-lock.json")); }
+        catch (_) { throw codedError("npm audit needs a package-lock.json in the workspace root.", "VALIDATION_ERROR"); }
+    }
+    const platform = options.platform || process.platform;
+    const executable = platform === "win32" ? (options.comSpec || "cmd.exe") : "npm";
+    const commandArgs = platform === "win32" ? ["/d", "/s", "/c", "npm " + args.join(" ")] : args;
+    const spawnImpl = options.spawn || spawn;
+    const started = Date.now();
+    const timeoutMs = Math.max(1000, Math.min(300000, Number(options.timeoutMs) || 180000));
+    const outputLimit = 40000;
+    return new Promise((resolve, reject) => {
+        let output = "";
+        let timedOut = false;
+        const append = (chunk) => { output = (output + String(chunk)).slice(-outputLimit); };
+        let child;
+        try {
+            child = spawnImpl(executable, commandArgs, {
+                cwd: workspace.path,
+                windowsHide: true,
+                shell: false,
+                env: options.env || process.env,
+            });
+        } catch (_) {
+            reject(codedError("Could not start the approved project check.", "CHECK_FAILED"));
+            return;
+        }
+        child.stdout?.on("data", append);
+        child.stderr?.on("data", append);
+        const timer = setTimeout(() => { timedOut = true; child.kill?.(); }, timeoutMs);
+        child.once("error", () => {
+            clearTimeout(timer);
+            reject(codedError("Could not start the approved project check.", "CHECK_FAILED"));
+        });
+        child.once("close", (code) => {
+            clearTimeout(timer);
+            const safeOutput = redactOutput(output).slice(-outputLimit);
+            resolve({
+                check,
+                success: code === 0 && !timedOut,
+                exitCode: Number.isInteger(code) ? code : null,
+                timedOut,
+                durationMs: Date.now() - started,
+                output: safeOutput,
+            });
+        });
+    });
+}
+
+module.exports = { APPS, SAFE_EXTENSIONS, MAX_FILE_BYTES, getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck, safeRelativePath, isWithin };

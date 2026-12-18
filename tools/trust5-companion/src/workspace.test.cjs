@@ -48,3 +48,32 @@ test("desktop launch accepts only named allowlisted applications", async () => {
     assert.equal(launched, "notepad.exe");
     await assert.rejects(() => launchApprovedApp("powershell", { spawn: () => { throw new Error("must not run"); } }), /approved launch list/);
 });
+
+test("maintenance runner only runs approved npm checks and redacts secrets", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-maintenance-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test", build: "webpack" } }));
+    const workspaces = await getWorkspaces({ roots: [root] });
+    const { runWorkspaceCheck } = require("./workspace");
+    let invocation;
+    const result = await runWorkspaceCheck(workspaces, workspaces[0].id, "tests", {
+        platform: "linux",
+        spawn: (exe, args, options) => {
+            invocation = { exe, args, cwd: options.cwd, shell: options.shell };
+            const child = new EventEmitter();
+            child.stdout = new EventEmitter();
+            child.stderr = new EventEmitter();
+            child.kill = () => {};
+            process.nextTick(() => {
+                child.stdout.emit("data", "Tests passed\\nTOKEN=supersecretvalue\\n");
+                child.emit("close", 0);
+            });
+            return child;
+        }
+    });
+    assert.deepEqual(invocation, { exe: "npm", args: ["test"], cwd: root, shell: false });
+    assert.equal(result.success, true);
+    assert.match(result.output, /Tests passed/);
+    assert.doesNotMatch(result.output, /supersecretvalue/);
+    await assert.rejects(() => runWorkspaceCheck(workspaces, workspaces[0].id, "powershell"), /Only the tests, build and audit/);
+});

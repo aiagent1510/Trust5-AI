@@ -154,3 +154,13 @@ test("workspace and desktop routes require auth and stay within configured roots
     const denied = await fetch(base + "/v1/workspaces", {});
     assert.equal(denied.status, 401);
 });
+
+test("maintenance endpoint runs only the allowlisted project checks", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-maintenance-api-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
+    const base = await withServer(t, { workspaceRoots: [root] });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const response = await fetch(base + "/v1/maintenance/run", { method: "POST", headers, body: JSON.stringify({ workspaceId: "workspace-0", check: "arbitrary-command" }) });
+    assert.equal(response.status, 403);
+});

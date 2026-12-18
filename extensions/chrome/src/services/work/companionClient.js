@@ -142,3 +142,10 @@ export async function launchCompanionApp(app) {
     const { baseUrl, token } = await getPairedCompanionCredentials();
     return request(baseUrl, token, "/v1/desktop/launch", { method: "POST", body: JSON.stringify({ app }) });
 }
+
+export async function runCompanionMaintenanceCheck(workspaceId, check) {
+    if (!["tests", "build", "audit"].includes(check)) throw new Error("Unsupported maintenance check.");
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/maintenance/run", { method: "POST", body: JSON.stringify({ workspaceId, check }) });
+    return result.result || null;
+}

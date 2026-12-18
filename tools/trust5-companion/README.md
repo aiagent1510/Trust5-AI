@@ -26,6 +26,9 @@ The worker processes one queued task at a time, stores results in the task recor
 ## Scoped Windows access
 Set `TRUST5_WORKSPACE_ROOTS` to one or more explicitly approved folders, separated by the platform path separator (semicolon on Windows). Authenticated endpoints list those roots, browse folders and read allowlisted text/source files up to 1 MB. Hidden files, common secret filenames, key/certificate files, binaries, path traversal and symlink escapes are blocked. The Companion does not write or delete files in this phase. `POST /v1/desktop/launch` launches only named allowlisted apps (Notepad, Calculator, Explorer, Paint, Chrome, Edge or VS Code); it does not accept shell commands or arbitrary executable paths. App launch is a direct user action in the extension.
 
+## User-triggered project maintenance
+The authenticated `POST /v1/maintenance/run` endpoint supports only `tests`, `build` and `audit`. It runs the corresponding fixed npm command in the selected approved workspace root, with a 3-minute timeout and bounded, secret-redacted output. It does not accept arbitrary commands or arguments. The user must trigger each check; package scripts are project code and should be reviewed before running them. This is a diagnostic runner, not automatic self-modification or deployment.
+
 ## Security and current scope
 Use a random bearer token of at least 32 characters and pair only the exact Chrome extension ID through `TRUST5_EXTENSION_ID`. The Companion is bound to loopback and should not be exposed to other devices. The configured AI endpoint is an explicit administrator setting; credentials belong in `TRUST5_AI_API_KEY`, never in the URL.
 

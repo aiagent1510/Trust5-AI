@@ -15,7 +15,7 @@ import { addMemory, listMemories, deleteMemory, updateMemory, deleteAllMemories,
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
 import { enqueueWorkTask, listWorkTasks, updateWorkTask, removeWorkTask, clearFinishedWorkTasks } from "../services/work/workQueue";
-import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp } from "../services/work/companionClient";
+import { syncWorkTaskToCompanion, syncCompanionTaskAction, getPairedCompanionRuntime, startPairedCompanionWorker, stopPairedCompanionWorker, stopAllPairedCompanionTasks, listCompanionWorkspaces, listCompanionWorkspaceFiles, readCompanionWorkspaceFile, launchCompanionApp, runCompanionMaintenanceCheck } from "../services/work/companionClient";
 import { getGoal, setGoal, clearGoal } from "../services/goal/goalStore";
 import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId, addProjectMemory, listProjectMemory, deleteProjectMemory } from "../services/projects/projectStore";
@@ -95,6 +95,8 @@ const ChatBox = ({
     const [computerPath, setComputerPath] = useState("");
     const [computerFiles, setComputerFiles] = useState([]);
     const [computerFile, setComputerFile] = useState(null);
+    const [computerCheckBusy, setComputerCheckBusy] = useState("");
+    const [computerCheckResult, setComputerCheckResult] = useState(null);
     const [computerNotice, setComputerNotice] = useState("");
     const [sketchOpen, setSketchOpen] = useState(false);
     const [sketchColor, setSketchColor] = useState("#111827");
@@ -387,6 +389,20 @@ const ChatBox = ({
             setComputerNotice("Read-only preview · " + file.name);
         } catch (error) { setComputerNotice("Could not read file · " + error.message); }
     };
+
+    const runComputerCheck = async (check) => {
+        if (!computerWorkspaceId || computerCheckBusy) return;
+        setComputerCheckBusy(check);
+        setComputerCheckResult(null);
+        setComputerNotice("Running approved " + check + " check in the selected workspace…");
+        try {
+            const result = await runCompanionMaintenanceCheck(computerWorkspaceId, check);
+            setComputerCheckResult(result);
+            setComputerNotice(result?.success ? check + " check passed." : check + " check finished with errors.");
+        } catch (error) { setComputerNotice("Maintenance check failed · " + error.message); }
+        finally { setComputerCheckBusy(""); }
+    };
+
     const launchDesktopApp = async (app) => {
         try {
             await launchCompanionApp(app);
@@ -1265,6 +1281,13 @@ const ChatBox = ({
                 </div>
                 {computerRoots.length === 0 ? <p className="trust5-panel-empty">No approved folders found. Configure TRUST5_WORKSPACE_ROOTS in the Windows Companion environment.</p> : <div>
                     <div className="trust5-panel-actions">{computerRoots.map((root) => <button type="button" key={root.id} className={computerWorkspaceId === root.id ? "is-on" : ""} onClick={() => browseComputerFolder(root.id, "")}>{root.name}</button>)}</div>
+                    <div className="trust5-panel-actions">
+                        <button type="button" onClick={() => runComputerCheck("tests")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "tests" ? "Running tests…" : "Run tests"}</button>
+                        <button type="button" onClick={() => runComputerCheck("build")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "build" ? "Building…" : "Run build"}</button>
+                        <button type="button" onClick={() => runComputerCheck("audit")} disabled={!!computerCheckBusy || !computerWorkspaceId}>{computerCheckBusy === "audit" ? "Auditing…" : "Run security audit"}</button>
+                    </div>
+                    {computerCheckResult && <div className="trust5-project-files"><strong>{computerCheckResult.check} · {computerCheckResult.success ? "passed" : "failed"} · {computerCheckResult.durationMs} ms</strong><pre className="trust5-computer-file-preview">{computerCheckResult.output || "(No output)"}</pre></div>}
+
                     <div className="trust5-panel-subheading">{computerRoots.find((root) => root.id === computerWorkspaceId)?.name || "Workspace"} / {computerPath || "root"}</div>
                     <div className="trust5-panel-actions">
                         {computerPath && <button type="button" onClick={() => browseComputerFolder(computerWorkspaceId, computerPath.split("/").slice(0, -1).join("/"))}>Up one folder</button>}
