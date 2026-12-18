@@ -7,6 +7,7 @@ import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { listMemories, importMemories } from "../services/memory/memoryStore";
 import { exportProjectData, importProjectData } from "../services/projects/projectStore";
+import { exportKnowledgeBase, importKnowledgeBase } from "../services/files/knowledgeBase";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
@@ -180,12 +181,13 @@ export default function Options() {
             const companionToken = saved.companion || "";
             if (companionToken) {
                 try {
-                    const [preferences, apiKeys, userData, memories, projects] = await Promise.all([
+                    const [preferences, apiKeys, userData, memories, projects, knowledgeBase] = await Promise.all([
                         storageManager.getCategoryValues(C.Preferences),
                         storageManager.getCategoryValues(C.ApiKeys),
                         storageManager.getCategoryValues(C.UserData),
                         listMemories(),
                         exportProjectData(),
+                        exportKnowledgeBase(),
                     ]);
                     const backupResult = await saveCompanionProfileBackup({
                         schemaVersion: 1,
@@ -195,6 +197,7 @@ export default function Options() {
                         userData,
                         memories,
                         projects,
+                        knowledgeBase,
                     });
                     setProfileBackupStatus(backupResult.result?.saved
                         ? "Automatic encrypted Windows backup updated."
@@ -217,14 +220,15 @@ export default function Options() {
         setBusy(true);
         setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
         try {
-            const [preferences, apiKeys, userData, memories, projects] = await Promise.all([
+            const [preferences, apiKeys, userData, memories, projects, knowledgeBase] = await Promise.all([
                 storageManager.getCategoryValues(C.Preferences),
                 storageManager.getCategoryValues(C.ApiKeys),
                 storageManager.getCategoryValues(C.UserData),
                 listMemories(),
                 exportProjectData(),
+                exportKnowledgeBase(),
             ]);
-            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, userData, memories, projects };
+            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, userData, memories, projects, knowledgeBase };
             const result = await saveCompanionProfileBackup(backup);
             setProfileBackupStatus(result.result?.saved
                 ? "Encrypted backup saved · " + (result.result.encryption || "Windows secure storage")
@@ -272,7 +276,8 @@ export default function Options() {
             }
             const memoryResult = Array.isArray(backup.memories) ? await importMemories(backup.memories) : { added: 0, skipped: 0 };
             const projectResult = backup.projects ? await importProjectData(backup.projects) : { projects: 0, files: 0, memories: 0 };
-            setProfileBackupStatus("Restored settings, API keys, " + memoryResult.added + " memory note(s), " + projectResult.projects + " project(s) and " + projectResult.files + " project file(s). Reloading…");
+            const knowledgeResult = backup.knowledgeBase ? await importKnowledgeBase(backup.knowledgeBase) : { documents: 0, chunks: 0 };
+            setProfileBackupStatus("Restored settings, API keys, chat history, " + memoryResult.added + " memory note(s), " + projectResult.projects + " project(s), " + projectResult.files + " project file(s) and " + knowledgeResult.documents + " Knowledge Library document(s). Reloading…");
             window.location.reload();
         } catch (error) {
             setProfileBackupStatus("Restore failed: " + error.message);
@@ -707,7 +712,7 @@ export default function Options() {
                         <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
                     </div>
                     <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
-                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. The separate Knowledge Library's indexed documents and chunks are not included yet. Project attachments stored as project text are included.</p>
+                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Knowledge Library documents, searchable chunks and available local embeddings are included, subject to the 50 MB encrypted backup limit.</p>
                 </section>}
                 {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
