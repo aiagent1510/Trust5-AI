@@ -53,3 +53,13 @@ jobs:
           name: trust5-chrome-extension
           path: extensions/chrome/dist/
           if-no-files-found: error
+
+  companion-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test Windows Companion on Windows
+        run: node --test tools/trust5-companion/src/*.test.cjs

@@ -14,7 +14,8 @@ if (-not [string]::IsNullOrWhiteSpace($extensionId)) {
 $token = [Environment]::GetEnvironmentVariable("TRUST5_COMPANION_TOKEN", "User")
 if ([string]::IsNullOrWhiteSpace($token) -or $token.Length -lt 32) {
     $bytes = New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     $token = [Convert]::ToHexString($bytes)
     [Environment]::SetEnvironmentVariable("TRUST5_COMPANION_TOKEN", $token, "User")
 }
