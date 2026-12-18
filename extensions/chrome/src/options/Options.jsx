@@ -3,6 +3,8 @@ import "./Options.css";
 import "./FreeApiDirectory.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
+import profileBackupUtils from "../services/storage/profileBackupUtils.cjs";
+const { createProfileBackup, prepareProfileRestore, applyProfileRestore } = profileBackupUtils;
 import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
@@ -29,7 +31,7 @@ import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/cha
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
 import { getGoal, setGoal } from "../services/goal/goalStore";
-import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth } from "../services/work/companionClient";
+import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth, savePlatformProfileBackup, loadPlatformProfileBackup } from "../services/work/companionClient";
 import profileSyncCrypto from "../services/storage/profileSync.cjs";
 const { encryptProfileSnapshot, decryptProfileSnapshot } = profileSyncCrypto;
 
@@ -202,6 +204,7 @@ export default function Options() {
     const [mcpBusyId, setMcpBusyId] = useState("");
     const [mcpStatus, setMcpStatus] = useState("");
     const [companionStatus, setCompanionStatus] = useState("");
+    const [profileVaultStatus, setProfileVaultStatus] = useState("");
     const [mcpToolLists, setMcpToolLists] = useState({});
     const [mcpToolArgs, setMcpToolArgs] = useState({});
     const [mcpToolResults, setMcpToolResults] = useState({});
@@ -524,6 +527,36 @@ export default function Options() {
 
     const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
     const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || keys[activeApiKeyName] || "";
+    const backupPlatformProfile = async () => {
+        if (settings.companionApiMode !== "platform") return;
+        if (!window.confirm("Save the currently stored Trust5 preferences and provider credentials to the paired Windows Companion's DPAPI-protected vault? This backup excludes the Companion pairing token, local endpoint selection, chat history, projects and Knowledge Library. Continue?")) return;
+        setBusy(true); setProfileVaultStatus("Preparing encrypted profile backup…");
+        try {
+            const [preferences, apiKeys] = await Promise.all([storageManager.getCategoryValues(C.Preferences), storageManager.getCategoryValues(C.ApiKeys)]);
+            const backup = createProfileBackup(preferences, apiKeys);
+            const result = await savePlatformProfileBackup(backup);
+            setProfileVaultStatus(result.result?.saved ? "Encrypted Windows DPAPI backup saved. " + result.result.bytes + " bytes." : "Backup request completed.");
+        } catch (error) { setProfileVaultStatus("Could not create DPAPI backup: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const restorePlatformProfile = async () => {
+        if (settings.companionApiMode !== "platform") return;
+        if (!window.confirm("Restore saved Trust5 preferences and provider credentials from this Windows user's DPAPI vault? This replaces matching saved settings and provider keys. The local Companion pairing and endpoint are preserved. The vault does not contain chats, projects or Knowledge Library files. Continue?")) return;
+        setBusy(true); setProfileVaultStatus("Reading secure profile vault…");
+        try {
+            const response = await loadPlatformProfileBackup();
+            const backup = response.backup;
+            const [localPreferences, localApiKeys] = await Promise.all([storageManager.getCategoryValues(C.Preferences), storageManager.getCategoryValues(C.ApiKeys)]);
+            const changes = prepareProfileRestore(backup, localPreferences, localApiKeys);
+            await applyProfileRestore(changes, (category, key, value) => storageManager.setValue(category === "Preferences" ? C.Preferences : C.ApiKeys, key, value));
+            setProfileVaultStatus("Profile restored from Windows DPAPI. Reloading Settings…");
+            window.location.reload();
+        } catch (error) {
+            setProfileVaultStatus(error.message.startsWith("Profile restore failed:") ? error.message : "Restore failed: " + error.message);
+        } finally { setBusy(false); }
+    };
+
     const pairAndVerifyCompanion = async () => {
         setCompanionStatus("Requesting Chrome permission for the local Companion…");
         try {
@@ -1286,7 +1319,10 @@ export default function Options() {
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
                         <p className="trust5-footnote">The Legacy Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>
                         <div className="trust5-inline"><button type="button" className="secondary" onClick={restoreProfileSync} disabled={!keys.companion_token}>Restore encrypted snapshot from Companion</button></div>
-                    </> : <p className="trust5-footnote">Legacy encrypted snapshot sync is unavailable in Platform mode. The Platform Companion has a separate DPAPI profile vault; extension backup/restore integration is not yet connected. Existing browser settings are not changed by selecting this mode.</p>}
+                    </> : <>
+                        <p className="trust5-footnote">Platform profile backups include saved Preferences and provider credentials protected at rest with Windows DPAPI for this Windows user. They exclude chat history, projects, Knowledge Library files, and this machine's Companion token/URL. Backups are not portable to another Windows user or computer.</p>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={backupPlatformProfile} disabled={busy}>Back up profile to Windows vault</button><button type="button" className="secondary" onClick={restorePlatformProfile} disabled={busy}>Restore profile from Windows vault</button><span role="status">{profileVaultStatus}</span></div>
+                    </>}
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>

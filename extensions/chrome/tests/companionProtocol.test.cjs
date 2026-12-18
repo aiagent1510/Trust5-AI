@@ -28,6 +28,15 @@ test("task controls translate stop to cancel and worker controls use the explici
     assert.deepEqual(normalizePlatformResponse({ kind: "worker" }, { worker: { running: true } }), { running: true });
 });
 
+test("Platform profile vault uses its protected backup API without legacy profile-sync routes", () => {
+    const backup = { schemaVersion: 1, preferences: { darkMode: true }, apiKeys: { openai: "secret" } };
+    const put = createPlatformRequest("/profile-backup", "PUT", { backup });
+    assert.equal(put.route, "/v1/profile-backup");
+    assert.deepEqual(put.body, { backup });
+    assert.equal(createPlatformRequest("/profile-backup", "GET").route, "/v1/profile-backup");
+    assert.throws(() => createPlatformRequest("/profile-sync"), /separate encrypted profile-backup/);
+});
+
 test("workspace API adapts Platform workspaces, safe file reads and reviewed edit actions", () => {
     const roots = createPlatformRequest("/workspace/status");
     assert.equal(roots.route, "/v1/workspaces");

@@ -6,6 +6,8 @@ function createTaskId() {
 
 function createPlatformRequest(path, method = "GET", body) {
     if (path === "/health" && method === "GET") return { route: "/v1/health", method, kind: "health" };
+    if (path === "/profile-backup" && method === "GET") return { route: "/v1/profile-backup", method, kind: "profileBackup" };
+    if (path === "/profile-backup" && method === "PUT") return { route: "/v1/profile-backup", method, kind: "profileBackup", body: body || {} };
     if (path === "/tasks" && method === "GET") return { route: "/v1/tasks", method, kind: "tasks" };
     if (path === "/workspace/status" && method === "GET") return { route: "/v1/workspaces", method, kind: "workspaces" };
     if (path === "/workspace/proposals" && method === "GET") return { route: "/v1/workspace-proposals", method, kind: "proposals" };
@@ -66,6 +68,7 @@ function normalizePlatformResponse(request, data) {
     if (request.kind === "tasks") return Array.isArray(data.tasks) ? data.tasks : [];
     if (request.kind === "task") return data.task || data;
     if (request.kind === "worker") return data.worker || data;
+    if (request.kind === "profileBackup") return data;
     if (request.kind === "workspaces") {
         const workspaces = Array.isArray(data.workspaces) ? data.workspaces : [];
         return { enabled: workspaces.length > 0, fileCount: 0, platformCompanion: true, workspaces };
