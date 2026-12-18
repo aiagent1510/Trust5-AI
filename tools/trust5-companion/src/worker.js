@@ -93,7 +93,7 @@ async function executeAgentTask(task, options = {}) {
         }
         const data = await response.json();
         const message = data?.choices?.[0]?.message;
-        const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+        const calls = Array.isArray(message?.tool_calls) ? message.tool_calls.slice(0, 4) : [];
         if (!calls.length) {
             const content = typeof message?.content === "string" ? message.content : Array.isArray(message?.content) ? message.content.map((part) => part?.text || "").join("\n") : "";
             if (!content.trim()) throw new Error("AI provider returned no task result.");
@@ -101,7 +101,7 @@ async function executeAgentTask(task, options = {}) {
         }
         messages.push({ role: "assistant", content: message.content || null, tool_calls: calls });
         const screenshotMessages = [];
-        for (const call of calls.slice(0, 4)) {
+        for (const call of calls) {
             totalCalls++;
             if (totalCalls > MAX_TOOL_CALLS) throw new Error("Task reached the maximum number of tool actions.");
             const name = call?.function?.name;
