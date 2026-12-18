@@ -29,7 +29,7 @@ The installer registers a scheduled task to start the Companion when you sign in
 ## 3. Enable the features
 
 - **Swarm:** choose Swarm in the composer, add a task to the Work queue, and start the Companion worker. By default all specialist roles use the same configured model. You can configure distinct role models/endpoints with the `TRUST5_SWARM_*_MODEL`, `_BASE_URL` and `_API_KEY` environment variables.
-- **Windows computer:** use Add → Windows computer to browse the approved folders, preview text/source files and launch the allowlisted apps. File browsing is read-only until you explicitly edit a file in the editor. Edits must be previewed, separately applied after confirmation and can be rolled back from a saved backup. File creation/deletion is not supported.
+- **Windows computer:** use Add → Windows computer to browse the approved folders, preview text/source files and launch the allowlisted apps. Browse approved folders and preview text/source files. To edit an existing file, use the editor to prepare a change, preview it, and separately confirm Apply; a backup is saved and can be rolled back. File creation/deletion is not supported. The AI browser agent can also control Windows using screenshot, keyboard and mouse tools after you start the visible 10-minute desktop-control session. It is disabled in Copilot mode; Stop desktop control or Stop All ends the session.
 - **Maintenance checks:** select an approved workspace and run the fixed Tests, Build or Security Audit check. Review the project's package scripts before running them.
 - **Project memory:** create or select a project, save user-approved shared notes, and attach project files. Chat and Swarm receive that context while the project is active.
 - **Voice:** browser-native speech recognition/synthesis is available where Chrome supports it. Live speech-to-speech is optional and requires the separate Live Voice server and an OpenAI API key; usage may be billed. Its model, voice and conversational instructions can be configured through `TRUST5_LIVE_MODEL`, `TRUST5_LIVE_VOICE` and `TRUST5_LIVE_INSTRUCTIONS` on the server.
@@ -47,6 +47,6 @@ The installer registers a scheduled task to start the Companion when you sign in
 - Workspace folders must be explicitly configured. Hidden files, common credential/key files, binaries, path traversal and symlink escapes are blocked.
 - Trust5 does not search the internet or your computer for leaked API keys. Only credentials you deliberately configure are used.
 - Project memory is local to this Chrome profile and only contains notes you choose to save.
-- The current Windows file browser is read-only. Maintenance runs only the allowlisted npm checks after you click the corresponding button; it does not execute arbitrary commands or automatically modify/deploy code.
+- Workspace browsing is read-only unless you explicitly stage and apply a reviewed single-file edit. Maintenance runs only the allowlisted npm checks after you click the corresponding button; it does not execute arbitrary commands or automatically modify/deploy code.
 - Chrome may suspend extension workers. The Companion can run while Chrome is closed, but not while Windows or the Companion is stopped.
 - Cloud model and Live Voice usage may incur provider charges. No provider offers unlimited free usage by default.

@@ -69,8 +69,10 @@ Statuses:
 | --- | --- | --- |
 | Specialist swarm | **This PR** | Three concurrent specialist passes plus manager synthesis; role-specific OpenAI-compatible models/endpoints configurable in the Companion environment. |
 | Shared project memory | **This PR** | User-approved local notes are stored per project and included with active project instructions/files in chat and swarm context. |
-| Windows computer access | **This PR** | Explicit workspace-root browsing, safe text-file preview, symlink/path escape protection and named app launcher. File access remains read-only. |
-| Project maintenance | **This PR** | User-triggered npm test/build/audit checks with fixed commands, timeout and output redaction. No arbitrary shell or self-modification. |
+| Windows computer access | **This PR** | Explicit workspace-root browsing, safe text-file preview, staged edits with preview/backup/rollback, named app launcher, and visible 10-minute desktop session with screenshot, keyboard and mouse input. The AI browser agent can use it only while the session is active. |
+| Project maintenance | **This PR** | User-triggered npm test/build/audit checks with fixed commands, timeout and output redaction. Reviewed file edits are supported, but automatic repair loops and self-deployment are not. |
 | Installable ZIP bundle | **This PR** | CI packages the Chrome extension, Windows Companion, optional Live Voice server and Windows installation guide. |
-| Autonomous code repair and rollback | Roadmap | Patch proposal, diff review, backups, approval and rollback still need implementation. |
-| Full Windows desktop automation | Roadmap | Keyboard/mouse/screen interaction with bounded grants and emergency stop still needs implementation. |
+| Autonomous code repair and rollback | Roadmap | AI-generated multi-file patch plans, automatic test/fix loops, Git branch/PR creation and reviewed rollback of a complete build still need implementation. Single-file staged edit and rollback are shipped. |
+| Full Windows desktop automation | **Partial** | A visible 10-minute session supports desktop screenshots, allowlisted keys, typing and pointer movement/clicks; Stop and Stop All end the session. Broader UI Automation, drag/drop, multi-monitor and app-specific automation remain roadmap. |
+
+| Live voice | **This PR** | Optional WebRTC speech-to-speech session with configurable model/voice/instructions and a more natural conversational system prompt. Local Whisper/Piper provider adapters remain roadmap. |

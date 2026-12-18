@@ -87,8 +87,9 @@ The Plus menu and user-triggered current-page context are being implemented incr
 - [x] Scoped Windows workspace browsing and text previews for configured folders; allowlisted application launching.
 - [x] User-triggered npm test/build/audit checks with fixed command mapping, timeouts and secret-redacted output.
 - [x] Chrome extension + Companion + optional Live Voice server installable ZIP artifact workflow.
-- [ ] Full desktop interaction (keyboard/mouse/screen automation) with task-scoped grants and visible stop controls.
-- [ ] File editing through staged diffs, backups and explicit apply/rollback approval.
+- [ ] Broader desktop automation (UI Automation tree, drag/drop, multi-monitor and app-specific controls) beyond the shipped bounded keyboard/mouse/screenshot session.
+- [x] Single-file editing through staged diffs, backups and explicit apply/rollback approval.
+- [x] Visible, time-limited Windows desktop session with screenshot, keyboard/mouse actions and Stop/Stop All; browser agent can call the desktop tool only while active.
 - [ ] Persistent project chat histories, shared task checkpoints and remote multi-device sync.
-- [ ] Maintenance agent that proposes patches/PRs, runs verification, and supports reviewed rollback. It must not self-deploy or alter permissions/security policy without approval.
+- [ ] Maintenance agent that generates multi-file patches, creates Git branches/PRs, runs verification loops and supports build-level rollback. It must not self-deploy or alter permissions/security policy without approval.
 - [ ] Local Whisper/Piper voice provider adapters and unified voice-to-tool handoff.
