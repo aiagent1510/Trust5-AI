@@ -86,3 +86,17 @@ Statuses:
 | Branch and pull-request creation | **This PR** | A passing patch is pushed to a new `trust5/agent-*` branch and opened as a pull request against the selected branch. Main is never directly changed by the builder; merging and deployment remain human actions. |
 | Builder self-update / arbitrary actions | **Not allowed** | Its own code, GitHub workflows, extension permissions, package manifests, security code and agent policy are outside the patch allowlist. It cannot execute arbitrary shell commands or deploy releases. |
 | Continuous GitHub-hosted operation | **Not provided** | The coding workflow is manually dispatched. GitHub Actions runs are finite; the Windows Companion worker also stops when its host or model endpoint is unavailable. |
+
+
+## v0.9.9 ZIP integration — 18 December 2026
+
+| Imported capability | Status | Implementation |
+| --- | --- | --- |
+| Curated Free API Directory | **This branch** | Ported 50+ public API discovery entries into `extensions/chrome/src/services/ai/freeApiDirectory.cjs`, with term-AND search, category filtering, keyless-first ordering and formatted tool output. |
+| Scout directory tool | **This branch** | Added `directory_search` to Scout's model tool schema and tool dispatcher. Scout can search the directory, then use web search to verify current official quotas, endpoint and terms. |
+| Scout directory browser | **This branch** | Added a searchable directory panel under the existing Scout UI, preserving the React product shell and current Scout provider catalogue. |
+| Legacy v0.9.9 Scout transcript | Roadmap | The old chrome.storage.local transcript and import/export schema have not been migrated into the React history store. |
+| Legacy v0.9.9 browser key vault | Roadmap / separate | The old extension-local vault has not been copied. Existing provider credentials and the Companion portable profile backup remain separate stores. |
+| Legacy v0.9.9 complete UI | Not imported wholesale | The integration retains the current React application shell; this branch does not replace it with the old vanilla side-panel UI. |
+
+Free API Directory entries are discovery hints, not verified live entitlements. Scout is instructed to verify official documentation and not invent free quotas or claim keyless access without current evidence. The directory explicitly excludes leaked credentials and does not harvest keys.
