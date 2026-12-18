@@ -22,6 +22,9 @@ import { formatGoalDirective } from "../services/goal/goalUtils.cjs";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listAllProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
+import { runSwarm } from "../services/swarm/swarmEngine.js";
+import { createSwarmComplete } from "../services/swarm/swarmComplete.js";
+import { SPECIALISTS } from "../services/swarm/swarmUtils.cjs";
 
 const { apiKeyNameForProvider, getProviderLabel } = modelProfileUtils;
 
@@ -82,6 +85,16 @@ const ChatBox = ({
     const [connectorUrlDraft, setConnectorUrlDraft] = useState("");
     const [connectorNotice, setConnectorNotice] = useState("");
     const [connectorCheckingId, setConnectorCheckingId] = useState("");
+    const [swarmOpen, setSwarmOpen] = useState(false);
+    const [swarmGoal, setSwarmGoal] = useState("");
+    const [swarmContext, setSwarmContext] = useState("");
+    const [swarmSpecialists, setSwarmSpecialists] = useState(["manager", "research", "coding", "planning", "review", "testing", "seo"]);
+    const [swarmConcurrency, setSwarmConcurrency] = useState(3);
+    const [swarmMaxRevisions, setSwarmMaxRevisions] = useState(1);
+    const [swarmRunning, setSwarmRunning] = useState(false);
+    const [swarmLog, setSwarmLog] = useState([]);
+    const [swarmResult, setSwarmResult] = useState("");
+    const [swarmError, setSwarmError] = useState("");
     const [sketchOpen, setSketchOpen] = useState(false);
     const [sketchColor, setSketchColor] = useState("#111827");
     const [modelProfiles, setModelProfiles] = useState([]);
@@ -251,6 +264,7 @@ const ChatBox = ({
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "swarm") setSwarmOpen((value) => !value);
         else if (action === "current-page") addCurrentPageContext();
         else if (action === "screen") { if (screenSharing) stopScreenShare(); else startScreenShare(); }
         else if (action === "edit-last") {
@@ -308,6 +322,52 @@ const ChatBox = ({
         else if (action === "microphone") toggleVoiceInput();
         else if (action === "live-voice") toggleLiveVoice();
         else if (action === "queue") { setWorkQueueOpen((open) => !open); refreshWorkTasks(); }
+        else if (action === "swarm") setSwarmOpen((value) => !value);
+    };
+
+    const toggleSwarmSpecialist = (id) => {
+        setSwarmSpecialists((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
+
+    const runSwarmNow = async () => {
+        if (swarmRunning) return;
+        if (!swarmGoal.trim()) { setSwarmError("Enter a goal for the swarm first."); return; }
+        if (swarmSpecialists.length === 0) { setSwarmError("Select at least one specialist."); return; }
+        setSwarmError("");
+        setSwarmResult("");
+        setSwarmRunning(true);
+        setSwarmLog([{ type: "start", text: "Starting swarm with " + swarmSpecialists.length + " specialist(s)…" }]);
+        try {
+            const complete = createSwarmComplete();
+            const result = await runSwarm({
+                goal: swarmGoal.trim(),
+                specialistIds: swarmSpecialists,
+                projectContext: swarmContext.trim(),
+                complete,
+                concurrency: swarmConcurrency,
+                maxRevisions: swarmMaxRevisions,
+                onProgress: (event) => {
+                    if (event.type === "phase") {
+                        setSwarmLog((prev) => [...prev, { type: "phase", text: "◇ " + event.phase + "…" }]);
+                    } else if (event.type === "agent-start") {
+                        setSwarmLog((prev) => [...prev, { type: "start", text: "▶ " + (event.specialistName || event.specialistId) + " (round " + event.round + ")" + (event.revision ? " · revision" : "") + "…" }]);
+                    } else if (event.type === "agent-done") {
+                        setSwarmLog((prev) => [...prev, { type: "done", text: "✔ " + (event.specialistName || event.specialistId) + " finished" + (event.round > 1 ? " (revised)" : "") + " · " + (event.chars || 0) + " chars" }]);
+                    } else if (event.type === "review") {
+                        setSwarmLog((prev) => [...prev, { type: "review", text: "🔎 Review — " + (event.hasIssues ? ("issues for: " + (event.needsRevision || []).join(", ")) : "no material issues") }]);
+                    } else if (event.type === "done") {
+                        setSwarmResult(event.final || "");
+                    }
+                },
+            });
+            setSwarmResult(result.final || "");
+            setSwarmLog((prev) => [...prev, { type: "done", text: "🏁 Swarm finished in " + result.durationMs + " ms · " + result.agents.length + " agent run(s)" }]);
+        } catch (error) {
+            setSwarmError((error && error.message) || String(error));
+            setSwarmLog((prev) => [...prev, { type: "error", text: "✖ " + ((error && error.message) || String(error)) }]);
+        } finally {
+            setSwarmRunning(false);
+        }
     };
 
     const changeQueuedTask = async (taskId, nextStatus, companionAction) => {
@@ -1065,6 +1125,33 @@ const ChatBox = ({
                 </div>
             </section>}
             {screenShareStatus && <p className={screenSharing ? "trust5-screen-share-status active" : "trust5-screen-share-status"} role="status" aria-live="polite">{screenShareStatus}</p>}
+            {swarmOpen && <section className="trust5-swarm" aria-label="Trust5 multi-agent swarm">
+                <div className="trust5-panel-heading"><strong>Multi-agent Swarm</strong><span>Manager plans → specialists run in parallel with shared context → review → revision → consolidated result</span></div>
+                <textarea rows="3" value={swarmGoal} onChange={(e) => setSwarmGoal(e.target.value)} placeholder="Describe the goal for the swarm… e.g. 'Research and draft a launch plan for Trust5, then review and test the plan'" aria-label="Swarm goal" />
+                <textarea rows="2" value={swarmContext} onChange={(e) => setSwarmContext(e.target.value)} placeholder="Optional shared context (project instructions, files, constraints) passed to every specialist…" aria-label="Shared context" />
+                <div className="trust5-swarm-specialists">
+                    {SPECIALISTS.map((specialist) => {
+                        const active = swarmSpecialists.includes(specialist.id);
+                        return (
+                            <button key={specialist.id} type="button" className={active ? "is-active" : ""} onClick={() => toggleSwarmSpecialist(specialist.id)} aria-pressed={active}>
+                                <span aria-hidden="true">{specialist.icon}</span> {specialist.name}
+                            </button>
+                        );
+                    })}
+                </div>
+                <div className="trust5-swarm-controls">
+                    <label>Concurrency <input type="number" min="1" max="8" value={swarmConcurrency} onChange={(e) => setSwarmConcurrency(Number(e.target.value) || 1)} /></label>
+                    <label>Revision rounds <input type="number" min="0" max="3" value={swarmMaxRevisions} onChange={(e) => setSwarmMaxRevisions(Number(e.target.value) || 0)} /></label>
+                </div>
+                {swarmError && <p role="alert" className="trust5-swarm-error">{swarmError}</p>}
+                <div className="trust5-panel-actions">
+                    <button type="button" onClick={runSwarmNow} disabled={swarmRunning || !swarmGoal.trim() || swarmSpecialists.length === 0}>{swarmRunning ? "Running…" : "Run swarm"}</button>
+                    <button type="button" onClick={() => setSwarmOpen(false)}>Close</button>
+                    {swarmResult && <button type="button" onClick={() => navigator.clipboard?.writeText(swarmResult).catch(() => {})}>Copy result</button>}
+                </div>
+                {swarmLog.length > 0 && <div className="trust5-swarm-log" aria-live="polite">{swarmLog.map((entry, index) => <div key={index} className={"trust5-swarm-log-line trust5-swarm-log-" + entry.type}>{entry.text}</div>)}</div>}
+                {swarmResult && <div className="trust5-swarm-result"><div className="trust5-panel-subheading">Consolidated result</div><pre>{swarmResult}</pre></div>}
+            </section>}
             {workQueueOpen && <section className="trust5-work-queue" aria-label="Trust5 work queue">
                 <div className="trust5-queue-heading"><strong>Work queue</strong><span>Local task storage</span></div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}{workQueueNotice && <p role="status">{workQueueNotice}</p>}
@@ -1248,6 +1335,7 @@ const ChatBox = ({
                             <option value="live-voice">{liveVoiceActive ? "End live voice" : "Start live voice"}</option>
                             {hasUserMessages && <option value="edit-last">Edit last prompt</option>}
                             <option value="queue">{workQueueOpen ? "Close work queue" : "Open work queue"} · {workTasks.filter((task) => ["queued", "paused", "running"].includes(task.status)).length}</option>
+                            <option value="swarm">{swarmOpen ? "Close swarm" : "Run a multi-agent swarm…"}</option>
                         </select>
                         <select
                             className="trust5-work-mode-select"

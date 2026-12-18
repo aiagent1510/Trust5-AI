@@ -16,7 +16,11 @@ const {
 const COMPATIBLE_PROVIDERS = ["openai-compatible", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
 
 test("provider registry includes core models and ten discoverable OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 15);
+    // 15 original providers + huggingface, lmstudio, llamacpp, koboldcpp, textgen
+    assert.equal(SUPPORTED_PROVIDERS.length, 20);
+    for (const extra of ["huggingface", "lmstudio", "llamacpp", "koboldcpp", "textgen"]) {
+        assert.ok(PROVIDER_DEFINITIONS[extra], "missing provider: " + extra);
+    }
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");

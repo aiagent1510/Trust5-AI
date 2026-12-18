@@ -9,6 +9,9 @@ const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiK
 import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 import { LiveVoiceClient } from "../services/voice/liveVoiceClient";
 import { GeminiLiveClient } from "../services/voice/geminiLiveClient";
+import backup from "../services/storage/backup.js";
+import { discoverModels } from "../services/ai/networkDiscovery.js";
+import usageTracker from "../services/ai/usageTracker.js";
 
 const defaults = {
     provider: "ollama",
@@ -41,6 +44,8 @@ const defaults = {
     companionBaseUrl: DEFAULT_COMPANION_URL,
     ocrEnabled: true,
     ocrLanguage: "eng",
+    swarmConcurrency: 3,
+    swarmMaxRevisions: 1,
 };
 
 const fallbackProviderNames = SUPPORTED_PROVIDERS;
@@ -75,6 +80,13 @@ export default function Options() {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
     const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [backupNotice, setBackupNotice] = useState("");
+    const [backupBusy, setBackupBusy] = useState(false);
+    const backupFileRef = useRef(null);
+    const [networkResult, setNetworkResult] = useState(null);
+    const [networkBusy, setNetworkBusy] = useState(false);
+    const [usageSummary, setUsageSummary] = useState(null);
+    const [usageResetting, setUsageResetting] = useState(false);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -215,6 +227,59 @@ export default function Options() {
             setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
         } catch (error) { setCompanionStatus("Stop-all failed · " + error.message); }
         finally { setBusy(false); }
+    };
+
+    const exportTrust5Backup = async () => {
+        setBackupBusy(true);
+        try {
+            const exported = await backup.exportBackup();
+            const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "trust5-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            setBackupNotice("Backup downloaded. It contains API keys — store it somewhere safe.");
+        } catch (error) { setBackupNotice("Export failed: " + error.message); }
+        finally { setBackupBusy(false); }
+    };
+
+    const importTrust5Backup = async (event) => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+        setBackupBusy(true);
+        try {
+            const payload = JSON.parse(await file.text());
+            const res = await backup.importBackup(payload, { mode: "replace" });
+            setBackupNotice(res.ok ? ("Backup restored (" + res.written.local + " local keys). Reload if settings look stale.") : ("Restore failed: " + res.error));
+        } catch (error) { setBackupNotice("Restore failed: not valid backup JSON (" + error.message + ")"); }
+        finally { setBackupBusy(false); }
+    };
+
+    const detectLocalModels = async () => {
+        setNetworkBusy(true);
+        setNetworkResult(null);
+        try {
+            const found = await discoverModels({ includeLan: false, timeoutMs: 3000 });
+            setNetworkResult(found || []);
+        } catch (error) { setNetworkResult({ error: error.message }); }
+        finally { setNetworkBusy(false); }
+    };
+
+    const loadUsageSummary = async () => {
+        try { setUsageSummary(await usageTracker.summarize()); }
+        catch (error) { setUsageSummary({ error: error.message }); }
+    };
+
+    const resetUsage = async () => {
+        setUsageResetting(true);
+        try { await usageTracker.reset(); setUsageSummary(null); setBackupNotice("Usage history reset."); }
+        catch (error) { setBackupNotice("Usage reset failed: " + error.message); }
+        finally { setUsageResetting(false); }
     };
 
     const updateModelProfile = (profileId, patch) => {
@@ -402,11 +467,12 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
+                    <button type="button" className={activeSettingsSection === "advanced" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("advanced")}>Advanced · Swarm &amp; Data</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "voice" ? "Voice & Memory" : "Advanced · Swarm & Data"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "voice" ? "Configure spoken responses, live voice, saved memory and response generation." : "Configure swarm defaults, export/restore backups, discover local model servers and view AI usage."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -535,6 +601,48 @@ export default function Options() {
                     <label>OCR Language(s)</label>
                     <input type="text" value={settings.ocrLanguage || "eng"} onChange={(e) => update("ocrLanguage", e.target.value)} placeholder="eng, eng+fra, eng+spa, etc." />
                     <p className="trust5-footnote">Uses Tesseract language codes (e.g., eng, eng+fra, chi_sim). Additional languages auto-download on first use (~10-20 MB each). Only applies to PDFs with little/no extractable text.</p>
+                </section>
+                </>}
+                {activeSettingsSection === "advanced" && <>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Swarm defaults</h2><p>Defaults used when you launch a multi-agent swarm from the chat panel. You can override them per run.</p></div></div>
+                    <div className="trust5-grid">
+                        <div><label>Concurrency (max parallel specialists)</label><input type="number" min="1" max="8" value={settings.swarmConcurrency || 3} onChange={(e) => update("swarmConcurrency", Number(e.target.value) || 1)} /></div>
+                        <div><label>Revision rounds per specialist</label><input type="number" min="0" max="3" value={settings.swarmMaxRevisions || 1} onChange={(e) => update("swarmMaxRevisions", Number(e.target.value) || 0)} /></div>
+                    </div>
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Data &amp; backup</h2><p>Export every setting and API key in this profile to a versioned JSON file, then restore it (or migrate an older Trust5 backup) into this profile. Replace mode wipes current data after you download a fresh backup.</p></div></div>
+                    {backupNotice && <p className="trust5-progress" role="status">{backupNotice}</p>}
+                    <div className="trust5-inline">
+                        <button type="button" className="secondary" onClick={exportTrust5Backup} disabled={backupBusy}>{backupBusy ? "Working…" : "Download backup (.json)"}</button>
+                        <button type="button" className="secondary" onClick={() => backupFileRef.current && backupFileRef.current.click()} disabled={backupBusy}>Restore from backup…</button>
+                        <input ref={backupFileRef} type="file" accept="application/json,.json" className="trust5-hidden-input" onChange={importTrust5Backup} />
+                    </div>
+                    <p className="trust5-footnote">Backups include API keys and are not encrypted beyond this browser profile. Store them offline or in encrypted storage.</p>
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Local model discovery</h2><p>Probe loopback and your local network for OpenAI-compatible model servers (Ollama, LM Studio, vLLM, llama.cpp and other local LLM servers). LAN scanning is opt-in.</p></div></div>
+                    <div className="trust5-inline">
+                        <button type="button" className="secondary" onClick={detectLocalModels} disabled={networkBusy}>{networkBusy ? "Probing…" : "Detect local models"}</button>
+                        <button type="button" className="secondary" onClick={loadUsageSummary} disabled={usageResetting}>Refresh usage</button>
+                    </div>
+                    {networkBusy && <p className="trust5-progress">Probing loopback and known ports…</p>}
+                    {Array.isArray(networkResult) && (networkResult.length === 0 ? <p className="trust5-footnote">No model servers detected on loopback. Start Ollama (http://localhost:11434) or another local server and probe again.</p> :
+                        <ul>{networkResult.map((item) => <li key={item.host + ":" + item.port}><strong>{item.name || item.host}</strong> · {item.kind || "model server"} · {item.baseUrl}{item.models && item.models.length ? " · " + item.models.slice(0, 4).join(", ") + (item.models.length > 4 ? "…" : "") : ""}</li>)}</ul>)}
+                    {networkResult && !Array.isArray(networkResult) && <p className="trust5-footnote">Discovery failed: {networkResult.error}</p>}
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>AI usage &amp; cost</h2><p>Token usage recorded per model call (including swarm agents and reviews). Local models cost $0.</p></div></div>
+                    {usageSummary ? <>
+                        <div className="trust5-grid">
+                            <div><label>Calls</label><input type="number" value={usageSummary.calls || 0} readOnly /></div>
+                            <div><label>Prompt tokens</label><input type="number" value={usageSummary.promptTokens || 0} readOnly /></div>
+                            <div><label>Completion tokens</label><input type="number" value={usageSummary.completionTokens || 0} readOnly /></div>
+                            <div><label>Estimated cost (USD)</label><input type="number" step="0.000001" value={usageSummary.cost == null ? "unknown" : (usageSummary.cost || 0)} readOnly /></div>
+                        </div>
+                        <div className="trust5-inline"><button type="button" className="danger" onClick={resetUsage} disabled={usageResetting}>{usageResetting ? "Resetting…" : "Reset usage history"}</button></div>
+                    </> : <p className="trust5-footnote">No usage recorded yet. Usage is recorded when you send messages and run swarms. <button type="button" className="secondary" onClick={loadUsageSummary}>Load usage</button></p>}
                 </section>
                 </>}
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>

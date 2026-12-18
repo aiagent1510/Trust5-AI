@@ -100,3 +100,4 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions{justify-content:stretch}
  .trust5-profile-actions button{flex:1}
 }
+.trust5-hidden-input{display:none!important}

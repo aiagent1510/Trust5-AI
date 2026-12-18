@@ -46,6 +46,7 @@ export const STORAGE_SCHEMA = {
         together: { description: "Together AI API key", defaultValue: "", sensitive: true },
         fireworks: { description: "Fireworks AI API key", defaultValue: "", sensitive: true },
         cerebras: { description: "Cerebras API key", defaultValue: "", sensitive: true },
+        huggingface: { description: "Hugging Face Inference API key", defaultValue: "", sensitive: true },
     },
 
     [StorageCategoryEnum.Preferences]: {
@@ -89,6 +90,8 @@ export const STORAGE_SCHEMA = {
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         companionBaseUrl: { description: "Local Windows Companion address", defaultValue: "http://127.0.0.1:43127", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
+        swarmConcurrency: { description: "Default max parallel agents in a multi-agent swarm run", defaultValue: 3, sensitive: false },
+        swarmMaxRevisions: { description: "Default review/revision rounds in a swarm run", defaultValue: 1, sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {
