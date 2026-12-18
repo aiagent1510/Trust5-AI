@@ -7,7 +7,7 @@ import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfile
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
-import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const defaults = {
     provider: "ollama",
@@ -74,6 +74,7 @@ export default function Options() {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
     const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [profileBackupStatus, setProfileBackupStatus] = useState("No backup operation performed yet.");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -174,8 +175,68 @@ export default function Options() {
             setKeys(saved);
             setDraftKeys({});
             setStatus("Saved. Your provider and model settings are ready.");
+            return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const backupProfile = async () => {
+        if (!(await save())) return;
+        setBusy(true);
+        setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
+        try {
+            const [preferences, apiKeys] = await Promise.all([
+                storageManager.getCategoryValues(C.Preferences),
+                storageManager.getCategoryValues(C.ApiKeys),
+            ]);
+            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys };
+            const result = await saveCompanionProfileBackup(backup);
+            setProfileBackupStatus(result.result?.saved
+                ? "Encrypted backup saved · " + (result.result.encryption || "Windows secure storage")
+                : "Backup request completed.");
+        } catch (error) {
+            setProfileBackupStatus("Backup failed: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const restoreProfile = async () => {
+        setBusy(true);
+        setProfileBackupStatus("Checking for your encrypted Trust5 backup…");
+        try {
+            const response = await loadCompanionProfileBackup();
+            const backup = response.backup;
+            if (!backup) {
+                setProfileBackupStatus("No saved profile backup was found on the paired Windows Companion.");
+                return;
+            }
+            if (!window.confirm("Restore Trust5 preferences and API keys from the encrypted Windows backup? This replaces matching settings in this Chrome profile.")) {
+                setProfileBackupStatus("Restore cancelled. Your current settings were not changed.");
+                return;
+            }
+            const [allowedPreferences, allowedApiKeys] = await Promise.all([
+                storageManager.getCategoryValues(C.Preferences),
+                storageManager.getCategoryValues(C.ApiKeys),
+            ]);
+            for (const key of Object.keys(allowedPreferences)) {
+                if (Object.prototype.hasOwnProperty.call(backup.preferences || {}, key)) {
+                    await storageManager.setValue(C.Preferences, key, backup.preferences[key]);
+                }
+            }
+            for (const key of Object.keys(allowedApiKeys)) {
+                if (Object.prototype.hasOwnProperty.call(backup.apiKeys || {}, key)) {
+                    await storageManager.setValue(C.ApiKeys, key, backup.apiKeys[key]);
+                }
+            }
+            setProfileBackupStatus("Restore complete. Reloading Trust5 settings…");
+            window.location.reload();
+        } catch (error) {
+            setProfileBackupStatus("Restore failed: " + error.message);
         } finally {
             setBusy(false);
         }
@@ -474,6 +535,7 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
+                    <button type="button" className={activeSettingsSection === "backup" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("backup")}>Backup & Restore</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
@@ -597,6 +659,16 @@ export default function Options() {
                     <p className="trust5-footnote">Only loopback addresses on this PC are accepted. Start the Companion service and set TRUST5_EXTENSION_ID to this extension's ID before pairing.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
                     <p className="trust5-progress" role="status">{companionStatus}</p>
+                </section>}
+                {activeSettingsSection === "backup" && <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save registered Trust5 preferences, model profiles, provider endpoints, system instructions, API keys and pairing credentials to the Windows Companion's separate profile vault.</p></div></div>
+                    <p className="trust5-footnote">The vault is encrypted at rest using Windows DPAPI for the current Windows user. It remains separate from Chrome storage and survives extension removal or reinstall on this Windows account. A different Windows account or PC cannot decrypt this local vault.</p>
+                    <div className="trust5-inline">
+                        <button type="button" onClick={backupProfile} disabled={busy}>Back up settings and API keys</button>
+                        <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
+                    </div>
+                    <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
+                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Conversation transcripts, Knowledge Library documents and project attachments are not included in this first profile-backup format.</p>
                 </section>}
                 {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
