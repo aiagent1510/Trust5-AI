@@ -3,6 +3,7 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
+import modelIntelligence from "./modelIntelligence.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -928,4 +929,17 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
         }
     }
     throw lastError || new Error("No eligible AI provider is available. Check your failover settings and configured API keys.");
+}
+
+
+/**
+ * Task-aware candidate ranking. Scores are based on measured model health and
+ * empirically tested capabilities, not vendor marketing labels.
+ */
+export function classifyTrust5Task(instruction, context = {}) {
+    return modelIntelligence.classifyTaskIntent(instruction, context);
+}
+
+export function rankTrust5Models(candidates, options = {}) {
+    return modelIntelligence.rankModelCandidates(candidates, options);
 }
