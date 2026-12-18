@@ -10,7 +10,7 @@ This bundle contains the Chrome extension, the local Windows Companion and the o
 4. Choose **Load unpacked** and select the `Chrome-Extension` folder.
 5. Copy the 32-character extension ID shown on the Trust5 card.
 
-Chrome requires an extracted folder for **Load unpacked**; do not select a ZIP file. For Chrome Web Store Developer Dashboard submission, upload the separate `Trust5-Chrome-Extension.zip` artifact named `trust5-chrome-webstore-upload`. Do not upload the all-in-one `trust5-installable-bundle` artifact: that is a nested installer bundle containing the extension, Windows Companion and Live Voice server. This bundle does not silently install browser extensions.
+Chrome requires an extracted folder for **Load unpacked**; do not select a ZIP file. For Chrome Web Store Developer Dashboard submission, download the `trust5-chrome-webstore-upload` artifact and upload the downloaded artifact ZIP itself; its root contains `manifest.json`. Do not upload the all-in-one `trust5-installable-bundle` artifact: that is a nested installer bundle containing the extension, Windows Companion and Live Voice server. This bundle does not silently install browser extensions.
 
 ## 2. Install the Windows Companion
 
@@ -56,7 +56,7 @@ The installer registers a scheduled task to start the Companion when you sign in
 
 ## Which download should I use?
 
-- **Chrome Web Store upload:** download the single-file artifact named `trust5-chrome-webstore-upload` and upload `Trust5-Chrome-Extension.zip` in the Chrome Web Store Developer Dashboard. The ZIP has `manifest.json` at its root.
+- **Chrome Web Store upload:** download the artifact named `trust5-chrome-webstore-upload` and upload the downloaded artifact ZIP itself in the Chrome Web Store Developer Dashboard. The artifact ZIP has `manifest.json` at its root (it is not a ZIP-inside-a-ZIP).
 - **Chrome Developer Mode / Load unpacked:** download and extract `trust5-chrome-webstore-upload`, then select the extracted folder containing `manifest.json`; alternatively use the extracted `Trust5/Chrome-Extension` folder from the all-in-one bundle.
 - **Full Windows installation:** download `trust5-installable-bundle`, extract the outer artifact ZIP, then extract `Trust5-Installer-Bundle.zip` inside it. Follow this document from the resulting `Trust5` folder.
 
