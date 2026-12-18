@@ -206,3 +206,45 @@ export async function setActiveProjectId(projectId) {
     await storageManager.setValue(StorageCategoryEnum.Preferences, "activeProjectId", target);
     return target;
 }
+
+
+export async function exportProjectData() {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([PROJECT_STORE, FILE_STORE, MEMORY_STORE], "readonly");
+        const [projects, files, memories] = await Promise.all([
+            requestToPromise(tx.objectStore(PROJECT_STORE).getAll()),
+            requestToPromise(tx.objectStore(FILE_STORE).getAll()),
+            requestToPromise(tx.objectStore(MEMORY_STORE).getAll()),
+        ]);
+        return {
+            projects: normalizeProjectList(projects),
+            files: normalizeProjectFileList(files),
+            memories: normalizeProjectMemoryList(memories),
+        };
+    } finally {
+        db.close();
+    }
+}
+
+export async function importProjectData(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid project backup.");
+    const projects = normalizeProjectList(payload.projects);
+    const projectIds = new Set(projects.map((project) => String(project.id)));
+    const files = normalizeProjectFileList(payload.files).filter((file) => projectIds.has(String(file.projectId)));
+    const memories = normalizeProjectMemoryList(payload.memories).filter((item) => projectIds.has(String(item.projectId)));
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([PROJECT_STORE, FILE_STORE, MEMORY_STORE], "readwrite");
+        const projectStore = tx.objectStore(PROJECT_STORE);
+        const fileStore = tx.objectStore(FILE_STORE);
+        const memoryStore = tx.objectStore(MEMORY_STORE);
+        projects.forEach((record) => projectStore.put(record));
+        files.forEach((record) => fileStore.put(record));
+        memories.forEach((record) => memoryStore.put(record));
+        await transactionDone(tx);
+        return { projects: projects.length, files: files.length, memories: memories.length };
+    } finally {
+        db.close();
+    }
+}
