@@ -510,6 +510,11 @@ const ChatBox = ({
 
     const applyReviewedComputerBatch = async (runTestsAfterApply = true) => {
         if (computerBatchReview.length < 2 || computerEditBusy) return;
+        if (computerBatchReview.some((proposal) => proposal.workspaceId !== computerWorkspaceId)) {
+            setComputerNotice("The selected workspace changed. Review the pending batch again before applying it.");
+            setComputerBatchReview([]);
+            return;
+        }
         const ids = computerBatchReview.map((proposal) => proposal.id);
         if (!window.confirm("Apply all " + ids.length + " reviewed file changes to this workspace? Trust5 will back up every original file and attempt to restore the whole batch if an apply step fails.")) return;
         setComputerEditBusy(true);
