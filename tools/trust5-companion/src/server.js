@@ -89,14 +89,14 @@ function createServer(options = {}) {
                 return send(res, 200, { file }, origin, extensionId);
             }
 
-            const proposalMatch = /^\\/v1\\/workspaces\\/([^/]+)\\/proposals$/.exec(req.url.split("?")[0]);
+            const proposalMatch = new RegExp("^/v1/workspaces/([^/]+)/proposals$").exec(req.url.split("?")[0]);
             if (req.method === "POST" && proposalMatch) {
                 const body = await bodyJson(req, MAX_WORKSPACE_CHANGE_BODY);
                 const workspaces = await getWorkspaces(workspaceOptions);
                 const proposal = await workspaceChanges.propose(workspaces, decodeURIComponent(proposalMatch[1]), String(body.path || ""), body.content);
                 return send(res, 202, { proposal }, origin, extensionId);
             }
-            const proposalActionMatch = /^\\/v1\\/workspace-proposals\\/([^/]+)\\/(apply|rollback|discard)$/.exec(req.url.split("?")[0]);
+            const proposalActionMatch = new RegExp("^/v1/workspace-proposals/([^/]+)/(apply|rollback|discard)$").exec(req.url.split("?")[0]);
             if (req.method === "POST" && proposalActionMatch) {
                 const action = proposalActionMatch[2];
                 const id = decodeURIComponent(proposalActionMatch[1]);
