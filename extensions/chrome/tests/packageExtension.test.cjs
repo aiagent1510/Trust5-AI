@@ -25,6 +25,22 @@ test("extension package has manifest and bundle paths at archive root", () => {
     } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
 
+test("production manifest paths match the flat webpack output layout", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../manifest.json"), "utf8"));
+    const references = [
+        ...Object.values(manifest.icons || {}),
+        manifest.options_ui?.page,
+        manifest.background?.service_worker,
+        manifest.side_panel?.default_path,
+        ...Object.values(manifest.action?.default_icon || {}),
+    ].filter(Boolean);
+    assert.ok(references.length > 0);
+    for (const file of references) {
+        assert.equal(file.startsWith("dist/"), false, "manifest path must be relative to the packaged archive root: " + file);
+        assert.equal(path.isAbsolute(file), false, "manifest path must be relative: " + file);
+    }
+});
+
 test("extension packaging is byte-for-byte reproducible for unchanged build files", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "trust5-package-repro-"));
     const dist = path.join(temp, "dist");

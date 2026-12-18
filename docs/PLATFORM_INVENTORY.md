@@ -25,7 +25,7 @@ This is a source-based inventory, not a claim of end-to-end product validation. 
 - Added and tested a bounded local Ollama code-draft flow to the legacy Companion. It stages proposals and never applies them automatically.
 - Imported the isolated `tools/trust5-companion` and `tools/github-builder` modules from the inspected main tree without replacing the existing extension or legacy Companion.
 - Ran the new Companion's test suite: **65 passed, 1 skipped** (Windows-only DPAPI test); GitHub builder policy suite: **4 passed**. The Live Voice auth test was also run against a temporary upstream change, but that change was not retained because the matching extension client/token setting is not integrated.
-- Ran the extension suite: **170 passed**; extension webpack build passed.
+- Ran the extension suite: **171 passed**; extension webpack build passed. During ZIP validation, found and corrected a real install-layout defect: the manifest used `dist/` prefixes even though packaged files are at the archive root. The generated archive now points to root-level options, background and side-panel files.
 
 ## Next integration gates
 

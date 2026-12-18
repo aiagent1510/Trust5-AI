@@ -11,7 +11,7 @@
         "512": "images/icon512.png"
     },
     "options_ui": {
-        "page": "dist/options.html",
+        "page": "options.html",
         "open_in_tab": true
     },
     "action": {
@@ -21,7 +21,7 @@
         "default_title": "Open Trust5"
     },
     "background": {
-        "service_worker": "dist/background.bundle.js",
+        "service_worker": "background.bundle.js",
         "type": "module"
     },
     "optional_host_permissions": [
@@ -39,6 +39,6 @@
         "notifications"
     ],
     "side_panel": {
-        "default_path": "dist/sidebar.html"
+        "default_path": "sidebar.html"
     }
 }
