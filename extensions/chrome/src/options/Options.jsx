@@ -177,6 +177,30 @@ export default function Options() {
             setKeys(saved);
             setDraftKeys({});
             setStatus("Saved. Your provider and model settings are ready.");
+            const companionToken = saved.companion || "";
+            if (companionToken) {
+                try {
+                    const [preferences, apiKeys, memories, projects] = await Promise.all([
+                        storageManager.getCategoryValues(C.Preferences),
+                        storageManager.getCategoryValues(C.ApiKeys),
+                        listMemories(),
+                        exportProjectData(),
+                    ]);
+                    const backupResult = await saveCompanionProfileBackup({
+                        schemaVersion: 1,
+                        exportedAt: new Date().toISOString(),
+                        preferences,
+                        apiKeys,
+                        memories,
+                        projects,
+                    });
+                    setProfileBackupStatus(backupResult.result?.saved
+                        ? "Automatic encrypted Windows backup updated."
+                        : "Settings saved locally; Windows backup response was incomplete.");
+                } catch (backupError) {
+                    setProfileBackupStatus("Settings saved locally; automatic Windows backup was not updated: " + backupError.message);
+                }
+            }
             return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
