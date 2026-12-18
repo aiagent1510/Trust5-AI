@@ -32,12 +32,12 @@ function validateProviderConfig(baseUrl, model, keyless = false) {
     let url;
     try { url = new URL(String(baseUrl || "")); } catch { throw codedError("Provider URL must be a valid HTTP(S) address.", "VALIDATION_ERROR"); }
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw codedError("Provider URL must be HTTP(S) and must not contain credentials.", "VALIDATION_ERROR");
-    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
-    const privateHost = host === "localhost" || host.endsWith(".local") || host === "::1" || /^127\\./.test(host) || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host) || /^169\\.254\\./.test(host) || /^(fc|fd|fe80:)/.test(host);
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const privateHost = host === "localhost" || host.endsWith(".local") || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host) || /^(fc|fd|fe80:)/.test(host);
     if (url.protocol === "http:" && !privateHost) throw codedError("Use HTTPS for public provider endpoints; HTTP is allowed only for local/private network model servers.", "VALIDATION_ERROR");
     const name = String(model || "").trim().slice(0, 200);
     if (!name) throw codedError("Enter an exact model ID.", "VALIDATION_ERROR");
-    return { baseUrl: url.origin + url.pathname.replace(/\\/$/, ""), model: name, keyless: !!keyless };
+    return { baseUrl: url.origin + url.pathname.replace(/\/$/, ""), model: name, keyless: !!keyless };
 }
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
