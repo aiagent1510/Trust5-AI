@@ -128,7 +128,7 @@ This is an active development build, not a production release. Implemented and c
 ## Release
 
 - Installable Chrome ZIP (manifest at archive root; load via `chrome://extensions` → Developer mode → **Load unpacked** → select `extensions/chrome/dist`, or open the ZIP directly): [releases/trust5-ai-assistant-enhanced.zip](releases/trust5-ai-assistant-enhanced.zip)
-- Direct download: https://github.com/aiagent1510/Trust5-AI/raw/v0.1.0/releases/trust5-ai-assistant-enhanced.zip (tag `v0.1.0`; the branch URL may serve a cached older ZIP until the CDN refetches)
+- Direct download: https://github.com/aiagent1510/Trust5-AI/raw/9dbfd78/releases/trust5-ai-assistant-enhanced.zip (commit `9dbfd78`; tag `v0.1.0` points to the same artifact. GitHub may serve a cached older ZIP from branch/tag URLs briefly, so the commit link is the reliable one.)
 - SHA256: `c56168bfa833deb0b9665ba7a6d61c1a3a992d7a038953f4f9822081777d4994`
 - Verified in real Chromium at this hash: content script injects (`#opensidekick-elements-container`), options (including Advanced · Swarm & Data, Provider scout & free, and Data & migrations), sidebar and background worker render with zero page errors; 98 Node tests pass.
 
