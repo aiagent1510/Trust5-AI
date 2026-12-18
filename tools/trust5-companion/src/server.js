@@ -83,7 +83,6 @@ function createServer(options = {}) {
         if (!vaultPassphrase) return;
         const saved = await portableVault.read();
         providerSecret = saved.apiKey || "";
-        if (saved.baseUrl && saved.model) providerSettings = { baseUrl: saved.baseUrl, model: saved.model, keyless: !!saved.keyless };
     })().catch((error) => { console.warn("[Trust5 Companion] Portable vault was not unlocked at startup:", error.message); vaultPassphrase = ""; portableVault.setPassphrase(""); });
     const getConfig = options.workerConfig || (() => {
         if (providerSettings?.baseUrl && providerSettings?.model) {
@@ -168,8 +167,6 @@ function createServer(options = {}) {
                 catch { portableVault.setPassphrase(""); throw codedError("Portable vault passphrase is incorrect or the vault is damaged.", "VAULT_DECRYPT_FAILED"); }
                 vaultPassphrase = passphrase;
                 providerSecret = saved.apiKey || "";
-                if (saved.baseUrl && saved.model) providerSettings = validateProviderConfig(saved.baseUrl, saved.model, saved.keyless);
-                if (providerSettings) await writeProviderSettings(providerSettings, providerConfigFile);
                 return send(res, 200, { unlocked: true, hasApiKey: !!providerSecret, vault: await portableVault.status() }, origin, extensionId);
             }
             if (req.url === "/v1/provider/lock" && req.method === "POST") {
@@ -182,7 +179,7 @@ function createServer(options = {}) {
                 if (body.apiKey !== undefined && String(body.apiKey)) {
                     if (!vaultPassphrase) throw codedError("Unlock the portable vault before saving an API key.", "VAULT_LOCKED");
                     providerSecret = String(body.apiKey).slice(0, 1000);
-                    await portableVault.write({ ...next, apiKey: providerSecret });
+                    await portableVault.write({ apiKey: providerSecret });
                 }
                 providerSettings = next;
                 await writeProviderSettings(providerSettings, providerConfigFile);
@@ -210,8 +207,6 @@ function createServer(options = {}) {
                 await portableVault.importEncrypted(body.encryptedVault);
                 const saved = await portableVault.read();
                 providerSecret = saved.apiKey || "";
-                if (saved.baseUrl && saved.model) providerSettings = validateProviderConfig(saved.baseUrl, saved.model, saved.keyless);
-                if (providerSettings) await writeProviderSettings(providerSettings, providerConfigFile);
                 return send(res, 200, { restored: true, hasApiKey: !!providerSecret }, origin, extensionId);
             }
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
