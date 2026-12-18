@@ -35,6 +35,8 @@ const DEFAULTS = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
+    autoModelRouting: false,
+    modelIntelligenceResults: [],
 };
 
 const trimSlash = (value) => String(value || "").replace(/\/+$/, "");
@@ -85,7 +87,7 @@ function normalizeMessages(messages, systemPrompt) {
 
 export async function getProviderSettings() {
     const [
-        provider, model, profiles, activeId, autoFailover, fallbackProviders,
+        provider, model, profiles, activeId, autoFailover, fallbackProviders, autoModelRouting, modelIntelligenceResults,
         allowCloudFallback, embeddingModel, ollamaBaseUrl, openaiBaseUrl,
         openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
         systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
@@ -93,7 +95,7 @@ export async function getProviderSettings() {
     ] = await Promise.all([
         preference("provider"), preference("model"), preference("modelProfiles"),
         preference("activeModelProfileId"), preference("autoFailover"),
-        preference("fallbackProviders"), preference("allowCloudFallback"),
+        preference("fallbackProviders"), preference("autoModelRouting"), preference("modelIntelligenceResults"), preference("allowCloudFallback"),
         preference("embeddingModel"), preference("ollamaBaseUrl"),
         preference("openaiBaseUrl"), preference("openaiModel"),
         preference("anthropicModel"), preference("geminiModel"),
@@ -107,6 +109,8 @@ export async function getProviderSettings() {
         provider,
         model,
         autoFailover,
+        autoModelRouting: autoModelRouting === true,
+        modelIntelligenceResults: Array.isArray(modelIntelligenceResults) ? modelIntelligenceResults : [],
         fallbackProviders,
         allowCloudFallback,
         embeddingModel,
@@ -848,14 +852,40 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
 
 /** Stream assistant output with optional automatic provider failover. */
 export async function chatCompletionStream(messages, onChunk = () => {}, overrides = {}) {
-    const settings = await getProviderSettings();
-    const primary = overrides.provider || settings.provider;
+    let settings = await getProviderSettings();
     const systemPrompt = overrides.systemPrompt || settings.systemPrompt;
     const history = normalizeMessages(messages, systemPrompt);
+    const hasImages = hasImageAttachments(history);
+    const originalProvider = overrides.provider || settings.provider;
+    // Auto-routing is opt-in, text-only, and uses only previously tested profiles.
+    // Screenshots are deliberately never routed to a different provider.
+    if (!overrides.provider && settings.autoModelRouting === true && !hasImages) {
+        const latestUserText = [...history].reverse().find((message) => message.role === "user")?.content || "";
+        const task = modelIntelligence.classifyTaskIntent(latestUserText);
+        const ranked = modelIntelligence.rankModelCandidates(settings.modelIntelligenceResults, {
+            requiredCapabilities: ["text"],
+            taskType: task.type,
+            preferLocal: true,
+        });
+        const localOnly = settings.provider === "ollama" && settings.allowCloudFallback !== true;
+        const preferred = ranked.find((candidate) => candidate.eligible && (!localOnly || candidate.local));
+        const selectedProfile = preferred && (settings.modelProfiles || []).find((profile) => profile?.id === preferred.id);
+        if (selectedProfile) {
+            try {
+                const normalized = normalizeModelProfile(selectedProfile);
+                if (normalized.id !== settings.activeModelProfileId) {
+                    settings = applyModelProfile(settings, normalized);
+                    if (typeof overrides.onProviderSwitch === "function") {
+                        overrides.onProviderSwitch({ from: originalProvider, to: normalized.provider, reason: "best previously tested model for this task" });
+                    }
+                }
+            } catch (_) { /* Keep the user's active profile if a saved candidate is no longer valid. */ }
+        }
+    }
+    const primary = overrides.provider || settings.provider;
     const temperature = Number.isFinite(settings.temperature) ? settings.temperature : 0.7;
     const maxTokens = Number.isFinite(settings.maxTokens) ? settings.maxTokens : 4096;
     const configuredBackups = Array.isArray(settings.fallbackProviders) ? settings.fallbackProviders : [];
-    const hasImages = hasImageAttachments(history);
     // Never forward a screen capture to a secondary provider without a separate explicit choice.
     const enabled = settings.autoFailover === true && overrides.disableFailover !== true && !hasImages;
     const allowCloud = settings.allowCloudFallback === true;

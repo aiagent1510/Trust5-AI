@@ -14,6 +14,7 @@ const defaults = {
     activeModelProfileId: "",
     modelProfileCapabilities: {},
     autoFailover: false,
+    autoModelRouting: false,
     fallbackProviders: [],
     allowCloudFallback: false,
     model: "gemma4:e4b",
@@ -518,6 +519,8 @@ export default function Options() {
                         </div>)}
                     </div>}
                     <p className="trust5-footnote">Ranking is based on observed tests, not model marketing claims. It does not change your active model automatically. Save provider keys first; profiles without valid credentials will be marked unavailable.</p>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.autoModelRouting} onChange={(event) => update("autoModelRouting", event.target.checked)} /> Automatically choose the best previously tested model for each text request</label>
+                    <p className="trust5-footnote">Automatic routing is off by default. It only uses saved test results and configured profiles; it will not send screen captures to another model. When Ollama is active, cloud routing stays blocked unless you explicitly enable cloud fallback.</p>
                 </section>
                 <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup profile when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
