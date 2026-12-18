@@ -30,7 +30,7 @@ Set `TRUST5_WORKSPACE_ROOTS` to one or more explicitly approved folders, separat
 The authenticated `POST /v1/maintenance/run` endpoint supports only `tests`, `build` and `audit`. It runs the corresponding fixed npm command in the selected approved workspace root, with a 3-minute timeout and bounded, secret-redacted output. It does not accept arbitrary commands or arguments. The user must trigger each check; package scripts are project code and should be reviewed before running them. This is a diagnostic runner, not automatic self-modification or deployment.
 
 ## Security and current scope
-Use a random bearer token of at least 32 characters and pair only the exact Chrome extension ID through `TRUST5_EXTENSION_ID`. The Companion is bound to loopback and should not be exposed to other devices. The configured AI endpoint is an explicit administrator setting; credentials belong in `TRUST5_AI_API_KEY`, never in the URL.
+Use a random bearer token of at least 32 characters and pair only the exact Chrome extension ID through `TRUST5_EXTENSION_ID`. The Companion is bound to loopback and should not be exposed to other devices. The configured AI endpoint is an explicit administrator setting; credentials should be saved through the portable AES-256-GCM provider vault; environment variables remain an optional administrator-managed fallback. Never put credentials in the endpoint URL.
 
 This version executes bounded **text, Build and Swarm** tasks through an OpenAI-compatible chat-completions API and limited tool calls for configured workspace access, staged edits, fixed project checks and an active desktop session. It does not run arbitrary shell commands, create/delete files, browse authenticated sites, or perform account/financial actions. Desktop input is limited to a visible, time-limited user-started session with a fixed key allowlist and explicit Stop control. File edits are restricted to staged changes with preview, explicit apply and backup rollback. Workspace access is limited to configured roots. Agents can read safe text/source files and stage replacement proposals; only a separately confirmed apply operation changes an existing file. It is not a 24/7 guarantee: Windows, the Companion and the model endpoint must remain available. The Chrome browser agent can call the Windows desktop tool only while the user-started 10-minute session is active. It can capture a desktop screenshot and send bounded keyboard/mouse input. Copilot mode cannot execute Windows desktop actions; stopping the agent or Stop All ends the session.
 
@@ -41,3 +41,17 @@ Optional unattended queue processing: the Windows startup installer asks whether
 ## Encrypted profile backup
 
 When paired with the Windows Companion, open **Settings → Backup & Restore** and choose **Back up settings and API keys**. Trust5 saves registered Preferences, API Keys and User Data (including chat history and pinned prompts), saved Memory notes, Projects, project instructions, project text attachments, shared project notes and the Knowledge Library's indexed documents, chunks and available embeddings to a separate local vault. The vault is protected at rest with Windows DPAPI using the current Windows user; there is no plaintext fallback. Use **Restore from Windows backup** after reinstalling the extension, then confirm the restore. The vault is tied to the same Windows user profile and cannot be decrypted by another Windows account or a different PC. Conversation transcripts and the separate Knowledge Library index are not part of this backup yet. The vault is stored under `%USERPROFILE%\\.trust5-companion\\profile.vault`; do not delete that directory if you want to keep the backup.
+
+## Portable provider configuration and credentials
+
+The authenticated provider API lets the Trust5 extension or another paired local UI configure the Companion without putting secrets in provider settings files:
+
+- `GET /v1/provider` — current endpoint/model, configuration status and vault state.
+- `PUT /v1/provider` — save the OpenAI-compatible endpoint, exact model ID and keyless setting. A supplied API key is encrypted only after the portable vault has been unlocked.
+- `POST /v1/provider/unlock` / `POST /v1/provider/lock` — unlock or clear the in-memory passphrase.
+- `POST /v1/providers/models` — discover live model IDs from the configured `/models` endpoint.
+- `GET /v1/provider/vault/export` / `PUT /v1/provider/vault/import` — transfer the encrypted vault between authorised PCs.
+
+The provider endpoint and model ID are stored in `provider.json`; API keys are stored separately in `provider.vault.json` using AES-256-GCM with a scrypt-derived key. The passphrase is not persisted by the Companion. Public HTTP provider endpoints are rejected; use HTTPS for public services. HTTP remains available for local/private-network Ollama and LM Studio endpoints. Keyless endpoints omit the Authorization header.
+
+The portable provider vault is distinct from the existing Windows DPAPI profile backup. The portable vault can be moved to another authorised PC with its passphrase; the DPAPI profile backup remains bound to the same Windows user.
