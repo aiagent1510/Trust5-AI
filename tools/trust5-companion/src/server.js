@@ -1,19 +1,13 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { listTasks, addTask, changeTask, stopAll } = require("./store");
-
+const { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
+const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
-
-function codedError(message, code) {
-    const error = new Error(message);
-    error.code = code;
-    return error;
-}
-
+function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
     if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
@@ -28,8 +22,7 @@ function authorized(req, token = TOKEN) {
     if (!token || token.length < 32) return false;
     const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
     if (!match) return false;
-    const supplied = Buffer.from(match[1]);
-    const expected = Buffer.from(token);
+    const supplied = Buffer.from(match[1]); const expected = Buffer.from(token);
     return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 }
 async function bodyJson(req) {
@@ -46,7 +39,9 @@ async function bodyJson(req) {
 function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
-    const store = options.store || { listTasks, addTask, changeTask, stopAll };
+    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
+    const worker = options.worker || createTaskWorker({ store, workerConfig: options.workerConfig, executeTask: options.executeTask, pollMs: options.pollMs });
+    const getConfig = options.workerConfig || getWorkerConfig;
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
@@ -60,12 +55,27 @@ function createServer(options = {}) {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.1.1", runtime: process.platform, authenticated: !!token, queue, capabilities: ["persistent-queue", "task-control", "stop-all"], taskExecution: "not-implemented", alwaysOnWorker: false }, origin, extensionId);
+                let configured = false;
+                try { configured = !!getConfig(); } catch {}
+                return send(res, 200, { ok: true, service: "trust5-companion", version: "0.2.1", runtime: process.platform, authenticated: !!token, queue,
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-text-worker"],
+                    taskExecution: "openai-compatible-text-only", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
-            if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
+            if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "POST") return send(res, 202, { task: await store.addTask(await bodyJson(req)) }, origin, extensionId);
-            if (req.url === "/v1/stop-all" && req.method === "POST") return send(res, 200, { paused: await store.stopAll() }, origin, extensionId);
+            if (req.url === "/v1/worker/status" && req.method === "GET") return send(res, 200, { worker: worker.status() }, origin, extensionId);
+            if (req.url === "/v1/worker/start" && req.method === "POST") {
+                let config;
+                try { config = getConfig(); } catch (error) { return send(res, 400, { error: "invalid_worker_config", message: error.message }, origin, extensionId); }
+                if (!config) return send(res, 409, { error: "worker_not_configured" }, origin, extensionId);
+                return send(res, 202, { worker: worker.start() }, origin, extensionId);
+            }
+            if (req.url === "/v1/worker/stop" && req.method === "POST") return send(res, 200, { worker: await worker.stop() }, origin, extensionId);
+            if (req.url === "/v1/stop-all" && req.method === "POST") {
+                await worker.stop();
+                return send(res, 200, { paused: await store.stopAll(), worker: worker.status() }, origin, extensionId);
+            }
             const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
             if (match && req.method === "POST") {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
@@ -73,31 +83,16 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR"
-                ? 400
-                : error.code === "BODY_TOO_LARGE"
-                  ? 413
-                  : error.code === "CONFLICT"
-                    ? 409
-                    : 500;
-            if (status === 500) {
-                console.error("[Trust5 Companion] Request failed:", error);
-                return send(res, status, { error: "internal_server_error" }, origin, extensionId);
-            }
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" ? 413 : error.code === "CONFLICT" ? 409 : 500;
+            if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
     });
-    if (typeof store.recoverInterruptedTasks === "function") {
-        server.on("listening", () => store.recoverInterruptedTasks().catch((error) => console.error("[Trust5 Companion] Queue recovery failed:", error)));
-    }
+    if (typeof store.recoverInterruptedTasks === "function") server.on("listening", () => store.recoverInterruptedTasks().catch((error) => console.error("[Trust5 Companion] Queue recovery failed:", error)));
     return server;
 }
 if (require.main === module) {
-    if (!TOKEN || TOKEN.length < 32) {
-        console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters.");
-        process.exitCode = 1;
-    } else {
-        createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
-    }
+    if (!TOKEN || TOKEN.length < 32) { console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters."); process.exitCode = 1; }
+    else createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
 }
 module.exports = { createServer, authorized, bodyJson };

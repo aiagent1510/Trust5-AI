@@ -1,33 +1,28 @@
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1";
 const MAX_OUTPUT = 24000;
-
 function getWorkerConfig(env = process.env) {
     const baseUrl = env.TRUST5_AI_BASE_URL || DEFAULT_BASE_URL;
     const model = env.TRUST5_AI_MODEL || "";
     const apiKey = env.TRUST5_AI_API_KEY || "ollama";
     if (!model) return null;
-    const url = new URL(baseUrl);
+    let url;
+    try { url = new URL(baseUrl); } catch { throw new Error("AI endpoint must be a valid URL."); }
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("AI endpoint must use HTTP or HTTPS.");
     if (url.username || url.password) throw new Error("Do not put credentials in the AI endpoint URL; use TRUST5_AI_API_KEY.");
-    return { baseUrl: url.origin + url.pathname.replace(/\\/$/, ""), model, apiKey };
+    return { baseUrl: url.origin + url.pathname.replace(/\/$/, ""), model, apiKey };
 }
-
 async function executeTextTask(task, options = {}) {
     const config = options.config || getWorkerConfig(options.env || process.env);
     if (!config) throw new Error("AI worker is not configured. Set TRUST5_AI_MODEL and TRUST5_AI_BASE_URL.");
     const fetchImpl = options.fetch || fetch;
-    const response = await fetchImpl(config.baseUrl.replace(/\\/$/, "") + "/chat/completions", {
+    const response = await fetchImpl(config.baseUrl.replace(/\/$/, "") + "/chat/completions", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Bearer " + config.apiKey },
-        body: JSON.stringify({
-            model: config.model,
-            temperature: 0.2,
-            messages: [
-                { role: "system", content: "You are the Trust5 task worker. Complete the user's requested text/research/planning task and return a concise, useful result. You cannot access the user's computer, files, browser, accounts, or execute commands. Never claim to have performed actions outside this response." },
-                { role: "user", content: String(task.instruction || "").slice(0, 12000) }
-            ]
-        }),
-        signal: options.signal
+        body: JSON.stringify({ model: config.model, temperature: 0.2, messages: [
+            { role: "system", content: "You are the Trust5 task worker. Complete the user's requested text, research or planning task and return a useful result. You cannot access the user's computer, files, browser, accounts or execute commands. Never claim to have performed actions outside this response." },
+            { role: "user", content: String(task.instruction || "").slice(0, 12000) }
+        ] }),
+        signal: options.signal || AbortSignal.timeout(120000)
     });
     if (!response.ok) throw new Error("AI provider returned HTTP " + response.status + ".");
     const data = await response.json();
@@ -35,5 +30,63 @@ async function executeTextTask(task, options = {}) {
     if (typeof content !== "string" || !content.trim()) throw new Error("AI provider returned no task result.");
     return content.trim().slice(0, MAX_OUTPUT);
 }
-
-module.exports = { getWorkerConfig, executeTextTask };
+function createTaskWorker(options = {}) {
+    const store = options.store;
+    const getConfig = options.workerConfig || getWorkerConfig;
+    const execute = options.executeTask || executeTextTask;
+    const pollMs = options.pollMs ?? 1000;
+    let running = false;
+    let busy = false;
+    let timer = null;
+    let loopPromise = null;
+    let lastError = null;
+    let lastStartedAt = null;
+    let lastCompletedAt = null;
+    function status() {
+        let configured = false;
+        try { configured = !!getConfig(); } catch (error) { lastError = error.message; }
+        return { running, busy, configured, state: !running ? "stopped" : busy ? "working" : "idle", lastError, lastStartedAt, lastCompletedAt };
+    }
+    function schedule() {
+        if (!running || timer) return;
+        timer = setTimeout(() => { timer = null; void pump(); }, pollMs);
+    }
+    async function pump() {
+        if (!running || busy) return;
+        busy = true;
+        loopPromise = (async () => {
+            try {
+                const task = await store.claimNextTask();
+                if (task && running) {
+                    lastStartedAt = new Date().toISOString();
+                    try {
+                        const result = await execute(task, { config: getConfig() });
+                        await store.finishTask(task.id, result);
+                        lastCompletedAt = new Date().toISOString();
+                        lastError = null;
+                    } catch (error) {
+                        lastError = error.message || "Task execution failed.";
+                        await store.failTask(task.id, error);
+                    }
+                }
+            } catch (error) { lastError = error.message || "Worker error."; }
+            finally {
+                busy = false;
+                loopPromise = null;
+                if (running) schedule();
+            }
+        })();
+        return loopPromise;
+    }
+    return {
+        start() { if (!running) { running = true; void pump(); } return status(); },
+        async stop() {
+            running = false;
+            if (timer) { clearTimeout(timer); timer = null; }
+            if (loopPromise) await loopPromise;
+            return status();
+        },
+        status
+    };
+}
+module.exports = { getWorkerConfig, executeTextTask, createTaskWorker };

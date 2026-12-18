@@ -12,7 +12,6 @@ function codedError(message, code) {
     error.code = code;
     return error;
 }
-
 async function ensureData() {
     await fs.mkdir(getDataDir(), { recursive: true, mode: 0o700 });
 }
@@ -46,18 +45,11 @@ async function addTask(input) {
     if (existing) return existing;
     const now = Date.now();
     const task = {
-        id: input.id,
-        instruction: input.instruction.trim(),
-        status: "queued",
+        id: input.id, instruction: input.instruction.trim(), status: "queued",
         priority: Number.isInteger(input.priority) ? Math.max(0, Math.min(5, input.priority)) : 2,
-        approvalPolicy: "ask-for-consequential-actions",
-        progress: 0,
-        attempts: 0,
-        maxAttempts: 2,
-        createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now,
-        updatedAt: now,
-        lastError: null,
-        logs: [{ at: now, event: "accepted" }]
+        approvalPolicy: "ask-for-consequential-actions", progress: 0, attempts: 0, maxAttempts: 2,
+        createdAt: Number.isFinite(input.createdAt) ? input.createdAt : now, updatedAt: now,
+        lastError: null, result: null, logs: [{ at: now, event: "accepted" }]
     };
     await writeTasks([...tasks, task]);
     return task;
@@ -93,4 +85,60 @@ async function stopAll() {
     await writeTasks(next);
     return stopped;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll };
+async function mutateTask(id, mutate) {
+    const tasks = await readTasks();
+    const index = tasks.findIndex((task) => task.id === id);
+    if (index < 0) return null;
+    const current = tasks[index];
+    const updated = mutate(current);
+    if (!updated) return current;
+    tasks[index] = updated;
+    await writeTasks(tasks);
+    return updated;
+}
+async function claimNextTask() {
+    const tasks = await readTasks();
+    const next = tasks.filter((task) => task.status === "queued")
+        .sort((a, b) => b.priority - a.priority || a.createdAt - b.createdAt)[0];
+    if (!next) return null;
+    const now = Date.now();
+    const claimed = { ...next, status: "running", attempts: (next.attempts || 0) + 1, updatedAt: now,
+        logs: [...(next.logs || []), { at: now, event: "worker-claimed" }].slice(-100) };
+    const index = tasks.findIndex((task) => task.id === next.id);
+    tasks[index] = claimed;
+    await writeTasks(tasks);
+    return claimed;
+}
+async function finishTask(id, result) {
+    return mutateTask(id, (task) => {
+        if (task.status !== "running") return null;
+        const now = Date.now();
+        return { ...task, status: "completed", result: String(result || "").slice(0, 24000), progress: 100,
+            completedAt: now, updatedAt: now, lastError: null,
+            logs: [...(task.logs || []), { at: now, event: "worker-completed" }].slice(-100) };
+    });
+}
+async function failTask(id, error) {
+    return mutateTask(id, (task) => {
+        if (task.status !== "running") return null;
+        const now = Date.now();
+        const retry = (task.attempts || 0) < (task.maxAttempts || 2);
+        const message = String(error?.message || error || "Task failed").slice(0, 500);
+        return { ...task, status: retry ? "queued" : "failed", lastError: message, updatedAt: now,
+            logs: [...(task.logs || []), { at: now, event: retry ? "worker-retry" : "worker-failed", message }].slice(-100) };
+    });
+}
+async function recoverInterruptedTasks() {
+    const tasks = await readTasks();
+    const now = Date.now();
+    let recovered = 0;
+    const next = tasks.map((task) => {
+        if (task.status !== "running") return task;
+        recovered++;
+        return { ...task, status: "queued", updatedAt: now, lastError: "Recovered after Companion restarted.",
+            logs: [...(task.logs || []), { at: now, event: "recovered-after-restart" }].slice(-100) };
+    });
+    if (recovered) await writeTasks(next);
+    return recovered;
+}
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, finishTask, failTask, recoverInterruptedTasks };
