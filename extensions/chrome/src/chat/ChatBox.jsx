@@ -17,7 +17,7 @@ import { getActiveProjectId, listProjects, listProjectFiles } from "../services/
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
-import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, controlWorkspaceProposal } from "../services/work/companionClient";
+import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, controlWorkspaceProposal } from "../services/work/companionClient";
 import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
 const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
 const MAX_IMAGE_TOTAL_BYTES = 4_000_000;
@@ -194,6 +194,15 @@ const ChatBox = ({
             await refreshWorkspace();
             setWorkspaceReview(await getWorkspaceProposal(id));
         } catch (error) { setWorkspaceStatus("Workspace action failed: " + error.message); }
+        finally { setTaskBusy(false); }
+    };
+
+    const controlCompanionWorker = async (action) => {
+        setTaskBusy(true);
+        try {
+            if (action === "start") await startCompanionWorker(); else await stopCompanionWorker();
+            await refreshCompanion();
+        } catch (error) { setCompanionError(error.message); }
         finally { setTaskBusy(false); }
     };
 
@@ -593,8 +602,8 @@ const ChatBox = ({
                 {memoryEntries.length === 0 ? <p>No saved notes yet. Add only information you want Trust5 to reuse.</p> : <ul>{memoryEntries.map((item) => <li key={item.id}><span><strong>{item.label}</strong><small>{item.content}</small></span><button type="button" onClick={() => removeMemoryNote(item.id)} title="Delete memory note">Delete</button></li>)}</ul>}
             </div>}
             {tasksOpen && <section className="trust5-tasks-panel" aria-label="Local companion tasks">
-                <div className="trust5-knowledge-heading"><strong>Local background tasks</strong><button type="button" onClick={refreshCompanion} disabled={taskBusy}>Refresh</button></div>
-                <p className="trust5-task-privacy">The paired companion keeps working through its persistent queue while the companion process and your PC are running, even when this panel closes. Team mode runs a planner, worker and reviewer conversation on your local model with one bounded review pass. No shell, browser, network or external-action tools are available.</p>
+                <div className="trust5-knowledge-heading"><strong>Local background tasks</strong><div className="trust5-inline">{companionHealth?.platformCompanion && (companionHealth.worker?.running ? <button type="button" className="secondary" onClick={() => controlCompanionWorker("stop")} disabled={taskBusy}>Stop Platform worker</button> : <button type="button" onClick={() => controlCompanionWorker("start")} disabled={taskBusy}>Start Platform worker</button>)}<button type="button" onClick={refreshCompanion} disabled={taskBusy}>Refresh</button></div></div>
+                <p className="trust5-task-privacy">{companionHealth?.platformCompanion ? "Platform tasks use a persistent queue and the configured OpenAI-compatible model. Start its worker here; work continues while the Companion host and model endpoint are available, even when this panel closes. Swarm runs specialist passes and manager synthesis. Workspace review and maintenance controls are being integrated separately." : "The paired legacy companion keeps working through its persistent queue while the process and PC are running. Team mode uses planner, worker and reviewer roles on its local model. No shell, browser, network or external-action tools are available."}</p>
                 <details className="trust5-workspace-proposals"><summary>Scoped code workspace · review and rollback</summary>
                     <p>Only the Companion’s explicitly configured project root is visible. Trust5 will not change a file until you review the old/new text and approve that specific proposal. Every approved change has a backup and guarded rollback. No shell commands, tests or builds run automatically.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={refreshWorkspace}>Refresh workspace</button><span role="status">{workspaceStatus}</span></div>

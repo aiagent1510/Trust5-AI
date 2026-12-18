@@ -66,6 +66,7 @@ const defaults = {
     growthInsightsEnabled: false,
     chatRetentionDays: 0,
     companionBaseUrl: "http://127.0.0.1:3216",
+    companionApiMode: "legacy",
     sitePermissionMode: "any",
     allowedSites: []
 };
@@ -285,6 +286,14 @@ export default function Options() {
     }, []);
 
     const update = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
+    const updateCompanionMode = (mode) => setSettings((current) => ({
+        ...current,
+        companionApiMode: mode,
+        ...(mode === "platform" ? { profileSyncEnabled: false } : {}),
+        companionBaseUrl: ["http://127.0.0.1:3216", "http://127.0.0.1:43127"].includes(current.companionBaseUrl)
+            ? (mode === "platform" ? "http://127.0.0.1:43127" : "http://127.0.0.1:3216")
+            : current.companionBaseUrl,
+    }));
 
     const updateModelProfile = (id, patch) => setModelProfiles((current) => current.map((profile) => profile.id === id ? { ...profile, ...patch } : profile));
     const selectModelProfile = async (profile) => {
@@ -523,7 +532,9 @@ export default function Options() {
             const saved = await save();
             if (!saved) { setCompanionStatus("Save settings and the pairing token before connecting."); return; }
             const health = await getCompanionHealth();
-            setCompanionStatus("Companion connected. " + (health.executorConfigured ? "Local worker is configured. " : "Pairing works; configure a local Ollama model for Companion tasks. ") + (health.workspaceEnabled ? "Scoped code proposal/review/rollback is enabled." : "Code workspace is disabled until TRUST5_WORKSPACE_ROOT is configured."));
+            setCompanionStatus(health.platformCompanion
+                ? "Trust5 Platform Companion connected. " + (health.executorConfigured ? "The configured OpenAI-compatible worker is ready; queued tasks persist while the host is available." : "Pairing works; configure its AI model endpoint before starting the worker.")
+                : "Legacy Companion connected. " + (health.executorConfigured ? "Local worker is configured. " : "Pairing works; configure a local Ollama model for Companion tasks. ") + (health.workspaceEnabled ? "Scoped code proposal/review/rollback is enabled." : "Code workspace is disabled until TRUST5_WORKSPACE_ROOT is configured."));
         } catch (error) { setCompanionStatus("Companion connection failed: " + error.message); }
     };
 
@@ -1268,11 +1279,14 @@ export default function Options() {
                 <section id="keys" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Local companion pairing</h2><p>Model API keys are configured beside each provider and model. This section is only for pairing the optional local companion service.</p></div></div>
                     {keyFields.filter((field) => field.key === "companion_token").map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
-                    <label>Local Companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:3216" />
+                    <label>Companion implementation</label><select value={settings.companionApiMode === "platform" ? "platform" : "legacy"} onChange={(event) => updateCompanionMode(event.target.value)}><option value="legacy">Legacy local Companion · port 3216 · Ollama tasks and encrypted snapshot sync</option><option value="platform">Trust5 Platform Companion · port 43127 · persistent queue, Build and Swarm</option></select>
+                    <label>Local Companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder={settings.companionApiMode === "platform" ? "http://127.0.0.1:43127" : "http://127.0.0.1:3216"} />
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={pairAndVerifyCompanion} disabled={busy}>Save, authorize & test Companion</button><span role="status">{companionStatus}</span></div>
-                    <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
-                    <p className="trust5-footnote">The Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={restoreProfileSync} disabled={!keys.companion_token}>Restore encrypted snapshot from Companion</button></div>
+                    {settings.companionApiMode !== "platform" ? <>
+                        <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
+                        <p className="trust5-footnote">The Legacy Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={restoreProfileSync} disabled={!keys.companion_token}>Restore encrypted snapshot from Companion</button></div>
+                    </> : <p className="trust5-footnote">Legacy encrypted snapshot sync is unavailable in Platform mode. The Platform Companion has a separate DPAPI profile vault; extension backup/restore integration is not yet connected. Existing browser settings are not changed by selecting this mode.</p>}
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>

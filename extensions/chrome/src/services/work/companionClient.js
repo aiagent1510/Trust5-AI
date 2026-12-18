@@ -1,7 +1,9 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum } from "../storage/enums";
 import companionPermission from "./companionPermission.cjs";
+import companionProtocol from "./companionProtocol.cjs";
 const { requestCompanionHostPermission } = companionPermission;
+const { createPlatformRequest, normalizePlatformResponse } = companionProtocol;
 export { requestCompanionHostPermission };
 
 const DEFAULT_URL = "http://127.0.0.1:3216";
@@ -15,17 +17,21 @@ async function connection() {
     }
     const token = await storageManager.getValue(StorageCategoryEnum.ApiKeys, "companion_token");
     if (!token) throw new Error("Pair the companion in Trust5 settings by saving its pairing token.");
-    return { base: url.toString().replace(/\/$/, ""), token };
+    const apiMode = await storageManager.getValue(StorageCategoryEnum.Preferences, "companionApiMode");
+    return { base: url.toString().replace(/\/$/, ""), token, apiMode: apiMode === "platform" ? "platform" : "legacy" };
 }
 
 async function request(path, { method = "GET", body } = {}) {
-    const { base, token } = await connection();
+    const { base, token, apiMode } = await connection();
+    const platformRequest = apiMode === "platform" ? createPlatformRequest(path, method, body) : null;
+    const route = platformRequest?.route || path;
+    const payload = platformRequest ? platformRequest.body : body;
     let response;
     try {
-        response = await fetch(base + path, {
+        response = await fetch(base + route, {
             method,
-            headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
-            ...(body ? { body: JSON.stringify(body) } : {}),
+            headers: { Authorization: "Bearer " + token, ...(payload ? { "Content-Type": "application/json" } : {}) },
+            ...(payload ? { body: JSON.stringify(payload) } : {}),
         });
     } catch (error) {
         throw new Error("Cannot reach the local companion. Check that it is running and paired with this extension origin.");
@@ -33,7 +39,7 @@ async function request(path, { method = "GET", body } = {}) {
     let data = {};
     try { data = await response.json(); } catch (_) { /* keep an empty response */ }
     if (!response.ok) throw new Error(data.error || "Companion request failed with HTTP " + response.status + ".");
-    return data;
+    return platformRequest ? normalizePlatformResponse(platformRequest, data) : data;
 }
 
 export const getCompanionHealth = () => request("/health");
@@ -51,6 +57,9 @@ export const controlWorkspaceProposal = (proposalId, action) => {
 };
 export const putCompanionProfileSnapshot = (snapshot) => request("/profile-sync", { method: "PUT", body: snapshot });
 export const listCompanionTasks = () => request("/tasks");
+export const getCompanionWorkerStatus = () => request("/worker/status");
+export const startCompanionWorker = () => request("/worker/start", { method: "POST", body: {} });
+export const stopCompanionWorker = () => request("/worker/stop", { method: "POST", body: {} });
 export const enqueueCompanionTask = (instruction, priority = 2, mode = "focused") => request("/tasks", { method: "POST", body: { instruction, priority, mode } });
 export const controlCompanionTask = (taskId, action) => {
     if (!["pause", "resume", "stop"].includes(action)) throw new Error("Unsupported companion task control.");
