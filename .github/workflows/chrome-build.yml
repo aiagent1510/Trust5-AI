@@ -58,13 +58,13 @@ jobs:
           }
           console.log('Manifest V3 package verified:', required.length, 'referenced files');
           NODE
-          (cd extensions/chrome/dist && zip -qr "$GITHUB_WORKSPACE/Trust5-Chrome-Extension.zip" .)
-          unzip -t Trust5-Chrome-Extension.zip
       - name: Upload Chrome Web Store ZIP
         uses: actions/upload-artifact@v5
         with:
           name: trust5-chrome-webstore-upload
-          path: Trust5-Chrome-Extension.zip
+          # Upload the built directory, not a ZIP file. Actions creates one
+          # artifact ZIP whose root contains manifest.json (no nested ZIP).
+          path: extensions/chrome/dist/
           if-no-files-found: error
       - name: Assemble installable Trust5 bundle
         run: |
