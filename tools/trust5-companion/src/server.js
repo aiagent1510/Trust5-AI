@@ -101,7 +101,7 @@ function createServer(options = {}) {
                 return send(res, 200, { backup: await profileVault.read(), status: await profileVault.status() }, origin, extensionId);
             }
             if (req.url === "/v1/profile-backup" && req.method === "PUT") {
-                const body = await bodyJson(req, 10 * 1024 * 1024 + 4096);
+                const body = await bodyJson(req, 50 * 1024 * 1024 + 4096);
                 const result = await profileVault.write(body.backup);
                 return send(res, 200, { result }, origin, extensionId);
             }
