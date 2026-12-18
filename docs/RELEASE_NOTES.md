@@ -16,7 +16,7 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 
 - Node regression suite: **88 pass / 0 fail** (`npm test` in `extensions/chrome`), including 20 new tests for swarm planning/parsing/consolidation, engine orchestration with a mock completion (parallelism bounded by concurrency, agent-to-agent context, review→revision, usage recording, error paths), usage pricing helpers, and backup migration/import/export.
 - Real Chromium 156 (headless, `--load-extension`): extracted release ZIP loads; content script injects `#opensidekick-elements-container`; options page renders the Advanced section (backup, discovery, usage); sidebar renders; background worker starts; **zero page errors**.
-- GitHub raw release URL was downloaded and matches the artifact SHA256 exactly.
+- GitHub raw release URL was downloaded and matches the artifact SHA256 exactly (verified at tag `v0.1.0` and commit `601f42e`; the branch URL may serve a cached older ZIP briefly).
 
 ## Install
 
