@@ -70,3 +70,11 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/trust5-companion/install-startup.ps1", [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+      - name: Parse generated desktop-control PowerShell
+        shell: pwsh
+        run: |
+          node -e "const fs=require('node:fs'); const {buildPowerShellCommand}=require('./tools/trust5-companion/src/desktopControl'); fs.writeFileSync('desktop-control-check.ps1', Buffer.from(buildPowerShellCommand({action:'screenshot'}), 'base64').toString('utf16le'));"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/desktop-control-check.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
