@@ -3,7 +3,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 
-const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const FORMAT_VERSION = 1;
 
 function codedError(message, code) {
@@ -54,7 +54,7 @@ function validateBackup(value) {
     if (!value.preferences || typeof value.preferences !== "object" || Array.isArray(value.preferences)) throw codedError("Profile backup is missing preferences.", "VALIDATION_ERROR");
     if (!value.apiKeys || typeof value.apiKeys !== "object" || Array.isArray(value.apiKeys)) throw codedError("Profile backup is missing API key records.", "VALIDATION_ERROR");
     const encoded = Buffer.from(JSON.stringify(value), "utf8");
-    if (encoded.length > MAX_BACKUP_BYTES) throw codedError("Profile backup exceeds the 10 MB limit.", "BODY_TOO_LARGE");
+    if (encoded.length > MAX_BACKUP_BYTES) throw codedError("Profile backup exceeds the 50 MB limit.", "BODY_TOO_LARGE");
     return encoded;
 }
 
