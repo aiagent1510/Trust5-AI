@@ -119,6 +119,13 @@ function apiKeyNameForProvider(provider) {
     return getProviderDefinition(provider).keyName;
 }
 
+function modelProfileSecretName(provider, id) {
+    const canonical = normalizeProviderId(provider);
+    const profileId = String(id || "").trim();
+    if (!PROVIDER_DEFINITIONS[canonical] || !/^[A-Za-z0-9_-]{1,80}$/.test(profileId)) return "";
+    return "profile_" + canonical + "_" + profileId;
+}
+
 module.exports = {
     PROVIDER_DEFINITIONS,
     PROVIDER_DEFAULTS,
@@ -134,4 +141,5 @@ module.exports = {
     resolveActiveModelProfile,
     applyModelProfile,
     apiKeyNameForProvider,
+    modelProfileSecretName,
 };
