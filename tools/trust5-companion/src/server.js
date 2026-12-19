@@ -66,13 +66,15 @@ function createServer(options = {}) {
 
     return http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
+        const requestPath = String(req.url || "").split("?")[0];
+        const requestedChannel = new URL(req.url || "/", "http://127.0.0.1").searchParams.get("channel") === "beta" ? "beta" : "stable";
         try {
             if (origin && (!extensionId || origin !== "chrome-extension://" + extensionId)) {
                 return send(res, 403, { error: "origin_not_allowed" }, origin);
             }
             if (req.method === "OPTIONS") return send(res, 204, {}, origin);
 
-            if (req.method === "GET" && req.url === "/v1/health") {
+            if (req.method === "GET" && requestPath === "/v1/health") {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => {
@@ -91,30 +93,30 @@ function createServer(options = {}) {
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
 
-            if (req.method === "GET" && req.url === "/v1/tasks") {
+            if (req.method === "GET" && requestPath === "/v1/tasks") {
                 return send(res, 200, { tasks: await store.listTasks() }, origin);
             }
             if (req.method === "POST" && req.url === "/v1/tasks") {
                 return send(res, 202, { task: await store.addTask(await readBody(req)) }, origin);
             }
-            if (req.method === "POST" && req.url === "/v1/stop-all") {
+            if (req.method === "POST" && requestPath === "/v1/stop-all") {
                 return send(res, 200, { paused: await store.stopAll() }, origin);
             }
-            if (req.method === "GET" && req.url === "/v1/system/scan") {
+            if (req.method === "GET" && requestPath === "/v1/system/scan") {
                 const cpus = os.cpus();
                 const report = { scannedAt: new Date().toISOString(), computer: os.hostname(), platform: process.platform, release: os.release(), architecture: os.arch(), uptimeSeconds: Math.floor(os.uptime()), cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, loadAverage: os.loadavg() }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem(), usedBytes: os.totalmem() - os.freemem() }, node: process.version, companion: { version: CURRENT_VERSION, pid: process.pid }, networkInterfaces: Object.entries(os.networkInterfaces()).flatMap(([name, entries]) => (entries || []).filter((entry) => !entry.internal).map((entry) => ({ name, family: entry.family, address: entry.address, netmask: entry.netmask }))) };
                 return send(res,  200, { report }, origin);
             }
-            if (req.method === "GET" && req.url === "/v1/updates/status") {
+            if (req.method === "GET" && requestPath === "/v1/updates/status") {
                 const statusFile = path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "update-status.json");
                 try { return send(res, 200, { status: JSON.parse(fs.readFileSync(statusFile, "utf8")) }, origin); }
                 catch (error) { if (error.code === "ENOENT") return send(res, 200, { status: { state: "idle", message: "No update has been run." } }, origin); throw error; }
             }
-            if (req.method === "GET" && req.url === "/v1/updates/check") {
-                const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
+            if (req.method === "GET" && requestPath === "/v1/updates/check") {
+                const channel = requestedChannel;
                 return send(res, 200, await updates.checkForUpdate({ currentVersion: CURRENT_VERSION, channel }), origin);
             }
-            if (req.method === "POST" && req.url === "/v1/updates/install") {
+            if (req.method === "POST" && requestPath === "/v1/updates/install") {
                 if (process.platform !== "win32") return send(res, 501, { error: "windows_only" }, origin);
                 const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
                 const result = await updateManager.checkForUpdate({ currentVersion: CURRENT_VERSION, channel });
@@ -125,7 +127,7 @@ function createServer(options = {}) {
                 return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
             }
 
-            const match = String(req.url || "").match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
+            const match = requestPath.match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
             if (req.method === "POST" && match) {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
                 return task
