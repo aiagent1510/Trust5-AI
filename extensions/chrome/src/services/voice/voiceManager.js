@@ -95,6 +95,8 @@ function loadVoices(synthesis, timeoutMs = 700) {
 
 async function readSpeechKey(settings, keyName) {
     if (typeof settings[keyName] === "string" && settings[keyName].trim()) return settings[keyName].trim();
+    const localValue = await storageManager.getValue(C.ApiKeys, keyName);
+    if (typeof localValue === "string" && localValue.trim()) return localValue.trim();
     const activeProfile = Array.isArray(settings.modelProfiles)
         ? settings.modelProfiles.find((profile) => profile?.id === settings.activeModelProfileId && profile.provider === keyName)
         : null;
@@ -108,8 +110,7 @@ async function readSpeechKey(settings, keyName) {
     } catch (_) {
         // A legacy browser-profile key remains usable if the Companion is offline.
     }
-    const localValue = await storageManager.getValue(C.ApiKeys, keyName);
-    return typeof localValue === "string" ? localValue.trim() : "";
+    return "";
 }
 
 async function requestSpeechAudio(provider, text, settings, signal) {
