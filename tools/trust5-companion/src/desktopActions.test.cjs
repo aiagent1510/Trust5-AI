@@ -86,3 +86,34 @@ test("desktop action runner is Windows-only and refuses to run on other platform
     const runner = createDesktopActions({ platform: "linux", runCommand: async () => { throw new Error("must not run"); } });
     await assert.rejects(() => runner.execute({ type: "desktop.lock_screen", confirmed: true }), (error) => error.code === "WINDOWS_ONLY");
 });
+
+test("desktop action runner executes a confirmed plan in order and stops at the first failure", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-desktop-plan-"));
+    const calls = [];
+    const runner = createDesktopActions({
+        platform: "win32",
+        homedir: () => path.join(dir, "user"),
+        dataDir: dir,
+        runCommand: async (command, args, options) => {
+            calls.push({ command, args, options });
+            return { stdout: "[]", stderr: "" };
+        },
+    });
+    try {
+        const result = await runner.execute({ steps: [
+            { type: "desktop.open_app", app: "notepad", confirmed: true },
+            { type: "desktop.open_folder", folder: "documents", confirmed: true },
+            { type: "desktop.list_windows" },
+        ] });
+        assert.equal(result.completed, 3);
+        assert.equal(result.total, 3);
+        assert.equal(result.steps[0].launched, true);
+        assert.equal(result.steps[1].opened, true);
+        assert.equal(result.steps[2].windows.length, 0);
+        assert.deepEqual(calls.map((call) => call.command), ["notepad.exe", "explorer.exe", "powershell.exe"]);
+        const audit = await fs.readFile(path.join(dir, "desktop-actions.log"), "utf8");
+        assert.equal(audit.trim().split("\n").length, 3);
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+});
