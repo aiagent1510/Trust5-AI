@@ -176,6 +176,7 @@ export default function PlatformWorkspacePanel() {
         const id = crypto.randomUUID();
         const next = [...mcpServers.filter((item) => item.url !== url), { id, name: mcpName.trim(), url }];
         const nextTokens = { ...mcpTokens };
+        for (const previous of mcpServers.filter((item) => item.url === url)) delete nextTokens[previous.id];
         if (mcpToken.trim()) nextTokens[id] = mcpToken.trim();
         await writeUserData("mcpServers", next);
         await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
