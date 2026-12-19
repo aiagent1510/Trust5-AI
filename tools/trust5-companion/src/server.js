@@ -98,7 +98,7 @@ function createServer(options = {}) {
             if (req.method === "GET" && requestPath === "/v1/tasks") {
                 return send(res, 200, { tasks: await store.listTasks() }, origin);
             }
-            if (req.method === "POST" && req.url === "/v1/tasks") {
+            if (req.method === "POST" && requestPath === "/v1/tasks") {
                 return send(res, 202, { task: await store.addTask(await readBody(req)) }, origin);
             }
             if (req.method === "POST" && requestPath === "/v1/stop-all") {
@@ -116,7 +116,7 @@ function createServer(options = {}) {
                 const body = await readBody(req);
                 return send(res, 201, await network.pair(body.alias), origin);
             }
-            const hostMatch = requestPath.match(/^\\/v1\\/network\\/hosts\\/([^/]+)$/);
+            const hostMatch = requestPath.match(/^\/v1\/network\/hosts\/([^/]+)$/);
             if (req.method === "DELETE" && hostMatch) {
                 return send(res, 200, await network.unpair(decodeURIComponent(hostMatch[1])), origin);
             }
