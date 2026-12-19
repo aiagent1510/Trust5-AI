@@ -544,23 +544,34 @@ export async function toolCompletion(messages, tools, overrides = {}) {
         calls = (data.message?.tool_calls || []).map((call, index) => ({
             id: call.id || "ollama_call_" + index, name: call.function?.name, arguments: call.function?.arguments || {},
         }));
-    } else if (provider === "openai" || provider === "openai-compatible") {
-        const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
-            method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-            body: JSON.stringify({ model, messages: history.map((message) => ({
-                ...message,
-                ...imagesForOpenAI(message),
-                ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
-            })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
-        }, provider);
-        raw = data;
-        const message = data.choices?.[0]?.message || {};
-        text = message.content || "";
-        calls = (message.tool_calls || []).map((call) => {
-            let args = {};
-            try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
-            return { id: call.id, name: call.function?.name, arguments: args };
-        });
+    } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+        const headers = { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) };
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
+                method: "POST", headers,
+                body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature, tools: normalizedTools })),
+            }, provider + " Responses API");
+            raw = data;
+            text = extractResponsesText(data);
+            calls = extractResponsesToolCalls(data);
+        } else {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
+                method: "POST", headers,
+                body: JSON.stringify({ model, messages: history.map((message) => ({
+                    ...message,
+                    ...imagesForOpenAI(message),
+                    ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
+                })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
+            }, provider);
+            raw = data;
+            const message = data.choices?.[0]?.message || {};
+            text = message.content || "";
+            calls = (message.tool_calls || []).map((call) => {
+                let args = {};
+                try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
+                return { id: call.id, name: call.function?.name, arguments: args };
+            });
+        }
     } else if (provider === "anthropic") {
         const system = history.find((m) => m.role === "system")?.content || settings.systemPrompt;
         const data = await requestJson("https://api.anthropic.com/v1/messages", {
