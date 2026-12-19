@@ -84,7 +84,7 @@ export default function CompanionSecurityPanel() {
                 setWindows(items);
                 setStatus("Found " + items.length + " open window(s).");
             } else {
-                setStatus("Completed: " + action.type.replace("desktop.", "").replace("_", " ") + ".");
+                setStatus("Completed: " + action.type.replace("desktop.", "").replaceAll("_", " ") + ".");
             }
         } catch (error) { setStatus("Desktop action failed · " + error.message); }
         finally { setBusy(false); }
@@ -144,12 +144,14 @@ export default function CompanionSecurityPanel() {
                 if (value) entries[key] = value;
             }
             if (!Object.keys(entries).length) throw new Error("Save at least one provider API key in Settings first.");
+            // Copy every secret to the DPAPI vault before clearing any browser copy.
+            for (const [key, value] of Object.entries(entries)) {
+                await companionRequest("/v1/secrets/" + encodeURIComponent(key), "PUT", { value });
+            }
+            for (const key of Object.keys(entries)) await storageManager.setValue(C.ApiKeys, key, "");
             await storageManager.setValue(C.Preferences, "secretVaultEnabled", true);
             setVaultEnabled(true);
-            for (const [key, value] of Object.entries(entries)) {
-                await storageManager.setValue(C.ApiKeys, key, value);
-            }
-            setVaultStatus("Protected " + Object.keys(entries).length + " saved key(s) with Windows DPAPI. The keys were removed from Chrome storage.");
+            setVaultStatus("Moved " + Object.keys(entries).length + " provider key(s) into the Windows DPAPI vault. Browser copies were cleared.");
         } catch (error) { setVaultStatus("DPAPI vault setup failed · " + error.message); }
         finally { setBusy(false); }
     };
@@ -161,18 +163,19 @@ export default function CompanionSecurityPanel() {
             const values = {};
             for (const key of PROVIDER_KEYS) {
                 try {
-                    const value = String(await storageManager.getValue(C.ApiKeys, key) || "").trim();
-                    if (value) values[key] = value;
-                } catch (error) { setVaultStatus("Could not read one vault key: " + error.message); }
+                    const result = await companionRequest("/v1/secrets/" + encodeURIComponent(key));
+                    if (typeof result.value === "string" && result.value.trim()) values[key] = result.value;
+                } catch (error) {
+                    if (!/404|secret_not_found/i.test(error.message)) throw error;
+                }
             }
-            if (!Object.keys(values).length) throw new Error("No provider keys were found in the DPAPI vault.");
+            if (!Object.keys(values).length) throw new Error("No provider keys were found in the Windows DPAPI vault.");
+            // Restore browser copies first; only then remove the vault copies.
+            for (const [key, value] of Object.entries(values)) await storageManager.setValue(C.ApiKeys, key, value);
+            for (const key of Object.keys(values)) await companionRequest("/v1/secrets/" + encodeURIComponent(key), "DELETE");
             await storageManager.setValue(C.Preferences, "secretVaultEnabled", false);
             setVaultEnabled(false);
-            for (const [key, value] of Object.entries(values)) {
-                await storageManager.setValue(C.ApiKeys, key, value);
-                try { await companionRequest("/v1/secrets/" + encodeURIComponent(key), "DELETE"); } catch (_) { /* Vault copy may already be gone. */ }
-            }
-            setVaultStatus("Moved provider keys back to this Chrome profile and removed the DPAPI vault copies.");
+            setVaultStatus("Restored " + Object.keys(values).length + " provider key(s) to this Chrome profile and removed their DPAPI copies.");
         } catch (error) { setVaultStatus("Could not move keys back to Chrome · " + error.message); }
         finally { setBusy(false); }
     };
