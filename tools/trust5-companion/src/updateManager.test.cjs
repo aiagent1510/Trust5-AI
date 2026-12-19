@@ -58,7 +58,7 @@ test("PowerShell updater validates package identity and contains rollback path",
 test("update package checksum accepts the exact archive and rejects tampering", () => {
     const archive = Buffer.from("verified Trust5 package");
     const hash = require("node:crypto").createHash("sha256").update(archive).digest("hex");
-    assert.equal(verifyChecksum(archive, hash + "  trust5-windows-companion.zip\\n"), true);
+    assert.equal(verifyChecksum(archive, hash + "  trust5-windows-companion.zip\n"), true);
     assert.throws(() => verifyChecksum(archive, "0".repeat(64) + "  trust5-windows-companion.zip"), { code: "UPDATE_CHECKSUM_FAILED" });
     assert.throws(() => verifyChecksum(archive, "malformed checksum"), { code: "UPDATE_CHECKSUM_FAILED" });
 });
