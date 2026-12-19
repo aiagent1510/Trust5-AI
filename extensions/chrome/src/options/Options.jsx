@@ -250,6 +250,7 @@ export default function Options() {
         setBusy(true);
         setProfileBackupStatus("Checking for your encrypted Trust5 backup…");
         try {
+            await requestOriginAccess(settings.companionBaseUrl || DEFAULT_COMPANION_URL);
             const response = await loadCompanionProfileBackup();
             const backup = response.backup;
             if (!backup) {
@@ -310,6 +311,7 @@ export default function Options() {
         setBusy(true);
         setCompanionStatus("Checking local Companion…");
         try {
+            await requestOriginAccess(settings.companionBaseUrl || DEFAULT_COMPANION_URL);
             const token = (draftKeys.companion || keys.companion || "").trim();
             const result = await testCompanionConnection(settings.companionBaseUrl, token);
             setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));
@@ -321,6 +323,7 @@ export default function Options() {
     const stopCompanionWork = async () => {
         setBusy(true);
         try {
+            await requestOriginAccess(settings.companionBaseUrl || DEFAULT_COMPANION_URL);
             const token = (draftKeys.companion || keys.companion || "").trim();
             const result = await stopAllCompanionTasks(settings.companionBaseUrl, token);
             setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
