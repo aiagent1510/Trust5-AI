@@ -343,6 +343,32 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         body: JSON.stringify(body),
         signal,
     }, label);
+    const openAiRequest = async (messages, { tools = [], toolChoice = "auto", maxTokens: outputLimit = 32 } = {}) => {
+        if (selected.apiMode === "responses") {
+            const data = await request(base + "/responses", buildResponsesRequest({
+                model, messages, maxTokens: outputLimit, temperature: 0, tools, toolChoice,
+            }), "OpenAI Responses API", auth);
+            return { text: extractResponsesText(data), toolCalls: extractResponsesToolCalls(data) };
+        }
+        const body = { model, messages: messages.map(imagesForOpenAI), temperature: 0, max_tokens: outputLimit };
+        if (tools.length) {
+            body.tools = tools;
+            body.tool_choice = toolChoice === "required"
+                ? { type: "function", function: { name: tools[0].function.name } }
+                : toolChoice;
+        }
+        const data = await request(base + "/chat/completions", body, "OpenAI-compatible provider", auth);
+        const message = data.choices?.[0]?.message || {};
+        return {
+            text: message.content || "",
+            toolCalls: (message.tool_calls || []).map((call) => {
+                let args = {};
+                try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
+                return { id: call.id, name: call.function?.name, arguments: args };
+            }),
+        };
+    };
+
 
     if (selected.requiresKey && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
@@ -369,10 +395,8 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
             }, "Ollama");
             reply = d.message?.content || d.response || "";
         } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-            const d = await request(base + "/chat/completions", {
-                model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
-            }, provider, auth);
-            reply = d.choices?.[0]?.message?.content || "";
+            const result = await openAiRequest([{ role: "user", content: prompt }], { maxTokens: 32 });
+            reply = result.text;
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 32, temperature: 0, messages: [{ role: "user", content: prompt }],
@@ -406,13 +430,13 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 128 },
             }, "Ollama");
             called = Boolean(d.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
-        } else if (provider === "openai" || provider === "openai-compatible") {
-            const d = await request(base + "/chat/completions", {
-                model, messages: [{ role: "user", content: toolPrompt }], temperature: 0, max_tokens: 128,
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+            const result = await openAiRequest([{ role: "user", content: toolPrompt }], {
+                maxTokens: 128,
+                toolChoice: "required",
                 tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
-                tool_choice: { type: "function", function: { name: "trust5_echo" } },
-            }, provider, auth);
-            called = Boolean(d.choices?.[0]?.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
+            });
+            called = result.toolCalls.some((call) => call.name === "trust5_echo");
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 128, messages: [{ role: "user", content: toolPrompt }],
@@ -450,15 +474,13 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 24 },
             }, "Ollama");
             reply = d.message?.content || "";
-        } else if (provider === "openai" || provider === "openai-compatible") {
-            const d = await request(base + "/chat/completions", {
-                model, max_tokens: 32, temperature: 0,
-                messages: [{ role: "user", content: [
-                    { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
-                    { type: "image_url", image_url: { url: "data:image/png;base64," + redPng } },
-                ] }],
-            }, provider, auth);
-            reply = d.choices?.[0]?.message?.content || "";
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+            const result = await openAiRequest([{
+                role: "user",
+                content: "What is the dominant colour in this image? Answer with one colour.",
+                images: [{ mimeType: "image/png", data: redPng }],
+            }], { maxTokens: 32 });
+            reply = result.text;
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 32, temperature: 0,
