@@ -7,7 +7,7 @@ async function withServer(t) {
   const secretVault = {
     list: () => [...values.keys()].sort(),
     get: (name) => values.has(name) ? values.get(name) : null,
-    set: (name, value) => { if (!["openai", "gemini", "mcpServerTokens"].includes(name)) { const e = new Error("Unsupported secret name."); e.code = "VALIDATION_ERROR"; throw e; } values.set(name, value); },
+    set: (name, value) => { if (!["openai", "gemini", "mcpServerTokens", "profile_openai-compatible_profile-123"].includes(name)) { const e = new Error("Unsupported secret name."); e.code = "VALIDATION_ERROR"; throw e; } values.set(name, value); },
     delete: (name) => values.delete(name),
   };
   const server = createServer({
@@ -27,6 +27,10 @@ test("secret vault routes require bearer auth and support save/read/list/delete"
   const saved = await fetch(base + "/v1/secrets/openai", { method: "PUT", headers, body: JSON.stringify({ value: "sk-test-secret" }) });
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { saved: true, name: "openai" });
+  const profileSaved = await fetch(base + "/v1/secrets/profile_openai-compatible_profile-123", { method: "PUT", headers, body: JSON.stringify({ value: "profile-key" }) });
+  assert.equal(profileSaved.status, 200);
+  const profileRead = await fetch(base + "/v1/secrets/profile_openai-compatible_profile-123", { headers });
+  assert.equal((await profileRead.json()).value, "profile-key");
   const read = await fetch(base + "/v1/secrets/openai", { headers });
   assert.equal((await read.json()).value, "sk-test-secret");
   assert.deepEqual((await (await fetch(base + "/v1/secrets", { headers })).json()).names, ["openai"]);
