@@ -147,8 +147,64 @@ class LLMConnector {
                                 display_width_px: 1024,
                                 display_height_px: 768,
                             },
+
+                            {
+                                name: "windows_desktop",
+                                description: "Control the user's Windows desktop only while the user has explicitly started the visible 10-minute Trust5 desktop-control session. Actions: screenshot, type_text, key, click, move, uia_tree and uia_invoke. Inspect exact UI Automation targets and never invoke consequential controls.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        action: { type: "string", enum: ["screenshot", "type_text", "key", "click", "move", "uia_tree", "uia_invoke"] },
+                                        text: { type: "string" },
+                                        key: { type: "string", enum: ["ENTER","TAB","ESC","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","HOME","END","PAGEUP","PAGEDOWN","CTRL_A","CTRL_C","CTRL_V","CTRL_S","CTRL_Z","CTRL_Y","ALT_F4","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"] },
+                                        x: { type: "integer", minimum: 0, maximum: 10000 },
+                                        y: { type: "integer", minimum: 0, maximum: 10000 },
+                                        automationId: { type: "string", maxLength: 128 },
+                                        name: { type: "string", maxLength: 256 },
+                                        controlType: { type: "string", enum: ["Button", "MenuItem", "TabItem", "CheckBox", "RadioButton", "ListItem", "TreeItem", "Hyperlink"] },
+                                        pattern: { type: "string", enum: ["invoke", "toggle", "select"] }
+                                    },
+                                    required: ["action"]
+                                }
+                            },
+
+                            {
+                                name: "workspace_files",
+                                description: "Read or stage edits to existing text/source files only inside user-configured Trust5 workspace roots. Use list_workspaces first. propose_edit never changes disk; show the preview and ask for explicit approval before apply_edit. rollback_edit restores a saved backup. No file creation or deletion.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        operation: { type: "string", enum: ["list_workspaces", "read_file", "propose_edit", "apply_edit", "rollback_edit", "discard_edit"] },
+                                        workspaceId: { type: "string" },
+                                        path: { type: "string" },
+                                        content: { type: "string", maxLength: 1000000 },
+                                        proposalId: { type: "string" }
+                                    },
+                                    required: ["operation"]
+                                }
+                            },
+                            {
+                                name: "project_maintenance",
+                                description: "Run only fixed npm tests, build or dependency audit checks in a configured workspace. Use only when the user explicitly asks to test, build or audit; no arbitrary shell commands.",
+                                input_schema: {
+                                    type: "object",
+                                    properties: {
+                                        workspace: { type: "string", description: "Configured workspace ID or exact workspace name." },
+                                        check: { type: "string", enum: ["tests", "build", "audit"] }
+                                    },
+                                    required: ["workspace", "check"]
+                                }
+                            },
+
                         ],
-                        messages: modifiedConversation,
+                        messages: modifiedConversation.map((message) => ({
+                            ...message,
+                            ...(Array.isArray(message.content) ? { content: message.content.map((block) => {
+                                if (block?.type !== "tool_result" || !block.tool_name) return block;
+                                const { tool_name, ...safeBlock } = block;
+                                return safeBlock;
+                            }) } : {}),
+                        })),
                         betas: ["computer-use-2025-01-24"],
                         thinking: {
                             type: "enabled",

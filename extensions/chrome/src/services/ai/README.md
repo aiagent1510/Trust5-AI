@@ -1,21 +1,14 @@
 # Trust5 provider layer
 
-The provider router supports:
+The provider router supports live model discovery for:
 
 - Ollama's local `/api/chat` endpoint (no cloud key required).
-- OpenAI Chat Completions and the opt-in OpenAI Responses adapter for OpenAI/custom compatible profiles.
-- OpenAI-compatible endpoints for OpenRouter, Groq, DeepSeek, Mistral, xAI/Grok, Together AI, Fireworks AI, Cerebras, Perplexity, LM Studio, and custom compatible servers.
-- Z.ai's OpenAI-compatible chat-completions API, configurable by base URL and model.
+- OpenAI Chat Completions, Anthropic Messages and Gemini `generateContent`.
+- OpenAI-compatible Chat Completions endpoints: custom endpoints, OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras.
 
-The Settings page can fetch model IDs from compatible `/models` endpoints, scan the standard local Ollama and LM Studio addresses, and send a short test prompt. Provider keys are stored separately in encrypted extension storage. OpenRouter can list free model IDs, but even a free cloud model generally requires an OpenRouter API key and is subject to provider availability and limits; cloud access is not zero-configuration.
-- Anthropic Messages.
-- Gemini `generateContent`.
+The model picker queries each provider's `/models` catalog when supported. Catalog contents depend on the user's account, region, plan and current provider availability; discover models and run **Test model connection** before relying on a profile. Compatibility gateways only use the Chat Completions protocol here. Some OpenCode Zen models or provider features may require Responses, Anthropic Messages, multimodal, or tool-specific protocol support and are not guaranteed to work through this generic adapter.
 
-Provider settings and keys are stored in Chrome extension storage. API-key storage uses the existing encrypted storage category. Browser-side API calls mean the key is available to the local browser profile; this is suitable for a personal extension but is not a substitute for a server-side secret vault in a multi-user hosted product. Each cloud provider has its own key slot so failover cannot accidentally reuse another provider's credential.
-
-Arena is available as an official OpenAI-compatible provider preset. Trust5 preconfigures `https://api.arena.ai/v1` and `arena-auto`; add an API key from the Arena dashboard. Arena API usage is billed against the workspace balance and its rate limits apply. The `arena-auto` model is tuned for coding; discover or enter a direct model ID when preferred. See [Arena API docs](https://platform.arena.ai/docs/api).
-
-For spoken responses, the extension supports the browser's built-in speech, OpenAI TTS, and ElevenLabs TTS. The latter two send reply text to those services and may incur separate charges; their keys stay in local extension storage. Browser speech input and the optional OpenAI realtime voice server are separate features. No third-party realtime ElevenLabs conversation is claimed.
+Provider settings and keys are stored in Chrome extension storage. API-key values are AES-GCM ciphertext, but the key is derived from the public extension ID and storage-key name, so this is obfuscation rather than a meaningful security boundary. Browser-side API calls also mean keys are available to the local browser profile; this is not a substitute for a server-side secret vault in a multi-user hosted product.
 
 ## Ollama
 

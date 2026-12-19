@@ -3,30 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { createServer, createAgentToolHandler, authorized } = require("./server");
+const { createServer, authorized } = require("./server");
 
 const TOKEN = "a".repeat(64);
-
-test("agent new-file tool only stages a proposal and never writes files", async () => {
-    let staged;
-    const handler = createAgentToolHandler({
-        workspaceOptions: { roots: ["approved"] },
-        workspaceChanges: { proposeNew: async (...args) => { staged = args; return { id: "new-proposal", status: "pending", isNewFile: true }; } },
-        desktop: {},
-    });
-    const result = await handler("create_file", { workspaceId: "workspace-0", path: "src/new.js", content: "export {};" });
-    assert.deepEqual(staged.slice(1), ["workspace-0", "src/new.js", "export {};"]);
-    assert.equal(result.status, "pending");
-    assert.equal(result.isNewFile, true);
-});
-
-test("agent project-check tool never executes package scripts without a user click", async () => {
-    const handler = createAgentToolHandler({ workspaceOptions: {}, workspaceChanges: {}, desktop: {} });
-    const result = await handler("run_check", { check: "tests" });
-    assert.equal(result.executed, false);
-    assert.equal(result.requiresUserConfirmation, true);
-    assert.match(result.message, /not run by the agent/);
-});
 async function withServer(t, options = {}) {
     const server = createServer({
         token: TOKEN,
@@ -70,7 +49,7 @@ test("extension origin is allowlisted and receives CORS headers", async (t) => {
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
     const health = await allowed.json();
-    assert.equal(health.taskExecution, "openai-compatible-text-only");
+    assert.equal(health.taskExecution, "openai-compatible-tool-worker");
     assert.equal(health.alwaysOnWorker, false);
     assert.equal(health.worker.configured, false);
     const denied = await fetch(base + "/v1/health", { headers: { Origin: "https://evil.example" } });
@@ -211,17 +190,6 @@ test("workspace edits require preview, apply with backup, and rollback safely", 
     const rolledBack = await fetch(base + "/v1/workspace-proposals/" + proposal.id + "/rollback", { method: "POST", headers, body: "{}" });
     assert.equal((await rolledBack.json()).result.rolledBack, true);
     assert.equal(await fs.readFile(path.join(root, "notes.md"), "utf8"), "Original content");
-    const newProposalResponse = await fetch(base + "/v1/workspaces/workspace-0/proposals", { method: "POST", headers, body: JSON.stringify({ path: "new-module.js", content: "export {};", newFile: true }) });
-    assert.equal(newProposalResponse.status, 202);
-    const newProposal = (await newProposalResponse.json()).proposal;
-    assert.equal(newProposal.isNewFile, true);
-    await assert.rejects(() => fs.stat(path.join(root, "new-module.js")), { code: "ENOENT" });
-    const createResult = await fetch(base + "/v1/workspace-proposals/" + newProposal.id + "/apply", { method: "POST", headers, body: "{}" });
-    assert.equal((await createResult.json()).result.applied, true);
-    assert.equal(await fs.readFile(path.join(root, "new-module.js"), "utf8"), "export {};");
-    const removeResult = await fetch(base + "/v1/workspace-proposals/" + newProposal.id + "/rollback", { method: "POST", headers, body: "{}" });
-    assert.equal((await removeResult.json()).result.removedNewFile, true);
-    await assert.rejects(() => fs.stat(path.join(root, "new-module.js")), { code: "ENOENT" });
 });
 
 test("applied workspace changes remain rollback-capable after the manager restarts", async (t) => {
@@ -368,4 +336,102 @@ test("profile backup API requires authentication and stores an encrypted-backup 
     assert.equal((await write.json()).result.encrypted, true);
     const read = await fetch(base + "/v1/profile-backup", { headers });
     assert.deepEqual((await read.json()).backup, backup);
+});
+
+test("provider settings persist without plaintext keys and use the portable encrypted vault", async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-provider-api-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    let upstreamAuthorization = "";
+    const base = await withServer(t, {
+        providerConfigFile: path.join(root, "provider.json"),
+        providerVaultFile: path.join(root, "provider.vault.json"),
+        fetch: async (_url, options) => {
+            upstreamAuthorization = options.headers.authorization || "";
+            return { ok: true, status: 200, json: async () => ({ data: [{ id: "model-live", owned_by: "test-provider" }] }) };
+        }
+    });
+    const origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json", Origin: origin };
+    let response = await fetch(base + "/v1/provider", { method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "authorization,content-type" } });
+    assert.equal(response.status, 204);
+    assert.match(response.headers.get("access-control-allow-methods"), /PUT/);
+    response = await fetch(base + "/v1/provider", { method: "PUT", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1", model: "model-live", keyless: false }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, false);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "portable provider passphrase" }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { method: "PUT", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1", model: "model-live", apiKey: "provider-secret-value", keyless: false }) });
+    assert.equal(response.status, 200);
+    assert.equal((await fs.readFile(path.join(root, "provider.json"), "utf8")).includes("provider-secret-value"), false);
+    assert.equal((await fs.readFile(path.join(root, "provider.vault.json"), "utf8")).includes("provider-secret-value"), false);
+    response = await fetch(base + "/v1/providers/models", { method: "POST", headers, body: JSON.stringify({ baseUrl: "https://api.example/v1" }) });
+    assert.equal(response.status, 200);
+    assert.equal(upstreamAuthorization, "Bearer provider-secret-value");
+    assert.deepEqual((await response.json()).models, [{ id: "model-live", owned_by: "test-provider" }]);
+    response = await fetch(base + "/v1/provider/vault/export", { headers });
+    assert.equal(response.status, 200);
+    const backup = await response.json();
+    assert.equal(typeof backup.encryptedVault, "string");
+    assert.equal(backup.encryptedVault.includes("provider-secret-value"), false);
+    response = await fetch(base + "/v1/provider/lock", { method: "POST", headers });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, false);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "wrong provider passphrase" }) });
+    assert.equal(response.status, 401);
+    response = await fetch(base + "/v1/provider/unlock", { method: "POST", headers, body: JSON.stringify({ passphrase: "portable provider passphrase" }) });
+    assert.equal(response.status, 200);
+    response = await fetch(base + "/v1/provider", { headers });
+    assert.equal((await response.json()).configured, true);
+});
+
+test("provider configuration requires HTTPS for public endpoints but allows local model servers", () => {
+    const { validateProviderConfig } = require("./server");
+    assert.equal(validateProviderConfig("http://127.0.0.1:11434/v1", "gemma4:e4b").baseUrl, "http://127.0.0.1:11434/v1");
+    assert.equal(validateProviderConfig("http://192.168.1.25:1234/v1", "local-model").baseUrl, "http://192.168.1.25:1234/v1");
+    assert.throws(() => validateProviderConfig("http://public.example/v1", "remote-model"), /Use HTTPS/);
+    assert.equal(validateProviderConfig("https://api.example/v1", "remote-model").baseUrl, "https://api.example/v1");
+});
+
+
+test("portable full-profile backups encrypt, export and restore without DPAPI", async (t) => {
+    const { createPortableVault } = require("./portableVault.cjs");
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-portable-profile-"));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const passphrase = "correct horse battery staple 2026";
+    const portableProfileVault = createPortableVault({ filePath: path.join(directory, "profile.portable.vault.json") });
+    const portableVault = createPortableVault({ filePath: path.join(directory, "provider.vault.json") });
+    const base = await withServer(t, { portableProfileVault, portableVault, vaultPassphrase: passphrase });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const backup = { tool: "trust5-full-backup", version: 1, exportedAt: new Date().toISOString(), config: { providers: [{ id: "ollama" }] }, vault: [{ providerId: "test", value: "synthetic-test-secret" }], usage: {}, freewalk: [], taskRuns: {}, scout: [], hosts: [] };
+    const exported = await fetch(base + "/v1/profile-backup/portable/export", { method: "POST", headers, body: JSON.stringify({ backup }) });
+    assert.equal(exported.status, 200);
+    const payload = await exported.json();
+    assert.equal(typeof payload.encryptedBackup, "string");
+    assert.equal(payload.encryptedBackup.includes("synthetic-test-secret"), false);
+    const imported = await fetch(base + "/v1/profile-backup/portable/import", { method: "PUT", headers, body: JSON.stringify({ encryptedBackup: payload.encryptedBackup }) });
+    assert.equal(imported.status, 200);
+    const restored = await imported.json();
+    assert.deepEqual(restored.backup.vault, backup.vault);
+    assert.equal(restored.status.encryption, "AES-256-GCM with scrypt");
+});
+
+test("portable profile import rejects malformed backups without replacing the existing encrypted file", async (t) => {
+    const { createPortableVault, encryptObject } = require("./portableVault.cjs");
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-portable-profile-invalid-"));
+    t.after(() => fs.rm(directory, { recursive: true, force: true }));
+    const passphrase = "correct horse battery staple 2026";
+    const profilePath = path.join(directory, "profile.portable.vault.json");
+    const portableProfileVault = createPortableVault({ filePath: profilePath });
+    const portableVault = createPortableVault({ filePath: path.join(directory, "provider.vault.json") });
+    const base = await withServer(t, { portableProfileVault, portableVault, vaultPassphrase: passphrase });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const valid = { tool: "trust5-full-backup", version: 1, config: { providers: [] }, vault: [] };
+    await fetch(base + "/v1/profile-backup/portable/export", { method: "POST", headers, body: JSON.stringify({ backup: valid }) });
+    const before = await fs.readFile(profilePath, "utf8");
+    const invalidEncrypted = JSON.stringify(encryptObject({ tool: "wrong-format", version: 1 }, passphrase));
+    const response = await fetch(base + "/v1/profile-backup/portable/import", { method: "PUT", headers, body: JSON.stringify({ encryptedBackup: invalidEncrypted }) });
+    assert.equal(response.status, 400);
+    assert.equal(await fs.readFile(profilePath, "utf8"), before);
 });

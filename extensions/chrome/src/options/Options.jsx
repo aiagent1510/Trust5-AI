@@ -1,60 +1,34 @@
 import React, { useEffect, useRef, useState } from "react";
+import ScoutPanel from "./ScoutPanel";
+import SystemScannerPanel from "./SystemScannerPanel";
 import "./Options.css";
 import "./FreeApiDirectory.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import profileBackupUtils from "../services/storage/profileBackupUtils.cjs";
-const { createProfileBackup, prepareProfileRestore, applyProfileRestore } = profileBackupUtils;
-import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
-import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
-import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
-import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
-import { listMcpTools, callMcpTool, clearMcpSession, validateMcpUrl } from "../services/work/mcpClient";
-import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
-import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
-import providerCapabilities from "../services/ai/providerCapabilities.cjs";
-import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
-import providerOriginPermission from "../services/ai/providerOriginPermission.cjs";
-import releaseFeed from "../services/updates/releaseFeed.cjs";
-import downloadVerifier from "../services/updates/downloadVerifier.cjs";
-import freeApiDirectory from "../services/ai/freeApiDirectory.cjs";
-import providerEndpoint from "../services/ai/providerEndpoint.cjs";
-import modelCapabilityTest from "../services/ai/modelCapabilityTest.cjs";
-import modelIntelligence from "../services/ai/modelIntelligence.cjs";
-const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
-const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
-const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
-const { requestProviderOriginPermission, requestProviderOriginsPermission } = providerOriginPermission;
-const { API_URL: TRUST5_RELEASES_API, selectRelease, getReleaseAsset, isUpdateAvailable } = releaseFeed;
-const { fetchVerifiedAsset } = downloadVerifier;
-const { testModelCapabilities } = modelCapabilityTest;
-const { classifyTaskIntent, rankModelCandidates } = modelIntelligence;
-const { DEFAULT_FREE_API_SOURCE, fetchFreeApiDirectory } = freeApiDirectory;
-const { resolveProviderEndpoint } = providerEndpoint;
-import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { extractDocumentFile } from "../services/files/documentIngestion";
-import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
-import { getGoal, setGoal } from "../services/goal/goalStore";
-import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth, getCompanionDiagnostics, savePlatformProfileBackup, loadPlatformProfileBackup } from "../services/work/companionClient";
-import profileSyncCrypto from "../services/storage/profileSync.cjs";
-const { encryptProfileSnapshot, decryptProfileSnapshot } = profileSyncCrypto;
+import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities, evaluateTrust5Models } from "../services/ai/providerRouter";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+import { listMemories, importMemories } from "../services/memory/memoryStore";
+import { exportProjectData, importProjectData } from "../services/projects/projectStore";
+import { exportKnowledgeBase, importKnowledgeBase } from "../services/files/knowledgeBase";
+
+const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
+import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const defaults = {
     provider: "ollama",
+    modelProfiles: [],
+    activeModelProfileId: "",
+    modelProfileCapabilities: {},
     autoFailover: false,
     autoModelRouting: false,
-    profileSyncEnabled: false,
-    profileSyncUpdatedAt: "",
     fallbackProviders: [],
     allowCloudFallback: false,
     model: "gemma4:e4b",
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
-    openaiModel: "gpt-4o-mini",
-    zaiBaseUrl: "https://api.z.ai/api/paas/v4",
-    zaiModel: "glm-4.5",
-    anthropicModel: "claude-3-7-sonnet-20250219",
-    geminiModel: "gemini-2.5-flash",
+    openaiModel: "gpt-6.2-sol",
+    anthropicModel: "claude-sonnet-5-5",
+    geminiModel: "gemini-3.8-flash",
     temperature: 0.7,
     maxTokens: 4096,
     systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
@@ -69,67 +43,22 @@ const defaults = {
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
-    growthInsightsEnabled: false,
-    updateChannel: "stable",
-    updateChecksEnabled: false,
-    chatRetentionDays: 0,
-    companionBaseUrl: "http://127.0.0.1:3216",
-    companionApiMode: "legacy",
-    sitePermissionMode: "any",
-    allowedSites: []
+    companionBaseUrl: DEFAULT_COMPANION_URL
 };
 
-const providerPresets = {
-    ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b", kind: "local", summary: "Local/self-hosted" },
-    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "", kind: "local", summary: "Local/self-hosted" },
-    openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", summary: "https://api.openai.com/v1" },
-    anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219", summary: "Official provider endpoint" },
-    gemini: { label: "Google Gemini", model: "gemini-2.5-flash", summary: "Official provider endpoint" },
-    zai: { label: "Z.ai · GLM", baseUrl: "https://api.z.ai/api/paas/v4", model: "glm-4.5", summary: "https://api.z.ai/api/paas/v4" },
-    openrouter: { label: "OpenRouter · cloud/free models", baseUrl: "https://openrouter.ai/api/v1", model: "openrouter/free", summary: "https://openrouter.ai/api/v1" },
-    groq: { label: "Groq · cloud", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", summary: "https://api.groq.com/openai/v1" },
-    deepseek: { label: "DeepSeek · cloud", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", summary: "https://api.deepseek.com/v1" },
-    mistral: { label: "Mistral AI · cloud", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-latest", summary: "https://api.mistral.ai/v1" },
-    xai: { label: "xAI · Grok", baseUrl: "https://api.x.ai/v1", model: "grok-3-mini", summary: "https://api.x.ai/v1" },
-    together: { label: "Together AI · cloud", baseUrl: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", summary: "https://api.together.xyz/v1" },
-    fireworks: { label: "Fireworks AI · cloud", baseUrl: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", summary: "https://api.fireworks.ai/inference/v1" },
-    cerebras: { label: "Cerebras · cloud", baseUrl: "https://api.cerebras.ai/v1", model: "llama-3.3-70b", summary: "https://api.cerebras.ai/v1" },
-    perplexity: { label: "Perplexity · cloud/search", baseUrl: "https://api.perplexity.ai", model: "sonar", summary: "https://api.perplexity.ai" },
-    arena: { label: "Arena API", baseUrl: "https://api.arena.ai/v1", model: "arena-auto", summary: "https://api.arena.ai/v1" },
-    opencode: { label: "OpenCode Zen", baseUrl: "https://opencode.ai/zen/v1", model: "", summary: "https://opencode.ai/zen/v1" },
-    ovhcloud: { label: "OVHcloud AI Endpoints", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", model: "qwen3-vl-30b-a3b", summary: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1" },
-    huggingface: { label: "Hugging Face Inference · cloud", baseUrl: "https://router.huggingface.co/v1", model: "", summary: "https://router.huggingface.co/v1" },
-    "openai-compatible": { label: "Custom OpenAI-compatible", baseUrl: "https://api.openai.com/v1", model: "", summary: "Custom OpenAI-compatible endpoint" },
-};
-const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPresets).filter(([key, preset]) => preset.baseUrl && !["ollama", "zai"].includes(key)).map(([key, preset]) => [key, { baseUrl: preset.baseUrl, model: preset.model || "" }]));
-defaults.compatibleEndpoints = compatibleEndpointDefaults;
-const fallbackProviderNames = Object.keys(providerPresets);
-const cloudKeyRequiredProviders = new Set(getKeyRequiredProviders());
-const compatibleProviderNames = new Set(getProvidersByFamily("openai-compatible").filter((provider) => provider !== "lmstudio"));
+const fallbackProviderNames = SUPPORTED_PROVIDERS;
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 const localDateTimeValue = (date) => { const d = new Date(date); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 const keyFields = [
-    { key: "openai", label: "OpenAI API key" },
-    { key: "zai", label: "Z.ai API key" },
-    { key: "anthropic", label: "Anthropic API key" },
-    { key: "gemini", label: "Google Gemini API key" },
-    { key: "openrouter", label: "OpenRouter API key" },
-    { key: "groq", label: "Groq API key" },
-    { key: "deepseek", label: "DeepSeek API key" },
-    { key: "mistral", label: "Mistral API key" },
-    { key: "xai", label: "xAI API key" },
-    { key: "together", label: "Together AI API key" },
-    { key: "fireworks", label: "Fireworks AI API key" },
-    { key: "cerebras", label: "Cerebras API key" },
-    { key: "perplexity", label: "Perplexity API key" },
-    { key: "arena", label: "Arena API key" },
-    { key: "opencode", label: "OpenCode Zen API key" },
-    { key: "ovhcloud", label: "OVHcloud AI Endpoints API key" },
-    { key: "huggingface", label: "Hugging Face API token" },
-    { key: "openai_compatible", label: "Custom OpenAI-compatible API key (optional)" },
-    { key: "elevenlabs", label: "ElevenLabs API key" },
-    { key: "companion_token", label: "Local companion pairing token" }
+    ...Object.entries(PROVIDER_DEFINITIONS)
+        .filter(([, definition]) => definition.keyName)
+        .map(([provider, definition]) => ({
+            key: definition.keyName,
+            label: definition.label + (definition.requiresKey ? " API key" : " API key (optional)"),
+        })),
+    { key: "companion", label: "Windows Companion pairing token" },
+    { key: "live_voice", label: "Live voice server pairing token" },
 ];
 
 export default function Options() {
@@ -144,7 +73,15 @@ export default function Options() {
         return () => observer.disconnect();
     }, []);
     const [settings, setSettings] = useState(defaults);
-    const [settingsLoaded, setSettingsLoaded] = useState(false);
+    const [activeSettingsSection, setActiveSettingsSection] = useState("models");
+    const [modelProfiles, setModelProfiles] = useState([]);
+    const [newModelProvider, setNewModelProvider] = useState("ollama");
+    const [profileTestStates, setProfileTestStates] = useState({});
+    const [modelRanking, setModelRanking] = useState([]);
+    const [rankingTask, setRankingTask] = useState("Research and compare the best options for this project");
+    const [rankingBusy, setRankingBusy] = useState(false);
+    const [testingProfileId, setTestingProfileId] = useState("");
+    const capabilityTestAbort = useRef(null);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
     const [keys, setKeys] = useState({});
@@ -155,85 +92,8 @@ export default function Options() {
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
-    const [updateStatus, setUpdateStatus] = useState("");
-    const [availableRelease, setAvailableRelease] = useState(null);
-    const [releaseHistory, setReleaseHistory] = useState([]);
-    const [updateBusy, setUpdateBusy] = useState(false);
-    const [updateDownloaded, setUpdateDownloaded] = useState("");
-    const [savedPrompts, setSavedPrompts] = useState([]);
-    const [promptName, setPromptName] = useState("");
-    const [promptText, setPromptText] = useState("");
-    const [historyCount, setHistoryCount] = useState(0);
-    const [historyQuery, setHistoryQuery] = useState("");
-    const [historyResults, setHistoryResults] = useState([]);
-    const [siteDraft, setSiteDraft] = useState("");
-    const [providerTestStatus, setProviderTestStatus] = useState("");
-    const [modelProfiles, setModelProfiles] = useState([]);
-    const [activeProfileId, setActiveProfileId] = useState("");
-    const [newProfileProvider, setNewProfileProvider] = useState("ollama");
-    const [providerPickerOpen, setProviderPickerOpen] = useState(false);
-    const [profileStatus, setProfileStatus] = useState({});
-    const [profileModels, setProfileModels] = useState({});
-    const [freeApiProviders, setFreeApiProviders] = useState([]);
-    const [freeApiQuery, setFreeApiQuery] = useState("");
-    const [providerCatalogQuery, setProviderCatalogQuery] = useState("");
-    const [freeApiStatus, setFreeApiStatus] = useState("");
-    const [freeApiBusy, setFreeApiBusy] = useState(false);
-    const [discoveredSpecs, setDiscoveredSpecs] = useState({});
-    const [githubCandidates, setGithubCandidates] = useState({});
-    const [localScanStatus, setLocalScanStatus] = useState("");
-    const [voiceTestStatus, setVoiceTestStatus] = useState("");
-    const [memoryItems, setMemoryItems] = useState([]);
-    const [growthSummary, setGrowthSummary] = useState(null);
-    const [growthSkills, setGrowthSkills] = useState([]);
-    const [growthWorkflows, setGrowthWorkflows] = useState([]);
-    const [memoryLabel, setMemoryLabel] = useState("");
-    const [memoryContent, setMemoryContent] = useState("");
-    const [editingMemoryId, setEditingMemoryId] = useState("");
-    const [smartCheckResults, setSmartCheckResults] = useState([]);
-    const [workflows, setWorkflows] = useState([]);
-    const [userSkills, setUserSkills] = useState([]);
-    const [skillName, setSkillName] = useState("");
-    const [skillDescription, setSkillDescription] = useState("");
-    const [skillInstructions, setSkillInstructions] = useState("");
-    const [userAgents, setUserAgents] = useState([]);
-    const [agentName, setAgentName] = useState("");
-    const [agentDescription, setAgentDescription] = useState("");
-    const [agentInstructions, setAgentInstructions] = useState("");
-    const [workflowName, setWorkflowName] = useState("");
-    const [workflowInstructions, setWorkflowInstructions] = useState("");
-    const [editingWorkflowId, setEditingWorkflowId] = useState("");
-    const [reminders, setReminders] = useState([]);
-    const [reminderTitle, setReminderTitle] = useState("");
-    const [reminderWorkflowId, setReminderWorkflowId] = useState("");
-    const [reminderWhen, setReminderWhen] = useState(localDateTimeValue(Date.now() + 60 * 60 * 1000));
-    const [reminderRepeat, setReminderRepeat] = useState("once");
-    const [mcpServers, setMcpServers] = useState([]);
-    const [mcpTokens, setMcpTokens] = useState({});
-    const [mcpName, setMcpName] = useState("");
-    const [mcpUrl, setMcpUrl] = useState("");
-    const [mcpToken, setMcpToken] = useState("");
-    const [mcpBusyId, setMcpBusyId] = useState("");
-    const [mcpStatus, setMcpStatus] = useState("");
-    const [companionStatus, setCompanionStatus] = useState("");
-    const [hostDiagnostics, setHostDiagnostics] = useState(null);
-    const [diagnosticsStatus, setDiagnosticsStatus] = useState("");
-    const [profileVaultStatus, setProfileVaultStatus] = useState("");
-    const [mcpToolLists, setMcpToolLists] = useState({});
-    const [mcpToolArgs, setMcpToolArgs] = useState({});
-    const [mcpToolResults, setMcpToolResults] = useState({});
-    const [projects, setProjects] = useState([]);
-    const [activeProject, setActiveProject] = useState(null);
-    const [projectFiles, setProjectFiles] = useState([]);
-    const [projectName, setProjectName] = useState("");
-    const [projectInstructions, setProjectInstructions] = useState("");
-    const [projectStatus, setProjectStatus] = useState("");
-    const [assistantGoal, setAssistantGoal] = useState("");
-    const [rankingTask, setRankingTask] = useState("");
-    const [rankingResults, setRankingResults] = useState([]);
-    const [rankingStatus, setRankingStatus] = useState("");
-    const [rankingBusy, setRankingBusy] = useState(false);
-    const rankingAbortRef = useRef(null);
+    const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [profileBackupStatus, setProfileBackupStatus] = useState("No backup operation performed yet.");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -256,6 +116,34 @@ export default function Options() {
                     loaded.openaiBaseUrl = loaded.compatibleEndpoints[loaded.provider].baseUrl || loaded.openaiBaseUrl;
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
                 }
+                setSettings(loaded);
+                setModelRanking(Array.isArray(prefs.modelIntelligenceResults) ? prefs.modelIntelligenceResults : []);
+                const savedProfiles = Array.isArray(prefs.modelProfiles) ? prefs.modelProfiles : [];
+                const initialProfiles = savedProfiles.map((profile) => {
+                    try { return normalizeModelProfile(profile); } catch (error) {
+                        console.warn("[Trust5] Ignoring invalid saved model profile:", error.message);
+                        return null;
+                    }
+                }).filter(Boolean);
+                if (!initialProfiles.length) {
+                    const provider = loaded.provider || "ollama";
+                    const legacyModel = provider === "anthropic" ? loaded.anthropicModel :
+                        provider === "gemini" ? loaded.geminiModel :
+                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiModel : loaded.model;
+                    const legacyBaseUrl = provider === "ollama" ? loaded.ollamaBaseUrl :
+                        provider === "openai" || provider === "openai-compatible" ? loaded.openaiBaseUrl : "";
+                    initialProfiles.push({
+                        ...createModelProfile(provider, "default-local", "Default model"),
+                        model: legacyModel,
+                        baseUrl: legacyBaseUrl || getModelProfileDefaults(provider).baseUrl,
+                    });
+                }
+                setModelProfiles(initialProfiles);
+                if (!loaded.activeModelProfileId || !initialProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
+                    loaded.activeModelProfileId = initialProfiles[0]?.id || "";
+                }
+                const initiallySelected = initialProfiles.find((profile) => profile.id === loaded.activeModelProfileId);
+                if (initiallySelected) loaded.provider = initiallySelected.provider;
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
@@ -650,10 +538,31 @@ export default function Options() {
 
     const save = async () => {
         setBusy(true);
-        setStatus("Saving securely…");
+        setStatus("Saving settings…");
         try {
-            const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
-            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText), ...(settings.profileSyncEnabled ? { profileSyncUpdatedAt: new Date().toISOString() } : {}) };
+            const normalizedProfiles = modelProfiles.map((profile) => normalizeModelProfile(profile));
+            const activeId = normalizedProfiles.some((profile) => profile.id === settings.activeModelProfileId)
+                ? settings.activeModelProfileId
+                : (normalizedProfiles[0]?.id || "");
+            const selected = normalizedProfiles.find((profile) => profile.id === activeId);
+            const settingsToSave = {
+                ...settings,
+                provider: selected?.provider || settings.provider,
+                modelProfiles: normalizedProfiles,
+                activeModelProfileId: activeId,
+                fallbackProviders: parseFallbackProviders(fallbackProviderText),
+            };
+            if (selected) {
+                settingsToSave.model = selected.model;
+                if (selected.provider === "ollama") settingsToSave.ollamaBaseUrl = selected.baseUrl;
+                if (selected.provider === "openai" || selected.provider === "openai-compatible") {
+                    settingsToSave.openaiModel = selected.model;
+                    settingsToSave.openaiBaseUrl = selected.baseUrl;
+                }
+                if (selected.provider === "anthropic") settingsToSave.anthropicModel = selected.model;
+                if (selected.provider === "gemini") settingsToSave.geminiModel = selected.model;
+            }
+            setModelProfiles(normalizedProfiles);
             setSettings(settingsToSave);
             await storageManager.setValue(C.ApiKeys, "modelProfiles", modelProfiles);
             for (const [key, value] of Object.entries(settingsToSave)) {
@@ -667,23 +576,109 @@ export default function Options() {
             setKeys(saved);
             setDraftKeys({});
             setStatus("Saved. Your provider and model settings are ready.");
-            if (settingsToSave.profileSyncEnabled) {
+            const companionToken = saved.companion || "";
+            if (companionToken) {
                 try {
-                    const token = await storageManager.getValue(C.ApiKeys, "companion_token");
-                    const [preferences, apiKeys] = await Promise.all([storageManager.getCategoryValues(C.Preferences), storageManager.getCategoryValues(C.ApiKeys)]);
-                    delete apiKeys.companion_token;
-                    const snapshot = { version: 1, updatedAt: settingsToSave.profileSyncUpdatedAt, categories: { preferences, apiKeys } };
-                    const encrypted = await encryptProfileSnapshot(snapshot, token, settingsToSave.profileSyncUpdatedAt);
-                    await putCompanionProfileSnapshot(encrypted);
-                    setStatus("Settings and provider keys saved locally and synced as an encrypted snapshot to your local Companion.");
-                } catch (syncError) {
-                    setStatus("Settings were saved locally, but Companion sync failed: " + syncError.message + " Retry Save after reconnecting the Companion.");
+                    const [preferences, apiKeys, userData, memories, projects, knowledgeBase] = await Promise.all([
+                        storageManager.getCategoryValues(C.Preferences),
+                        storageManager.getCategoryValues(C.ApiKeys),
+                        storageManager.getCategoryValues(C.UserData),
+                        listMemories(),
+                        exportProjectData(),
+                        exportKnowledgeBase(),
+                    ]);
+                    const backupResult = await saveCompanionProfileBackup({
+                        schemaVersion: 1,
+                        exportedAt: new Date().toISOString(),
+                        preferences,
+                        apiKeys,
+                        userData,
+                        memories,
+                        projects,
+                        knowledgeBase,
+                    });
+                    setProfileBackupStatus(backupResult.result?.saved
+                        ? "Automatic encrypted Windows backup updated."
+                        : "Settings saved locally; Windows backup response was incomplete.");
+                } catch (backupError) {
+                    setProfileBackupStatus("Settings saved locally; automatic Windows backup was not updated: " + backupError.message);
                 }
             }
             return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
             return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const backupProfile = async () => {
+        if (!(await save())) return;
+        setBusy(true);
+        setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
+        try {
+            const [preferences, apiKeys, userData, memories, projects, knowledgeBase] = await Promise.all([
+                storageManager.getCategoryValues(C.Preferences),
+                storageManager.getCategoryValues(C.ApiKeys),
+                storageManager.getCategoryValues(C.UserData),
+                listMemories(),
+                exportProjectData(),
+                exportKnowledgeBase(),
+            ]);
+            const backup = { schemaVersion: 1, exportedAt: new Date().toISOString(), preferences, apiKeys, userData, memories, projects, knowledgeBase };
+            const result = await saveCompanionProfileBackup(backup);
+            setProfileBackupStatus(result.result?.saved
+                ? "Encrypted backup saved · " + (result.result.encryption || "Windows secure storage")
+                : "Backup request completed.");
+        } catch (error) {
+            setProfileBackupStatus("Backup failed: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const restoreProfile = async () => {
+        setBusy(true);
+        setProfileBackupStatus("Checking for your encrypted Trust5 backup…");
+        try {
+            const response = await loadCompanionProfileBackup();
+            const backup = response.backup;
+            if (!backup) {
+                setProfileBackupStatus("No saved profile backup was found on the paired Windows Companion.");
+                return;
+            }
+            if (!window.confirm("Restore Trust5 preferences and API keys from the encrypted Windows backup? This replaces matching settings in this Chrome profile.")) {
+                setProfileBackupStatus("Restore cancelled. Your current settings were not changed.");
+                return;
+            }
+            const [allowedPreferences, allowedApiKeys, allowedUserData] = await Promise.all([
+                storageManager.getCategoryValues(C.Preferences),
+                storageManager.getCategoryValues(C.ApiKeys),
+                storageManager.getCategoryValues(C.UserData),
+            ]);
+            for (const key of Object.keys(allowedPreferences)) {
+                if (Object.prototype.hasOwnProperty.call(backup.preferences || {}, key)) {
+                    await storageManager.setValue(C.Preferences, key, backup.preferences[key]);
+                }
+            }
+            for (const key of Object.keys(allowedApiKeys)) {
+                if (Object.prototype.hasOwnProperty.call(backup.apiKeys || {}, key)) {
+                    await storageManager.setValue(C.ApiKeys, key, backup.apiKeys[key]);
+                }
+            }
+            for (const key of Object.keys(allowedUserData)) {
+                if (Object.prototype.hasOwnProperty.call(backup.userData || {}, key)) {
+                    await storageManager.setValue(C.UserData, key, backup.userData[key]);
+                }
+            }
+            const memoryResult = Array.isArray(backup.memories) ? await importMemories(backup.memories) : { added: 0, skipped: 0 };
+            const projectResult = backup.projects ? await importProjectData(backup.projects) : { projects: 0, files: 0, memories: 0 };
+            const knowledgeResult = backup.knowledgeBase ? await importKnowledgeBase(backup.knowledgeBase) : { documents: 0, chunks: 0 };
+            setProfileBackupStatus("Restored settings, API keys, chat history, " + memoryResult.added + " memory note(s), " + projectResult.projects + " project(s), " + projectResult.files + " project file(s) and " + knowledgeResult.documents + " Knowledge Library document(s). Reloading…");
+            window.location.reload();
+        } catch (error) {
+            setProfileBackupStatus("Restore failed: " + error.message);
         } finally {
             setBusy(false);
         }
@@ -1085,21 +1080,233 @@ export default function Options() {
         }
     };
 
-    const renderApiKeyField = (fieldKey, label, note = "") => <div className="trust5-provider-key-block"><label htmlFor={"provider-key-" + fieldKey}>{label}</label><input id={"provider-key-" + fieldKey} type="password" autoComplete="off" value={draftKeys[fieldKey] || ""} onChange={(event) => setDraftKeys((current) => ({ ...current, [fieldKey]: event.target.value }))} placeholder={keys[fieldKey] ? "Key saved · enter a replacement to change it" : "Paste API key"} />{keys[fieldKey] && <small className="trust5-saved-key">Key saved on this device · <button type="button" className="trust5-text-button" onClick={() => removeKey(fieldKey)} disabled={busy}>Remove</button></small>}{note && <p className="trust5-footnote">{note}</p>}</div>;
+    const connectCompanion = async () => {
+        setBusy(true);
+        setCompanionStatus("Checking local Companion…");
+        try {
+            const token = (draftKeys.companion || keys.companion || "").trim();
+            const result = await testCompanionConnection(settings.companionBaseUrl, token);
+            setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));
+        } catch (error) {
+            setCompanionStatus("Not connected · " + error.message);
+        } finally { setBusy(false); }
+    };
+
+    const stopCompanionWork = async () => {
+        setBusy(true);
+        try {
+            const token = (draftKeys.companion || keys.companion || "").trim();
+            const result = await stopAllCompanionTasks(settings.companionBaseUrl, token);
+            setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
+        } catch (error) { setCompanionStatus("Stop-all failed · " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const updateModelProfile = (profileId, patch) => {
+        setModelProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, ...patch } : profile));
+        if (profileId === settings.activeModelProfileId && patch.provider) update("provider", patch.provider);
+        setProfileTestStates((current) => ({ ...current, [profileId]: "Configuration changed · test again before relying on this model." }));
+    };
+
+    const changeProfileProvider = (profileId, provider) => {
+        updateModelProfile(profileId, getModelProfileDefaults(provider));
+        setModels([]);
+        setPullStatus("");
+    };
+
+    const addCatalogProvider = (entry) => {
+        if (!entry || typeof entry !== "object" || !entry.id || !entry.name) {
+            setStatus("Scout could not add that provider because its catalogue record is incomplete.");
+            return;
+        }
+        const catalogId = String(entry.id).toLowerCase();
+        const local = Array.isArray(entry.tags) && entry.tags.includes("local");
+        const directProviders = new Set(["openai", "anthropic", "deepseek", "xai", "mistral", "groq", "openrouter", "together", "fireworks", "cerebras"]);
+        const provider = catalogId === "ollama" ? "ollama" : directProviders.has(catalogId) ? catalogId : "openai-compatible";
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const profile = createModelProfile(provider, id, String(entry.name) + " model");
+        const baseUrl = provider === "ollama"
+            ? String(entry.baseUrl || profile.baseUrl).replace(/\/v1\/?$/i, "")
+            : provider === "anthropic" ? profile.baseUrl : String(entry.baseUrl || profile.baseUrl);
+        const keyName = provider === "openai-compatible"
+            ? (catalogId === "google" ? "gemini" : local ? "" : "openai_compatible")
+            : profile.keyName;
+        const nextProfile = {
+            ...profile,
+            baseUrl,
+            keyName,
+            providerLabel: String(entry.name).slice(0, 100),
+            requiresKey: local || provider === "ollama" ? false : true,
+        };
+        setModelProfiles((current) => [...current, nextProfile]);
+        update("activeModelProfileId", id);
+        update("provider", provider);
+        setModels([]);
+        setPullStatus("");
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Added " + entry.name + " to Model Manager. Choose its model ID, add your own API key if required, then test the profile before relying on it.");
+    };
+
+    const addModelProfile = () => {
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const providerName = getProviderLabel(newModelProvider);
+        const profile = createModelProfile(newModelProvider, id, "New " + providerName + " model");
+        setModelProfiles((current) => [...current, profile]);
+        update("activeModelProfileId", id);
+        update("provider", profile.provider);
+        setModels([]);
+        setPullStatus("");
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Added a " + providerName + " profile. Discover available models, select one, add its API key if required, test it and save.");
+    };
+
+    const duplicateModelProfile = () => {
+        const source = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!source) return;
+        const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        const copy = { ...source, id, name: source.name + " copy" };
+        setModelProfiles((current) => [...current, copy]);
+        update("activeModelProfileId", id);
+        update("provider", copy.provider);
+        setProfileTestStates((current) => ({ ...current, [id]: "Not tested yet." }));
+        setStatus("Profile duplicated. Change its settings and save when ready.");
+    };
+
+    const removeModelProfile = () => {
+        if (modelProfiles.length <= 1) {
+            setStatus("Keep at least one model profile. Add another profile before removing this one.");
+            return;
+        }
+        const removedId = settings.activeModelProfileId;
+        const remaining = modelProfiles.filter((profile) => profile.id !== removedId);
+        setModelProfiles(remaining);
+        update("activeModelProfileId", remaining[0]?.id || "");
+        if (remaining[0]) update("provider", remaining[0].provider);
+        setProfileTestStates((current) => {
+            const next = { ...current };
+            delete next[removedId];
+            return next;
+        });
+        setModels([]);
+        setStatus(remaining.length ? "Profile removed from the editor. Save settings to confirm the change." : "All profiles removed. Add a model profile to use assistant chat.");
+    };
+
+    const selectModelProfile = async (profileId) => {
+        const selected = modelProfiles.find((profile) => profile.id === profileId);
+        if (!selected) return;
+        update("activeModelProfileId", profileId);
+        update("provider", selected.provider);
+        setModels([]);
+        setPullStatus("");
+        try {
+            const normalized = modelProfiles.map((profile) => normalizeModelProfile(profile));
+            await storageManager.setValue(C.Preferences, "modelProfiles", normalized);
+            await storageManager.setValue(C.Preferences, "activeModelProfileId", profileId);
+            await storageManager.setValue(C.Preferences, "provider", selected.provider);
+            setStatus("Active model switched to " + selected.name + ". New assistant requests will use this profile.");
+        } catch (error) {
+            setStatus("Selection changed in the editor but could not be applied yet: " + error.message + " Save settings after fixing the profile.");
+        }
+    };
+
+    const testCurrentModel = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected) return;
+        const controller = new AbortController();
+        capabilityTestAbort.current = controller;
+        setTestingProfileId(selected.id);
+        setProfileTestStates((current) => ({ ...current, [selected.id]: "Starting capability checks…" }));
+        try {
+            const normalized = normalizeModelProfile(selected);
+            const keyName = apiKeyNameForProvider(normalized.provider);
+            const result = await testModelProfileCapabilities(
+                normalized,
+                keyName ? draftKeys[keyName] || "" : "",
+                {
+                    signal: controller.signal,
+                    onProgress: ({ stage, status, detail }) => {
+                        const label = stage === "text" ? "Text" : stage === "tools" ? "Tool calling" : "Vision";
+                        setProfileTestStates((current) => ({
+                            ...current,
+                            [selected.id]: label + " · " + status + (detail ? " · " + detail : ""),
+                        }));
+                    },
+                }
+            );
+            const summary = ["text", "tools", "vision"].map((key) => {
+                const label = key === "text" ? "Text" : key === "tools" ? "Tools" : "Vision";
+                return label + ": " + result.results[key];
+            }).join(" · ");
+            setProfileTestStates((current) => ({ ...current, [selected.id]: result.overall.toUpperCase() + " · " + summary }));
+            const savedCapabilities = await storageManager.getValue(C.Preferences, "modelProfileCapabilities") || {};
+            const nextCapabilities = {
+                ...savedCapabilities,
+                [selected.id]: { ...result.results, testedAt: new Date().toISOString(), provider: result.provider, model: result.model },
+            };
+            await storageManager.setValue(C.Preferences, "modelProfileCapabilities", nextCapabilities);
+        } catch (error) {
+            setProfileTestStates((current) => ({
+                ...current,
+                [selected.id]: error.name === "AbortError" ? "Test cancelled." : "Test failed · " + error.message,
+            }));
+        } finally {
+            if (capabilityTestAbort.current === controller) capabilityTestAbort.current = null;
+            setTestingProfileId("");
+        }
+    };
+
+    const cancelCapabilityTest = () => {
+        capabilityTestAbort.current?.abort();
+    };
+
+    const rankConfiguredModels = async () => {
+        if (!modelProfiles.length) return;
+        setRankingBusy(true);
+        setModelRanking([]);
+        setStatus("Testing saved model profiles. This sends small test prompts to each configured provider…");
+        const controller = new AbortController();
+        capabilityTestAbort.current = controller;
+        try {
+            const result = await evaluateTrust5Models(modelProfiles, {
+                instruction: rankingTask,
+                preferLocal: true,
+                signal: controller.signal,
+                onProgress: ({ profile, stage, status: stageStatus }) => {
+                    setStatus("Testing " + profile + " · " + stage + " · " + stageStatus);
+                },
+            });
+            setModelRanking(result.ranked);
+            await storageManager.setValue(C.Preferences, "modelIntelligenceResults", result.ranked);
+            const best = result.ranked.find((candidate) => candidate.eligible);
+            setStatus(best
+                ? "Evaluation complete. Best eligible match: " + best.name + " · score " + best.score + "/100. No model was switched automatically."
+                : "Evaluation complete. No profile passed all required capability checks. Review the results below.");
+        } catch (error) {
+            setStatus(error.name === "AbortError" ? "Model evaluation cancelled." : "Model evaluation failed: " + error.message);
+        } finally {
+            if (capabilityTestAbort.current === controller) capabilityTestAbort.current = null;
+            setRankingBusy(false);
+        }
+    };
 
     const downloadModel = async () => {
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected || selected.provider !== "ollama") {
+            setPullStatus("Select an Ollama profile before downloading a local model.");
+            return;
+        }
         setBusy(true);
         setPullStatus("Starting model download…");
         try {
-            await pullOllamaModel(settings.ollamaBaseUrl, pullName, (progress) => {
+            await pullOllamaModel(selected.baseUrl, pullName, (progress) => {
                 const percent = progress.percent === null ? "" : " · " + progress.percent + "%";
                 setPullStatus(progress.status + percent);
             });
             setPullStatus("Download complete. Refreshing installed models…");
-            const found = await listOllamaModels(settings.ollamaBaseUrl);
+            const found = await listOllamaModels(selected.baseUrl);
             setModels(found);
-            if (pullName.trim()) update("model", pullName.trim());
-            setStatus("Model downloaded and ready to select.");
+            if (pullName.trim()) updateModelProfile(selected.id, { model: pullName.trim() });
+            setStatus("Model downloaded and assigned to the active profile. Save settings to keep the change.");
         } catch (error) {
             setPullStatus("Download failed: " + error.message);
         } finally {
@@ -1108,312 +1315,188 @@ export default function Options() {
     };
 
     const discoverModels = async () => {
-        setBusy(true);
-        setStatus("Scanning the selected provider for models…");
-        try {
-            const provider = selectedModelProfile?.provider || settings.provider;
-            const endpoint = resolveProviderEndpoint(settings, selectedModelProfile);
-            await requestProviderOriginPermission(endpoint);
-            let found;
-            if (provider === "ollama") found = await listOllamaModels(endpoint);
-            else found = await listCompatibleModels(endpoint, selectedModelProfile?.apiKey || keyForSelectedProvider(), providerPresets[provider]?.label || "Provider");
-            setModels(found);
-            setStatus(found.length ? "Found " + found.length + " model(s). Select one below or enter a model ID." : "The endpoint is reachable but returned no models.");
-        } catch (error) {
-            setStatus(error.message);
-        } finally { setBusy(false); }
-    };
-
-    const scanLocalModels = async () => {
-        setBusy(true);
-        setLocalScanStatus("Checking Ollama and LM Studio on this computer…");
-        try {
-            const ollamaBases = [...new Set([settings.ollamaBaseUrl, "http://localhost:11434", "http://127.0.0.1:11434"].filter((value) => {
-                try { const url = new URL(value); return url.protocol === "http:" && ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname); } catch (_) { return false; }
-            }))];
-            const probes = await Promise.all(ollamaBases.map(async (baseUrl) => ({ baseUrl, result: await Promise.allSettled([listOllamaModels(baseUrl)]) })));
-            const detectedOllama = probes.find((probe) => probe.result[0].status === "fulfilled" && probe.result[0].value.length > 0);
-            const activateDetectedLocalProfile = async (provider, baseUrl, model) => {
-                const existing = modelProfiles.find((profile) => profile.id === activeProfileId && profile.provider === provider) || modelProfiles.find((profile) => profile.provider === provider);
-                const preset = providerPresets[provider];
-                const keyName = provider === "lmstudio" ? "openai_compatible" : provider;
-                const profile = { ...(existing || {}), id: existing?.id || crypto.randomUUID(), provider, name: existing?.name || preset.label, baseUrl, model, apiKey: existing?.apiKey || keys[keyName] || "" };
-                setModelProfiles((current) => existing ? current.map((item) => item.id === existing.id ? profile : item) : [...current, profile]);
-                await selectModelProfile(profile);
-            };
-            const lmStudioEndpoints = ["http://localhost:1234/v1", "http://127.0.0.1:1234/v1", "http://localhost:1235/v1", "http://127.0.0.1:1235/v1"];
-            const lmstudio = await Promise.all(lmStudioEndpoints.map(async (baseUrl) => ({ baseUrl, result: await Promise.allSettled([listCompatibleModels(baseUrl, "", "LM Studio")]) })));
-            const detectedStudio = lmstudio.find((probe) => probe.result[0].status === "fulfilled" && probe.result[0].value.length > 0);
-            const studioModels = detectedStudio?.result[0].value || [];
-            if (detectedOllama) {
-                const ollamaModels = detectedOllama.result[0].value;
-                const currentModelExists = settings.provider === "ollama" && ollamaModels.some((item) => item.name === settings.model);
-                const selectedModel = currentModelExists ? settings.model : ollamaModels[0].name;
-                await activateDetectedLocalProfile("ollama", detectedOllama.baseUrl, selectedModel);
-                setSettings((current) => ({ ...current, provider: "ollama", ollamaBaseUrl: detectedOllama.baseUrl, model: selectedModel }));
-                setModels(ollamaModels);
-                setLocalScanStatus("Ollama found at " + detectedOllama.baseUrl + " · " + ollamaModels.length + " model(s). Selected " + selectedModel + ". Click Save settings to keep this configuration.");
-            } else if (studioModels.length) {
-                const endpoint = detectedStudio.baseUrl;
-                await activateDetectedLocalProfile("lmstudio", endpoint, studioModels[0].name);
-                setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: endpoint, model: studioModels[0].name } } }));
-                setModels(studioModels);
-                setLocalScanStatus("LM Studio found at " + endpoint + " · " + studioModels.length + " model(s). Selected " + studioModels[0].name + ". Click Save settings to keep this configuration.");
-            } else {
-                const ollamaFailures = probes.map((probe) => probe.result[0].status === "rejected" ? probe.baseUrl + ": " + probe.result[0].reason.message : probe.baseUrl + ": endpoint answered but listed no models");
-                const studioFailures = lmstudio.map((probe) => probe.result[0].status === "rejected" ? probe.baseUrl + ": " + probe.result[0].reason.message : probe.baseUrl + ": endpoint answered but listed no loaded models");
-                setLocalScanStatus("No local models detected. Ollama — " + [...new Set(ollamaFailures)].join("; ") + ". LM Studio — " + [...new Set(studioFailures)].join("; ") + ". Start the local server in each app and confirm its port. Ollama may require its extension origin in OLLAMA_ORIGINS, followed by a restart.");
-            }
-        } catch (error) {
-            setLocalScanStatus("Local scan failed: " + error.message);
-        } finally { setBusy(false); }
-    };
-
-    const testVoiceOutput = async () => {
-        if (!await save()) { setVoiceTestStatus("Save the voice settings and API key before testing."); return; }
-        setBusy(true); setVoiceTestStatus("Generating a short voice sample…");
-        try {
-            const voiceSettings = await getProviderSettings();
-            const keyName = voiceSettings.voiceProvider === "elevenlabs" ? "elevenlabs" : "openai";
-            const key = await storageManager.getValue(C.ApiKeys, keyName);
-            await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
-            setVoiceTestStatus("Voice test completed.");
-        } catch (error) { setVoiceTestStatus("Voice test failed: " + error.message); }
-        finally { setBusy(false); }
-    };
-
-    const testSelectedProvider = async () => {
-        const provider = selectedModelProfile?.provider || settings.provider;
-        setBusy(true);
-        try {
-            await requestProviderOriginPermission(resolveProviderEndpoint(settings, selectedModelProfile));
-            const saved = await save();
-            if (!saved) { setProviderTestStatus("Could not test until settings are saved successfully."); return; }
-            setBusy(true);
-            setProviderTestStatus("Sending a short test prompt to " + (providerPresets[provider]?.label || provider) + "…");
-            const result = await chatCompletion([{ role: "user", content: "Reply with exactly: Trust5 connection test passed." }], { provider, model: activeModel });
-            setProviderTestStatus("Connection successful. Model replied: " + String(result || "(empty response)").slice(0, 140));
-        } catch (error) {
-            setProviderTestStatus("Connection test failed: " + error.message);
-        } finally { setBusy(false); }
-    };
-
-    const runSmartChecks = async () => {
-        const provider = settings.provider;
-        const requiredKey = cloudKeyRequiredProviders.has(provider);
-        const hasKey = Boolean(keyForSelectedProvider());
-        const model = settings[provider === "ollama" ? "model" : provider === "anthropic" ? "anthropicModel" : provider === "gemini" ? "geminiModel" : provider === "zai" ? "zaiModel" : "openaiModel"];
-        const results = [
-            { label: "Provider selected", ok: Boolean(providerPresets[provider]), detail: providerPresets[provider]?.label || provider },
-            { label: "Model configured", ok: Boolean(String(model || "").trim()), detail: String(model || "No model configured") },
-            { label: "Credential", ok: !requiredKey || hasKey, detail: requiredKey ? (hasKey ? "A key is saved or entered" : "A provider API key is required") : "No cloud credential required for this provider" },
-            { label: "Memory privacy", ok: true, detail: settings.memoryEnabled ? "Saved notes can be sent with matching prompts" : "Saved notes are not included in prompts" },
-            { label: "Voice setup", ok: settings.voiceProvider === "browser" || (settings.voiceProvider === "elevenlabs" ? Boolean(keys.elevenlabs || draftKeys.elevenlabs) && Boolean(settings.elevenLabsVoiceId.trim()) : Boolean(keys.openai || draftKeys.openai)), detail: settings.voiceProvider === "browser" ? "Built-in browser voice selected" : settings.voiceProvider === "elevenlabs" ? "ElevenLabs key and voice ID are required" : "OpenAI API key is required for TTS" },
-        ];
-        if (["ollama", "lmstudio"].includes(provider)) {
-            try {
-                const found = provider === "ollama" ? await listOllamaModels(settings.ollamaBaseUrl) : await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), "LM Studio");
-                results.push({ label: "Local model server", ok: found.length > 0, detail: found.length ? found.length + " model(s) detected" : "Server answered but no models were listed" });
-            } catch (error) { results.push({ label: "Local model server", ok: false, detail: error.message }); }
+        const selected = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId);
+        if (!selected) {
+            setStatus("Select a model profile before discovering models.");
+            return;
         }
-        setSmartCheckResults(results);
+        setBusy(true);
+        setStatus("Connecting to " + selected.provider + " to retrieve available models…");
+        setModels([]);
+        try {
+            const keyName = profileKeyName(selected);
+            const keyOverride = keyName ? (draftKeys[keyName] || "") : "";
+            const found = await listProviderModels(selected, keyOverride);
+            setModels(found);
+            setStatus(found.length
+                ? "Found " + found.length + " available model(s) for " + selected.name + ". Choose one below, test it, then save."
+                : "The provider responded, but did not return any selectable chat models.");
+        } catch (error) {
+            setStatus("Model discovery failed · " + error.message);
+        } finally {
+            setBusy(false);
+        }
     };
 
-    const activeModelKey = settings.provider === "anthropic" ? "anthropicModel" : settings.provider === "gemini" ? "geminiModel" : settings.provider === "zai" ? "zaiModel" : settings.provider === "ollama" ? "model" : "openaiModel";
-    const selectedModelProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
-    const activeModel = selectedModelProfile?.model || settings[activeModelKey];
+    const activeProfile = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
+    const activeTestStatus = activeProfile ? profileTestStates[activeProfile.id] : "";
+    const keyFieldMap = new Map(keyFields.map((field) => [field.key, field]));
+    for (const profile of modelProfiles) {
+        const keyName = profileKeyName(profile);
+        if (profile.requiresKey && keyName && !keyFieldMap.has(keyName)) {
+            keyFieldMap.set(keyName, { key: keyName, label: (profile.providerLabel || profile.name) + " API key" });
+        }
+    }
+    const visibleKeyFields = [...keyFieldMap.values()];
 
     return (
         <div className="trust5-settings">
             <aside className="trust5-sidebar">
-                <div className="trust5-brand"><img className="trust5-brand-icon" src="../images/icon128.png" alt="" /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
-                <nav className="trust5-nav" aria-label="Settings sections">
-                    <span className="trust5-nav-group">SETUP</span>
-                    <a className={activeSection === "updates" ? "trust5-nav-active" : ""} href="#updates">Updates</a>
-                    <a className={activeSection === "providers" ? "trust5-nav-active" : ""} href="#providers">Providers</a>
-                    <a className={activeSection === "intelligence" ? "trust5-nav-active" : ""} href="#intelligence">Intelligence engine</a>
-                    <a className={activeSection === "failover" ? "trust5-nav-active" : ""} href="#failover">Reliability</a>
-                    <a className={activeSection === "site-permissions" ? "trust5-nav-active" : ""} href="#site-permissions">Site permissions</a>
-                    <a className={activeSection === "keys" ? "trust5-nav-active" : ""} href="#keys">Privacy & keys</a>
-                    <span className="trust5-nav-group">AGENT</span>
-                    <a className={activeSection === "generation" ? "trust5-nav-active" : ""} href="#generation">Agent & voice</a>
-                    <a className={activeSection === "skills" ? "trust5-nav-active" : ""} href="#skills">Skills</a>
-                    <a className={activeSection === "mcp" ? "trust5-nav-active" : ""} href="#mcp">MCP tools</a>
-                    <span className="trust5-nav-group">DATA</span>
-                    <a className={activeSection === "history" ? "trust5-nav-active" : ""} href="#history">Chat history</a>
-                    <a className={activeSection === "memory" ? "trust5-nav-active" : ""} href="#memory">Memory</a>
-                    <a className={activeSection === "growth" ? "trust5-nav-active" : ""} href="#growth">Growth journal</a>
-                    <span className="trust5-nav-group">EXTRAS</span>
-                    <a className={activeSection === "smart-checks" ? "trust5-nav-active" : ""} href="#smart-checks">Smart checks</a>
-                    <a className={activeSection === "projects" ? "trust5-nav-active" : ""} href="#projects">Projects & goals</a>
-                    <a className={activeSection === "workflows" ? "trust5-nav-active" : ""} href="#workflows">Workflows</a>
-                    <a className={activeSection === "reminders" ? "trust5-nav-active" : ""} href="#reminders">Scheduled reminders</a>
-                    <a className={activeSection === "extras" ? "trust5-nav-active" : ""} href="#extras">Saved prompts</a>
+                <div className="trust5-brand"><div><strong>Trust5</strong><small>AI assistant</small></div></div>
+                <nav className="trust5-sidebar-nav" aria-label="Trust5 settings">
+                    <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
+                    <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Scout & free APIs</button>
+                    <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
+                    <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
+                    <button type="button" className={activeSettingsSection === "system" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("system")}>System Scanner</button>
+                    <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
+                    <button type="button" className={activeSettingsSection === "backup" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("backup")}>Backup & Restore</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
-                <section id="updates" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Trust5 updates</h2><p>Check official GitHub releases, review notes, and download individual components only after confirming their published SHA-256 digest and package size. Your settings and local data remain separate from release downloads.</p></div></div>
-                    <label>Release channel <select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases (includes stable)</option></select></label>
-                    <label className="trust5-check"><input type="checkbox" checked={!!settings.updateChecksEnabled} onChange={(event) => toggleUpdateChecks(event.target.checked)} /> Check official releases daily and notify me when a newer version is available</label>
-                    <div className="trust5-inline"><button type="button" className="secondary" disabled={updateBusy} onClick={checkTrust5Updates}>{updateBusy ? "Checking…" : "Check for updates"}</button><span role="status">{updateStatus}</span></div>
-                    {availableRelease && <article className="trust5-feature-row"><div><strong>{availableRelease.name || availableRelease.tag_name}</strong><p>{availableRelease.published_at ? new Date(availableRelease.published_at).toLocaleString() : "Release date unavailable"} · Installed extension {chrome.runtime.getManifest().version}</p><div className="trust5-footnote" style={{ whiteSpace: "pre-wrap" }}>{String(availableRelease.body || "No release notes supplied.").slice(0, 12000)}</div><p className="trust5-footnote">Chrome extensions cannot silently replace themselves. The ZIP is verified and downloaded for you to install or reload through Chrome’s approved extension controls. Windows Companion ZIPs are downloads only in this extension; they must be installed with the Windows updater/installer. No in-place replacement or rollback is claimed here.</p></div></article>}
-                    {availableRelease && <div className="trust5-inline"><button type="button" disabled={updateBusy} onClick={() => downloadVerifiedUpdate("extension")}>{updateBusy ? "Verifying…" : "Download verified Chrome package"}</button><button type="button" className="secondary" disabled={updateBusy} onClick={() => downloadVerifiedUpdate("companion")}>Download verified Windows Companion</button></div>}
-                    {updateDownloaded === "extension" && <p className="trust5-footnote">For unpacked development builds: open chrome://extensions, enable Developer mode, use the unpacked/reload controls, and select the extracted official package. Store-managed installations must update through the Chrome Web Store.</p>}
-                    {releaseHistory.length > 0 && <div className="trust5-feature-list"><strong>Recent {settings.updateChannel === "beta" ? "beta and stable" : "stable"} release history</strong>{releaseHistory.map((item) => <details key={item.tag_name}><summary>{item.name || item.tag_name} · {item.published_at ? new Date(item.published_at).toLocaleDateString() : "date unavailable"}</summary><div className="trust5-footnote" style={{ whiteSpace: "pre-wrap" }}>{String(item.body || "No release notes supplied.").slice(0, 12000)}</div></details>)}</div>}
-                    <p className="trust5-footnote">Release history is shown here when a release is available. Automatic checks are optional and require explicit permission for GitHub’s official API host. No Trust5 releases are published yet, so update availability and verified downloads cannot be exercised until maintainers publish tagged releases with assets, exact sizes, and SHA-256 metadata.</p>
-                </section>
-                <section id="intelligence" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Trust5 Intelligence Engine</h2><p>Run opt-in live capability checks on saved models. Evaluation sends three short prompts per profile, including a synthetic image; provider usage charges may apply.</p></div></div>
-                    <label>Describe the job to rank for</label><textarea rows="3" maxLength={1600} value={rankingTask} onChange={(event) => setRankingTask(event.target.value)} placeholder="e.g. Review screenshots and debug a React app" />
-                    <div className="trust5-inline"><button type="button" onClick={evaluateModelProfiles} disabled={rankingBusy || !modelProfiles.length}>{rankingBusy ? "Testing profiles…" : "Evaluate saved models"}</button>{rankingBusy && <button type="button" className="secondary" onClick={cancelModelEvaluation}>Cancel tests</button>}<span>{rankingStatus}</span></div>
-                    <label className="trust5-check"><input type="checkbox" checked={!!settings.autoModelRouting} onChange={(event) => update("autoModelRouting", event.target.checked)} /> Allow automatic routing using recent tested model results (save settings to apply)</label>
-                    <p className="trust5-footnote">Automatic routing is intended for ordinary text prompts only. It must not send image/screen-capture requests to another provider, and it will not send local/private-endpoint requests to the cloud. Evidence expires after seven days.</p>
-                    <div className="trust5-feature-list">{rankingResults.map((item, index) => <article className="trust5-feature-row" key={item.id || item.name}><div><strong>#{index + 1} {item.name} · {item.score}/100 {item.eligible ? "· eligible" : "· missing " + (item.missingCapabilities || []).join(", ")}</strong><p>{item.provider} / {item.model} · {item.local ? "local/private" : "cloud"} · text {item.capabilities?.text ? "✓" : "✗"} · tools {item.capabilities?.tools ? "✓" : "✗"} · vision {item.capabilities?.vision ? "✓" : "✗"}</p><small>{item.reasons?.join(" · ")}</small></div>{item.eligible && <button type="button" className="secondary" onClick={() => { const profile = modelProfiles.find((entry) => entry.id === item.id); if (profile) selectModelProfile(profile); }}>Use this model</button>}</article>)}{!rankingResults.length && <p className="trust5-footnote">No evaluation results yet. Results are saved locally when tests finish.</p>}</div>
-                </section>
-                <section id="providers" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
-                        <div className="trust5-provider-picker-wrap">
-                            <button type="button" className={`trust5-provider-picker-trigger ${providerPickerOpen ? "is-open" : ""}`} aria-expanded={providerPickerOpen} aria-controls="trust5-provider-picker" onClick={() => setProviderPickerOpen((open) => !open)}>
-                                <span className="trust5-provider-picker-plus">＋</span><span className="trust5-provider-picker-selection"><small>ADD A CONNECTION</small><strong>{providerPresets[newProfileProvider]?.label || "Choose a provider"}</strong></span><span className="trust5-provider-picker-chevron" aria-hidden="true">{providerPickerOpen ? "⌃" : "⌄"}</span>
-                            </button>
-                            {providerPickerOpen && <div className="trust5-provider-picker" id="trust5-provider-picker">
-                                <div className="trust5-provider-picker-heading"><div><strong>Choose a connection</strong><small>Each preset uses a Trust5 provider adapter. Confirm availability and pricing with cloud providers.</small></div><button type="button" className="trust5-picker-close" aria-label="Close provider list" onClick={() => setProviderPickerOpen(false)}>×</button></div>
-                                <div className="trust5-provider-picker-groups">
-                                    {[{ title: "LOCAL · SELF-HOSTED", ids: Object.keys(providerPresets).filter((id) => providerPresets[id].kind === "local") }, { title: "CLOUD · CHECK CURRENT PRICING", ids: Object.keys(providerPresets).filter((id) => providerPresets[id].kind !== "local") }].map((group) => <section key={group.title}><h4>{group.title}</h4>{group.ids.map((id) => { const preset = providerPresets[id]; return <button type="button" key={id} className={`trust5-provider-picker-option ${newProfileProvider === id ? "is-selected" : ""}`} onClick={() => { setNewProfileProvider(id); setProviderPickerOpen(false); addModelProfile(id); }}><span className="trust5-provider-option-copy"><strong>{preset.label}</strong><small>{preset.summary || preset.baseUrl || "Official provider endpoint"}{preset.model ? ` · default model: ${preset.model}` : ""}</small><small>Supports the Trust5 adapter listed in Settings.</small></span><span className="trust5-provider-option-add">＋ Add connection</span></button>; })}</section>)}
-                                </div>
-                            </div>}
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                {activeSettingsSection === "system" && <SystemScannerPanel />}
+                {activeSettingsSection === "scout" && <ScoutPanel onAddProvider={addCatalogProvider} hasActiveModel={!!activeProfile} activeModelName={activeProfile?.name || ""} />}
+                {activeSettingsSection === "models" && <>
+                <section className="trust5-card trust5-model-profiles">
+                    <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser page interaction uses the selected browser-agent provider; the separate Windows desktop tool is available to compatible models through the Companion session. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
+                    <div className="trust5-new-model-row">
+                        <div>
+                            <label htmlFor="trust5-new-model-provider">Add a model provider</label>
+                            <select id="trust5-new-model-provider" value={newModelProvider} onChange={(event) => setNewModelProvider(event.target.value)}>
+                                {SUPPORTED_PROVIDERS.map((provider) => <option key={provider} value={provider}>{getProviderLabel(provider)}</option>)}
+                            </select>
                         </div>
-                    <details className="trust5-free-api-directory">
-                        <summary>Browse community-listed free API tiers</summary>
-                        <p>Loads provider metadata from <a href="https://github.com/pacocartones/free-llm-api-hub" target="_blank" rel="noreferrer">free-llm-api-hub</a>. “Free” claims and limits are not guaranteed; providers may change terms, require a card, or charge for some usage. Trust5 does not send prompts or API keys while loading this catalogue. Provider calls happen only after you add a profile and explicitly test or send a chat.</p>
-                        <button type="button" className="secondary" onClick={loadFreeApiDirectory} disabled={freeApiBusy}>{freeApiBusy ? "Loading directory…" : freeApiProviders.length ? "Refresh directory" : "Load provider directory"}</button>
-                        {freeApiStatus && <p role="status">{freeApiStatus}</p>}
-                        {freeApiProviders.length > 0 && <>
-                            <label>Filter providers<input value={freeApiQuery} onChange={(event) => setFreeApiQuery(event.target.value)} placeholder="Provider, model, or use case" /></label>
-                            <div className="trust5-free-api-list">{visibleFreeApiProviders.map((provider) => <article key={provider.id} className="trust5-free-api-card">
-                                <header><strong>{provider.name}</strong><span>{provider.verified ? "Directory marks verified" : "Not verified"}{provider.lastVerified ? " · " + provider.lastVerified : ""}</span></header>
-                                <p>{provider.freeTier || provider.notes || "No free-tier details supplied."}</p>
-                                <small>{provider.rateLimits || "Rate limits not listed"}{provider.cardRequired === true ? " · card listed as required" : provider.cardRequired === false ? " · no card listed" : " · card requirement unknown"}{provider.phoneRequired === true ? " · phone listed as required" : provider.phoneRequired === false ? " · no phone listed" : " · phone requirement unknown"}{provider.category === "trial" ? " · trial/credits" : " · listed as ongoing"}</small>
-                                <small>{provider.commercialOk === true ? "Dataset lists commercial use as allowed" : provider.commercialOk === false ? "Dataset lists commercial use as disallowed" : "Commercial-use terms unknown"}{provider.commercialOkCondition ? " · " + provider.commercialOkCondition : ""}</small>
-                                {provider.models.length > 0 && <small>Models listed: {provider.models.slice(0, 4).join(", ")}</small>}
-                                <div className="trust5-inline"><button type="button" className="secondary" onClick={() => addFreeApiProviderProfile(provider)}>Add profile</button><a href={provider.signupUrl} target="_blank" rel="noreferrer">Provider signup / terms ↗</a>{provider.docsUrl && <a href={provider.docsUrl} target="_blank" rel="noreferrer">Docs ↗</a>}</div>
-                            </article>)}</div>
-                            {visibleFreeApiProviders.length === 0 && <p>No providers match that search.</p>}
-                            {visibleFreeApiProviders.length === 30 && <small>Showing the first 30 matches; narrow the filter to see more.</small>}
-                        </>}
-                    </details>
-                    <div className="trust5-model-profiles">
-                        {modelProfiles.map((profile) => <article id={`model-profile-${profile.id}`} className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
-                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={saveModelProfileAndContinue} disabled={busy}>{busy ? "Saving…" : "Save & add next"}</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
-                            <div className="trust5-profile-fields">
-                                <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
-                                <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
-                                {profile.provider !== "anthropic" && profile.provider !== "gemini" && <label>Server / API URL<input value={profile.baseUrl || ""} onChange={(e) => updateModelProfile(profile.id, { baseUrl: e.target.value })} placeholder={providerPresets[profile.provider]?.baseUrl || "https://your-compatible-server/v1"} /></label>}
-                                {["openai", "openai-compatible"].includes(profile.provider) && <label>API protocol<select value={profile.protocol || "chat-completions"} onChange={(e) => updateModelProfile(profile.id, { protocol: e.target.value })}><option value="chat-completions">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option></select><small>Responses mode calls /responses. MCP model tool calls are not available in this mode yet.</small></label>}
-                                {compatibleProviderNames.has(profile.provider) && <>
-                                    <label>OpenAPI JSON spec URL · optional<input value={profile.openApiSpecUrl || ""} onChange={(e) => updateModelProfile(profile.id, { openApiSpecUrl: e.target.value })} placeholder="https://provider.example/openapi.json" /></label>
-                                    <label>Public GitHub repository · optional<input value={profile.githubRepoUrl || ""} onChange={(e) => updateModelProfile(profile.id, { githubRepoUrl: e.target.value })} placeholder="https://github.com/owner/repository" /></label>
-                                </>}
-                                <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
-                                {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {profile.protocol === "responses" ? "OpenAI Responses" : caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools && profile.protocol !== "responses" ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
-                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
-                            </div>
-                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <><button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button><button type="button" className="secondary" onClick={() => discoverGitHubSpecs(profile)} disabled={busy || !profile.githubRepoUrl?.trim()}>Discover GitHub spec</button></>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
-                            {githubCandidates[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Public GitHub repository reviewed: {githubCandidates[profile.id].repoUrl}</strong><span>License: {githubCandidates[profile.id].license} · Last pushed: {githubCandidates[profile.id].updatedAt}</span>{githubCandidates[profile.id].candidates.length ? githubCandidates[profile.id].candidates.map((candidate) => <button key={candidate.downloadUrl} type="button" className="secondary" onClick={() => chooseGitHubSpec(profile, candidate)}>Select spec: {candidate.path}</button>) : <span>No recognized root-level OpenAPI JSON files. Nested repositories are not crawled.</span>}</div>}
-                            {discoveredSpecs[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Detected: {discoveredSpecs[profile.id].title}</strong><span>POST {discoveredSpecs[profile.id].protocol === "responses" ? discoveredSpecs[profile.id].responsePath : discoveredSpecs[profile.id].chatPath} · base URL: {discoveredSpecs[profile.id].baseUrl} · GET /models: {discoveredSpecs[profile.id].modelDiscovery ? "documented" : "not found"}</span><button type="button" className="secondary" onClick={() => applyDiscoveredSpec(profile)}>Use endpoint</button></div>}
-                        </article>)}
-
-                        {!modelProfiles.length && <p className="trust5-footnote">Add a model connection, then select its circle to make it active. Delete removes only the saved connection, not a model installed on your computer.</p>}
+                        <button type="button" onClick={addModelProfile}>＋ Add model</button>
                     </div>
-                    <details className="trust5-legacy-provider-settings"><summary>Advanced provider defaults and connection diagnostics</summary>
-                    <label>Provider</label>
-                    <select value={settings.provider} onChange={(e) => selectProvider(e.target.value)}>
-                        {Object.entries(providerPresets).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}
+                    <label htmlFor="trust5-saved-model-profile">Active model profile</label>
+                    <select id="trust5-saved-model-profile" value={settings.activeModelProfileId || ""} onChange={(event) => selectModelProfile(event.target.value)} aria-label="Active model profile">
+                        {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.providerLabel || getProviderLabel(profile.provider)} · {profile.model}</option>)}
                     </select>
-                    {settings.provider === "arena" && <div className="trust5-arena-card"><div className="trust5-arena-brand"><svg viewBox="0 0 40 40" role="img" aria-label="Arena symbol"><path d="M20 3 37 34H3L20 3Z" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round"/><path d="M14 26h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"/></svg><strong>Arena API</strong><span>OPENAI-COMPATIBLE</span></div><p>Trust5 has filled in Arena’s official API endpoint and the <code>arena-auto</code> model. Add only your Arena API key below, then save and test.</p><a href="https://platform.arena.ai/dashboard/keys" target="_blank" rel="noreferrer">Create or copy an Arena API key ↗</a><small>API calls use your Arena workspace balance and are subject to its rate limits. Arena Auto is tuned for coding; you can discover other models or enter an ID below.</small></div>}
-                    {settings.provider === "ollama" && <>
-                        <label>Ollama server address</label><input value={settings.ollamaBaseUrl} onChange={(e) => update("ollamaBaseUrl", e.target.value)} placeholder="http://localhost:11434" />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Refresh Ollama models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>{busy && localScanStatus.startsWith("Checking") ? "Scanning local models…" : "Auto-detect Ollama + LM Studio"}</button></div>
-                        {localScanStatus && <p className="trust5-provider-test-result" role="status">{localScanStatus}</p>}
-                        <label>Download a model from the Ollama library</label>
-                        <div className="trust5-inline"><input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
-                        {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
-                        {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
-                        <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
-                    </>}
-                    {settings.provider === "lmstudio" && <>
-                        <label>LM Studio local server URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} placeholder="http://127.0.0.1:1234/v1" />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover LM Studio models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect local models</button></div>
-                        {models.length > 0 && <><label>Available local models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></>}
-                        <label>Model ID</label><input value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)} placeholder="Select a loaded model" />
-                        {renderApiKeyField("openai_compatible", "LM Studio API key · optional", "Only needed if your local server requires authentication.")}
-                        <p className="trust5-footnote">Start LM Studio's local server. Cross-origin access may need to be enabled in LM Studio settings.</p>
-                    </>}
-                    {compatibleProviderNames.has(settings.provider) && <>
-                        <label>{providerPresets[settings.provider]?.label} API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Fetch models</button><span>{settings.provider === "openrouter" ? "OpenRouter lists free and paid model IDs; check pricing before use." : settings.provider === "lmstudio" ? "Local model IDs from your LM Studio server." : "Model availability depends on your provider account."}</span></div>
-                        {models.length > 0 && <><label>Available models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.isFree ? " · free" : ""}</option>)}</select></>}
-                        <label>Model ID</label><input value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)} placeholder={providerPresets[settings.provider]?.model || "Enter model ID"} />
-                        {cloudKeyRequiredProviders.has(settings.provider) && renderApiKeyField(activeApiKeyName, (providerPresets[settings.provider]?.label || settings.provider) + " API key", "Saved locally in this browser profile. API billing and limits are controlled by the provider.")}
-                        {settings.provider === "openai-compatible" && renderApiKeyField("openai_compatible", "API key · optional", "Use this only if your custom endpoint requires a key.")}
-                    </> }
-                    {settings.provider === "zai" && <>
-                        <label>Z.ai API base URL</label><input value={settings.zaiBaseUrl} onChange={(e) => update("zaiBaseUrl", e.target.value)} />
-                        <label>Z.ai model ID</label><input value={settings.zaiModel} onChange={(e) => update("zaiModel", e.target.value)} placeholder="glm-4.5" />
-                        {renderApiKeyField("zai", "Z.ai API key", "Saved locally. Usage and billing are managed by Z.ai.")}
-                    </>}
-                    {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} />{renderApiKeyField("anthropic", "Anthropic API key", "Saved locally. Usage and billing are managed by Anthropic.")}</>}
-                    {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} />{renderApiKeyField("gemini", "Google Gemini API key", "Saved locally. Usage and billing are managed by Google.")}</>}
-                    <div className="trust5-provider-test"><button type="button" className="secondary" onClick={testSelectedProvider} disabled={busy || !String(activeModel || "").trim()}>Save & test provider</button><span>Runs one short test prompt using the selected model and saved key.</span></div>{providerTestStatus && <p className="trust5-provider-test-result" role="status">{providerTestStatus}</p>}
-                    </details>
+                    <div className="trust5-profile-actions">
+                        <button type="button" className="secondary" onClick={duplicateModelProfile} disabled={!activeProfile}>Duplicate selected</button>
+                        <button type="button" className="danger" onClick={removeModelProfile} disabled={!activeProfile || modelProfiles.length <= 1}>Remove selected</button>
+                    </div>
+                    {activeProfile ? <div className="trust5-profile-editor" key={activeProfile.id}>
+                        <div className="trust5-profile-summary"><strong>{activeProfile.name}</strong><span>{activeProfile.providerLabel || getProviderLabel(activeProfile.provider)} · {activeProfile.model}</span></div>
+                        <label>Profile name</label>
+                        <input value={activeProfile.name} onChange={(event) => updateModelProfile(activeProfile.id, { name: event.target.value })} placeholder="Give this model a useful name" />
+                        <label>Provider</label>
+                        <select value={activeProfile.provider} onChange={(event) => changeProfileProvider(activeProfile.id, event.target.value)}>
+                            {SUPPORTED_PROVIDERS.map((provider) => <option key={provider} value={provider}>{getProviderLabel(provider)}</option>)}
+                        </select>
+                        {activeProfile.requiresKey && !keys[profileKeyName(activeProfile)] && !draftKeys[profileKeyName(activeProfile)] && <div className="trust5-key-needed"><span>An API key is needed before Trust5 can discover and test this provider's models.</span><button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Add API key</button></div>}
+                        <label>Model identifier</label>
+                        <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
+                        {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
+                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
+                            <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
+                        </>}
+                        {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
+                        <div className="trust5-inline">
+                            <button type="button" className="secondary" onClick={discoverModels} disabled={busy}>
+                                {busy ? "Discovering…" : "Discover available models"}
+                            </button>
+                            <span>{activeProfile.provider === "ollama"
+                                ? "Reads models installed on your local Ollama server."
+                                : activeProfile.provider === "openai-compatible"
+                                    ? "Reads models exposed by this compatible endpoint; authentication depends on this profile."
+                                    : "Reads the models exposed to the API key configured for this provider."}</span>
+                        </div>
+                        {models.length > 0 && <>
+                            <label>Available models · {models.length} found</label>
+                            <select value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })}>
+                                {models.map((model) => <option key={model.name} value={model.name}>{model.displayName && model.displayName !== model.name ? model.displayName + " · " : ""}{model.name}{model.parameterSize ? " · " + model.parameterSize : ""}</option>)}
+                            </select>
+                        </>}
+                        {activeProfile.provider === "ollama" && <>
+                            <label>Download a model from the Ollama library</label>
+                            <div className="trust5-inline"><input value={pullName} onChange={(event) => setPullName(event.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
+                            {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
+                        </>}
+                        <div className="trust5-profile-test">
+                            <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing capabilities…" : "Test model capabilities"}</button>
+                            {testingProfileId === activeProfile.id && <button type="button" onClick={cancelCapabilityTest}>Cancel test</button>}
+                            <span role="status" aria-live="polite">{activeTestStatus || "Runs live text, tool-calling and vision checks. Results show what this exact model can actually do."}</span>
+                        </div>
+                        <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
+                        <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
+                    </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
                 </section>
-                <section id="failover" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
+                <section className="trust5-card trust5-model-ranking">
+                    <div className="trust5-section-heading"><div><h2>Intelligent model ranking</h2><p>Run opt-in live checks against your saved profiles. Trust5 measures text, tool-calling and vision support, then ranks eligible models for the task you describe. This uses provider requests and may incur API charges.</p></div></div>
+                    <label htmlFor="trust5-ranking-task">What do you want the model to do?</label>
+                    <textarea id="trust5-ranking-task" rows="2" value={rankingTask} onChange={(event) => setRankingTask(event.target.value)} placeholder="Describe the kind of task you need a model for…" />
+                    <div className="trust5-inline">
+                        <button type="button" onClick={rankConfiguredModels} disabled={rankingBusy || busy || !modelProfiles.length || !rankingTask.trim()}>{rankingBusy ? "Evaluating models…" : "Evaluate and rank all saved models"}</button>
+                        {rankingBusy && <button type="button" className="secondary" onClick={cancelCapabilityTest}>Cancel evaluation</button>}
+                    </div>
+                    {modelRanking.length > 0 && <div className="trust5-ranking-list" aria-live="polite">
+                        {modelRanking.map((candidate, index) => <div className="trust5-ranking-item" key={candidate.id || candidate.name}>
+                            <div><strong>{index + 1}. {candidate.name}</strong><span>{candidate.provider} · {candidate.model}</span></div>
+                            <div className="trust5-ranking-score">{candidate.eligible ? candidate.score + "/100" : "Not eligible"}</div>
+                            <small>{candidate.reasons.join(" · ")}</small>
+                            <small>Text: {candidate.capabilities.text ? "yes" : "no"} · Tools: {candidate.capabilities.tools ? "yes" : "no"} · Vision: {candidate.capabilities.vision ? "yes" : "no"}</small>
+                            {candidate.eligible && <button type="button" className="secondary" onClick={() => selectModelProfile(candidate.id)}>Use this model</button>}
+                        </div>)}
+                    </div>}
+                    <p className="trust5-footnote">Ranking is based on observed tests, not model marketing claims. It does not change your active model automatically. Save provider keys first; profiles without valid credentials will be marked unavailable.</p>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.autoModelRouting} onChange={(event) => update("autoModelRouting", event.target.checked)} /> Automatically choose the best previously tested model for each text request</label>
+                    <p className="trust5-footnote">Automatic routing is off by default. It only uses saved test results and configured profiles; it will not send screen captures to another model. When Ollama is active, cloud routing stays blocked unless you explicitly enable cloud fallback.</p>
+                </section>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Automatic provider failover</h2><p>Trust5 can move to a backup profile when the active provider hits a quota, rate limit or temporary service failure.</p></div></div>
                     <label className="trust5-check"><input type="checkbox" checked={!!settings.autoFailover} onChange={(e) => update("autoFailover", e.target.checked)} /> Enable automatic provider switching</label>
                     <label>Backup providers · add them in the order Trust5 should try</label>
                     <div className="trust5-backup-add">
                         <select value={backupProviderToAdd} onChange={(e) => setBackupProviderToAdd(e.target.value)}>
-                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{providerPresets[name]?.label || name}</option>)}
+                            {fallbackProviderNames.filter((name) => !parseFallbackProviders(fallbackProviderText).includes(name)).map((name) => <option key={name} value={name}>{getProviderLabel(name)}</option>)}
                         </select>
                         <button type="button" className="trust5-add-provider" onClick={() => { const current = parseFallbackProviders(fallbackProviderText); if (!current.includes(backupProviderToAdd)) setFallbackProviderText([...current, backupProviderToAdd].join(", ")); }} disabled={parseFallbackProviders(fallbackProviderText).length >= fallbackProviderNames.length || parseFallbackProviders(fallbackProviderText).includes(backupProviderToAdd)} aria-label="Add backup provider">＋ Add</button>
                     </div>
                     <div className="trust5-backup-list">
-                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{providerPresets[name]?.label || name}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
+                        {parseFallbackProviders(fallbackProviderText).map((name, index) => <div className="trust5-backup-item" key={name}><span className="trust5-backup-order">{index + 1}</span><span>{getProviderLabel(name)}</span><button type="button" onClick={() => setFallbackProviderText(parseFallbackProviders(fallbackProviderText).filter((item) => item !== name).join(", "))} aria-label={"Remove " + name}>×</button></div>)}
                         {!parseFallbackProviders(fallbackProviderText).length && <p className="trust5-footnote">No backup providers added yet. Use ＋ Add to build your failover list.</p>}
                     </div>
-                    <p className="trust5-footnote">Backup providers use the same supported provider IDs shown above; order sets priority. Trust5 skips backups without the required API key or local model configuration. Availability, free tiers, model support, and pricing are determined by each provider.</p>
+                    <p className="trust5-footnote">Backups must have a saved model profile and required API key. If Ollama is primary, cloud failover remains off unless you explicitly allow it.</p>
                     {settings.provider === "ollama" && <label className="trust5-check"><input type="checkbox" checked={!!settings.allowCloudFallback} onChange={(e) => update("allowCloudFallback", e.target.checked)} /> Allow cloud backups when my local Ollama model fails</label>}
                     {settings.provider === "ollama" && <p className="trust5-footnote">Privacy: this is off by default. When enabled, the conversation being answered can be sent to the selected cloud provider.</p>}
                 </section>
-                <section id="site-permissions" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Site permissions</h2><p>Choose where the browser agent may interact. Page reading and clicks remain subject to the existing per-action approval rules.</p></div></div>
-                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website</label>
-                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode === "allowlist"} onChange={() => update("sitePermissionMode", "allowlist")} /> Only work on websites I allow</label>
-                    <p className="trust5-footnote">Trust5 asks Chrome for access to a single site only when you press Browser agent; the page controller is injected only after that grant. This Trust5 allowlist adds a second restriction: browser actions are blocked on unlisted domains. Subdomains of an allowed domain are included. You can revoke site access in Chrome's extension site-access controls.</p>
-                    <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
-                    <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
-                </section>
-                <section id="keys" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Local companion pairing</h2><p>Model API keys are configured beside each provider and model. This section is only for pairing the optional local companion service.</p></div></div>
-                    {keyFields.filter((field) => field.key === "companion_token").map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
-                    <label>Companion implementation</label><select value={settings.companionApiMode === "platform" ? "platform" : "legacy"} onChange={(event) => updateCompanionMode(event.target.value)}><option value="legacy">Legacy local Companion · port 3216 · Ollama tasks and encrypted snapshot sync</option><option value="platform">Trust5 Platform Companion · port 43127 · persistent queue, Build and Swarm</option></select>
-                    <label>Local Companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder={settings.companionApiMode === "platform" ? "http://127.0.0.1:43127" : "http://127.0.0.1:3216"} />
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={pairAndVerifyCompanion} disabled={busy}>Save, authorize & test Companion</button><span role="status">{companionStatus}</span></div>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={scanLocalHost} disabled={settings.companionApiMode === "platform"}>Scan this paired PC (Legacy Companion)</button><span role="status">{diagnosticsStatus}</span></div>
-                    {hostDiagnostics && <div className="trust5-feature-list"><strong>Local PC health snapshot · {new Date(hostDiagnostics.collectedAt).toLocaleString()}</strong><p>{hostDiagnostics.host.platform} {hostDiagnostics.host.architecture} · {hostDiagnostics.host.logicalCores} logical CPU cores{hostDiagnostics.host.cpuUsagePercent !== null ? " · " + hostDiagnostics.host.cpuUsagePercent + "% sampled CPU" : ""} · uptime {Math.floor(hostDiagnostics.host.uptimeSeconds / 3600)} h</p><p>Memory: {Math.round(hostDiagnostics.memory.availableBytes / 1024 ** 3 * 10) / 10} GiB available of {Math.round(hostDiagnostics.memory.totalBytes / 1024 ** 3 * 10) / 10} GiB ({hostDiagnostics.memory.availablePercent}%)</p><p>Local Ollama: {hostDiagnostics.localModelServer?.configured ? (hostDiagnostics.localModelServer.reachable ? "online" + (hostDiagnostics.localModelServer.version && hostDiagnostics.localModelServer.version !== "unknown" ? " · v" + hostDiagnostics.localModelServer.version : "") : "not responding") : "not configured on localhost"}</p>{hostDiagnostics.disk && <p>Home-volume disk: {Math.round(hostDiagnostics.disk.availableBytes / 1024 ** 3)} GiB available of {Math.round(hostDiagnostics.disk.totalBytes / 1024 ** 3)} GiB</p>}<ul>{hostDiagnostics.recommendations.map((item, index) => <li key={index}>{item}</li>)}</ul><small>{hostDiagnostics.scope}</small></div>}
-                    {settings.companionApiMode !== "platform" ? <>
-                        <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
-                        <p className="trust5-footnote">The Legacy Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={restoreProfileSync} disabled={!keys.companion_token}>Restore encrypted snapshot from Companion</button></div>
-                    </> : <>
-                        <p className="trust5-footnote">Platform profile backups include saved Preferences and provider credentials protected at rest with Windows DPAPI for this Windows user. They exclude chat history, projects, Knowledge Library files, and this machine's Companion token/URL. Backups are not portable to another Windows user or computer.</p>
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={backupPlatformProfile} disabled={busy}>Back up profile to Windows vault</button><button type="button" className="secondary" onClick={restorePlatformProfile} disabled={busy}>Restore profile from Windows vault</button><span role="status">{profileVaultStatus}</span></div>
-                    </>}
-                </section>
-                <section id="generation" className="trust5-card">
+                </>}
+                {activeSettingsSection === "keys" && <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>API keys</h2><p>Keys are saved in this Chrome profile using locally reversible encryption. This does not protect them from extension inspection or access to your unlocked profile.</p></div></div>
+                    {visibleKeyFields.map((field) => <div className="trust5-key-row" key={field.key}><div className="trust5-key-label"><strong>{field.label}</strong><small>{keys[field.key] ? "A key is saved" : "No key saved"}</small></div><input type="password" autoComplete="off" value={draftKeys[field.key] || ""} onChange={(e) => setDraftKeys((current) => ({ ...current, [field.key]: e.target.value }))} placeholder={keys[field.key] ? "Enter a replacement key" : "Paste API key"} />{keys[field.key] && <button type="button" className="danger" onClick={() => removeKey(field.key)} disabled={busy}>Remove</button>}</div>)}
+                </section>}
+                {activeSettingsSection === "companion" && <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair this extension with the local Windows service. It runs queued text and swarm agents, reads configured workspaces, stages code changes for approval, runs fixed project checks and can control Windows during an active desktop session.</p></div></div>
+                    <label>Local Companion address</label>
+                    <input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(e) => update("companionBaseUrl", e.target.value)} placeholder="http://127.0.0.1:43127" />
+                    <p className="trust5-footnote">Only loopback addresses on this PC are accepted. Start the Companion service and set TRUST5_EXTENSION_ID to this extension's ID before pairing.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
+                    <p className="trust5-progress" role="status">{companionStatus}</p>
+                </section>}
+                {activeSettingsSection === "backup" && <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Encrypted profile backup</h2><p>Save Trust5 preferences, model profiles, provider endpoints, system instructions, API keys, pairing credentials, chat history, pinned prompts, saved memory notes, projects, project instructions, project text attachments, shared project notes and the Knowledge Library (documents, chunks and local embeddings) to the Windows Companion's separate profile vault.</p></div></div>
+                    <p className="trust5-footnote">The vault is encrypted at rest using Windows DPAPI for the current Windows user. It remains separate from Chrome storage and survives extension removal or reinstall on this Windows account. A different Windows account or PC cannot decrypt this local vault.</p>
+                    <div className="trust5-inline">
+                        <button type="button" onClick={backupProfile} disabled={busy}>Back up full Trust5 profile</button>
+                        <button type="button" className="secondary" onClick={restoreProfile} disabled={busy}>Restore from Windows backup</button>
+                    </div>
+                    <p className="trust5-progress" role="status" aria-live="polite">{profileBackupStatus}</p>
+                    <p className="trust5-footnote">Restore replaces matching preference and API-key fields only after you confirm. Existing Chrome data is not cleared. Knowledge Library documents, searchable chunks and available local embeddings are included, subject to the 50 MB encrypted backup limit.</p>
+                </section>}
+                {activeSettingsSection === "voice" && <section className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
                     <div className="trust5-grid"><div><label>Temperature · {settings.temperature}</label><input type="range" min="0" max="2" step="0.1" value={settings.temperature} onChange={(e) => update("temperature", Number(e.target.value))} /></div><div><label>Maximum output tokens</label><input type="number" min="256" max="32768" step="256" value={settings.maxTokens} onChange={(e) => update("maxTokens", Number(e.target.value))} /></div></div>
                     <div className="trust5-voice-options">
@@ -1434,104 +1517,7 @@ export default function Options() {
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>
                     <label>System instructions</label><textarea rows="4" value={settings.systemPrompt} onChange={(e) => update("systemPrompt", e.target.value)} />
-                </section>
-                <section id="memory" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Trust5 Memory</h2><p>Inspect, edit, and delete notes stored in this browser profile. Notes are only added when you save them.</p></div><span className="trust5-badge">{memoryItems.length} saved</span></div>
-                    <label>Note title</label><input value={memoryLabel} onChange={(e) => setMemoryLabel(e.target.value)} maxLength={120} placeholder="e.g. Preferred writing style" />
-                    <label>Memory note</label><textarea rows="4" maxLength={6000} value={memoryContent} onChange={(e) => setMemoryContent(e.target.value)} placeholder="Write a fact or preference you want Trust5 to remember." />
-                    <div className="trust5-inline"><button type="button" className="primary" onClick={saveMemory} disabled={!memoryContent.trim()}>{editingMemoryId ? "Update note" : "Save note"}</button>{editingMemoryId && <button type="button" className="secondary" onClick={() => { setEditingMemoryId(""); setMemoryLabel(""); setMemoryContent(""); }}>Cancel edit</button>}</div>
-                    <div className="trust5-memory-list">{memoryItems.map((item) => <article className="trust5-memory-item" key={item.id}><div><strong>{item.label}</strong><small>{new Date(item.updatedAt || item.createdAt).toLocaleString()}</small></div><p>{item.content}</p><div className="trust5-inline"><button type="button" className="secondary" onClick={() => { setEditingMemoryId(item.id); setMemoryLabel(item.label); setMemoryContent(item.content); }}>Edit</button><button type="button" className="danger" onClick={() => removeMemory(item.id)}>Delete</button></div></article>)}{!memoryItems.length && <p className="trust5-footnote">No saved notes yet. Trust5 does not automatically add conversation content to memory.</p>}</div>
-                    <label className="trust5-check"><input type="checkbox" checked={!!settings.memoryEnabled} onChange={(e) => update("memoryEnabled", e.target.checked)} /> Allow relevant saved notes to inform answers</label>
-                    <p className="trust5-footnote">Memory is stored locally in your browser's IndexedDB. When enabled, matching notes may be included in the prompt sent to your selected AI provider.</p>
-                </section>
-                <section id="projects" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Projects & persistent goal</h2><p>Project instructions and extracted file text stay in this browser profile and can inform new chat turns. They are shared context, not extra permissions.</p></div><span className="trust5-badge">{projects.length} projects</span></div>
-                    <label>Active project</label><select value={activeProject?.id || ""} onChange={(event) => selectProject(event.target.value)}><option value="">No active project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-                    <label>Project name</label><input value={projectName} maxLength={80} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Website redesign" />
-                    <label>Project instructions</label><textarea rows="4" maxLength={8000} value={projectInstructions} onChange={(event) => setProjectInstructions(event.target.value)} placeholder="Goals, terminology, constraints and preferred outputs for this project." />
-                    <div className="trust5-inline"><button type="button" onClick={saveProject} disabled={!projectName.trim()}>{activeProject ? "Save project" : "Create project"}</button><button type="button" className="secondary" onClick={() => { setActiveProject(null); setProjectName(""); setProjectInstructions(""); setProjectFiles([]); }}>＋ New project</button>{activeProject && <button type="button" className="danger" onClick={removeProject}>Delete project</button>}</div>
-                    {activeProject && <><label>Add a reference file</label><input type="file" accept=".txt,.md,.csv,.json,.html,.pdf,.docx,.xlsx,.pptx" onChange={handleProjectFiles} /><p className="trust5-footnote">Trust5 extracts text locally before saving it. Original file bytes are not retained. Avoid adding secrets; project text may be sent to the selected AI provider when you chat.</p><div className="trust5-feature-list">{projectFiles.map((file) => <div className="trust5-feature-row" key={file.id}><div><strong>{file.name}</strong><p>{file.text.length.toLocaleString()} characters stored locally</p></div><button type="button" className="danger" onClick={async () => { await deleteProjectFile(file.id); await refreshProjects(activeProject.id); }}>Remove</button></div>)}{!projectFiles.length && <p className="trust5-footnote">No project references added yet.</p>}</div></>}
-                    <label>Persistent assistant goal</label><textarea rows="3" maxLength={2000} value={assistantGoal} onChange={(event) => setAssistantGoal(event.target.value)} placeholder="A short-term goal to keep in mind across chat turns; clear it when complete." /><button type="button" className="secondary" onClick={saveAssistantGoal}>Save goal</button>
-                    <p role="status" className="trust5-status">{projectStatus}</p>
-                </section>
-                <section id="growth" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Trust5 Growth journal</h2><p>A private, local view of your activity and the skills and workflows you chose to save.</p></div></div>
-                    <label className="trust5-check"><input type="checkbox" checked={!!settings.growthInsightsEnabled} onChange={(event) => update("growthInsightsEnabled", event.target.checked)} /> Enable local growth insights</label>
-                    <p className="trust5-footnote">Opt-in only. Trust5 counts dates and messages already stored in this browser profile; it does not send chat history anywhere, infer emotions or create skills automatically. Save settings to apply the choice.</p>
-                    {settings.growthInsightsEnabled && <><div className="trust5-inline"><button type="button" className="secondary" onClick={refreshGrowthInsights}>Refresh local activity</button><span>Activity dates are available for new messages saved after this update.</span></div>{growthSummary && <><div className="trust5-growth-stats"><div><strong>{growthSummary.sessionCount}</strong><span>saved chat threads</span></div><div><strong>{growthSummary.userMessageCount}</strong><span>user messages</span></div><div><strong>{growthSummary.activeDayCount}</strong><span>active days · last year</span></div><div><strong>{growthSummary.streakDays}</strong><span>day activity streak</span></div><div><strong>{growthSkills.length}</strong><span>saved skills</span></div><div><strong>{growthWorkflows.length}</strong><span>saved workflows</span></div></div><div className="trust5-growth-calendar" role="img" aria-label="Daily chat activity over the last year">{growthSummary.cells.map((cell) => <span key={cell.date} className={cell.active ? "active" : ""} title={cell.date + (cell.active ? " · active" : " · no dated message")} />)}</div><div className="trust5-growth-journal"><strong>Your saved growth</strong>{[...growthSkills.map((item) => ({ ...item, kind: "Skill" })), ...growthWorkflows.map((item) => ({ ...item, kind: "Workflow" }))].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 12).map((item) => <div key={item.kind + item.id}><span>{item.kind}</span><strong>{item.name}</strong><small>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : "Saved locally"}</small></div>)}{growthSkills.length + growthWorkflows.length === 0 && <p className="trust5-footnote">Save a skill or workflow to start your journal. Trust5 will never add one without your action.</p>}</div></>}</>}
-                </section>
-                <section id="workflows" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Reusable workflows</h2><p>Save repeatable, step-by-step prompt playbooks. Trust5 never executes a workflow until you choose it in chat and send the prepared prompt.</p></div><span className="trust5-badge">{workflows.length} saved</span></div>
-                    <label>Workflow name</label><input value={workflowName} maxLength={80} onChange={(e) => setWorkflowName(e.target.value)} placeholder="e.g. Research a topic" />
-                    <label>Instructions and steps</label><textarea rows="5" maxLength={6000} value={workflowInstructions} onChange={(e) => setWorkflowInstructions(e.target.value)} placeholder={"1. Summarise the request.\n2. Compare key options.\n3. Give a concise recommendation with caveats."} />
-                    <p className="trust5-footnote">Use numbered steps for a playbook. The workflow is a prompt template, not an autonomous browser action or background agent.</p>
-                    <div className="trust5-inline"><button type="button" onClick={saveWorkflow} disabled={!workflowName.trim() || !workflowInstructions.trim()}>{editingWorkflowId ? "Update workflow" : "Save workflow"}</button>{editingWorkflowId && <button type="button" className="secondary" onClick={() => { setEditingWorkflowId(""); setWorkflowName(""); setWorkflowInstructions(""); }}>Cancel</button>}</div>
-                    <div className="trust5-feature-list">{workflows.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.name}</strong><p>{item.instructions}</p></div><button type="button" className="secondary" onClick={() => { setEditingWorkflowId(item.id); setWorkflowName(item.name); setWorkflowInstructions(item.instructions); }}>Edit</button><button type="button" className="danger" onClick={() => removeWorkflow(item.id)}>Delete</button></div>)}{!workflows.length && <p className="trust5-footnote">No workflows saved yet.</p>}</div>
-                </section>
-                <section id="skills" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Custom assistant profiles</h2><p>Create local named agents with role instructions, then select one for a chat turn. They do not get separate tools or elevated permissions.</p></div><span className="trust5-badge">{userAgents.length} saved</span></div>
-                    <label>Profile name</label><input value={agentName} maxLength={80} onChange={(event) => setAgentName(event.target.value)} placeholder="e.g. Study coach" />
-                    <label>Description</label><input value={agentDescription} maxLength={240} onChange={(event) => setAgentDescription(event.target.value)} placeholder="Shown in the assistant role picker" />
-                    <label>Role instructions</label><textarea rows="4" maxLength={8000} value={agentInstructions} onChange={(event) => setAgentInstructions(event.target.value)} placeholder="Describe the assistant's focus, response style, and useful checks." />
-                    <p className="trust5-footnote">Instructions are treated as user guidance only. They cannot grant tool access, approve actions, or override Trust5 safety rules.</p>
-                    <button type="button" onClick={saveUserAgent} disabled={!agentName.trim() || !agentInstructions.trim()}>＋ Save assistant profile</button>
-                    <div className="trust5-feature-list">{userAgents.map((agent) => <div className="trust5-feature-row" key={agent.id}><div><strong>{agent.name}</strong><p>{agent.description || agent.instructions}</p></div><button type="button" className="danger" onClick={() => removeUserAgent(agent.id)}>Delete</button></div>)}{!userAgents.length && <p className="trust5-footnote">No custom assistant profiles yet.</p>}</div>
-                    <hr className="trust5-section-divider" />
-                    <div className="trust5-section-heading"><div><h2>Reusable assistant skills</h2><p>Create reviewed instruction packs. Skills are only used when you explicitly select one in chat; they cannot grant extra tool permissions.</p></div><span className="trust5-badge">{userSkills.length} saved</span></div>
-                    <label>Skill name</label><input value={skillName} maxLength={80} onChange={(event) => setSkillName(event.target.value)} placeholder="e.g. Compare product specifications" />
-                    <label>Short description</label><input value={skillDescription} maxLength={240} onChange={(event) => setSkillDescription(event.target.value)} placeholder="Shown in the chat skill picker" />
-                    <label>Skill instructions</label><textarea rows="5" maxLength={6000} value={skillInstructions} onChange={(event) => setSkillInstructions(event.target.value)} placeholder="Explain the approach, output format, and checks to follow." />
-                    <button type="button" onClick={saveUserSkill} disabled={!skillName.trim() || !skillInstructions.trim()}>＋ Save skill</button>
-                    <div className="trust5-feature-list">{userSkills.map((skill) => <div className="trust5-feature-row" key={skill.id}><div><strong>{skill.name}</strong><p>{skill.description || skill.instructions}</p></div><button type="button" className="danger" onClick={() => removeUserSkill(skill.id)}>Delete</button></div>)}{!userSkills.length && <p className="trust5-footnote">No skills saved. Skills are user-authored and do not execute actions by themselves.</p>}</div>
-                </section>
-                <section id="reminders" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Scheduled reminders</h2><p>Schedule a notification to remind you to run a saved workflow. No prompts are sent and no work happens in the background.</p></div><span className="trust5-badge">{reminders.length} active</span></div>
-                    <label>Reminder title</label><input value={reminderTitle} maxLength={100} onChange={(e) => setReminderTitle(e.target.value)} placeholder="e.g. Weekly project review" />
-                    <label>Workflow to review · optional</label><select value={reminderWorkflowId} onChange={(e) => setReminderWorkflowId(e.target.value)}><option value="">Reminder only</option>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-                    <div className="trust5-grid"><div><label>First reminder · your local time</label><input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></div><div><label>Repeat</label><select value={reminderRepeat} onChange={(e) => setReminderRepeat(e.target.value)}><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div></div>
-                    <div className="trust5-inline"><button type="button" onClick={createReminder} disabled={!reminderTitle.trim()}>＋ Schedule reminder</button></div>
-                    <div className="trust5-feature-list">{reminders.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.title}</strong><p>{new Date(item.when).toLocaleString()} · {item.repeat === "once" ? "once" : item.repeat} · {workflows.find((wf) => wf.id === item.workflowId)?.name || "reminder only"}</p></div><button type="button" className="danger" onClick={() => removeReminder(item.id)}>Remove</button></div>)}{!reminders.length && <p className="trust5-footnote">No scheduled reminders.</p>}</div>
-                </section>
-                <section id="mcp" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>MCP tool servers</h2><p>Connect to Streamable HTTP MCP servers. Connections are manual; Trust5 never auto-selects or auto-runs a remote tool.</p></div><span className="trust5-badge">{mcpServers.length} saved</span></div>
-                    <div className="trust5-security-notice"><strong>Remote tools can change data.</strong> Only connect to servers you trust. Tokens are stored in the extension's encrypted API-key vault. Every model-requested call pauses for your approval and shows the exact server, tool, and arguments. After approval, the tool result is returned to the selected AI provider; manual runs in Settings stay on this page.</div>
-                    <label>Server name</label><input value={mcpName} maxLength={80} onChange={(e) => setMcpName(e.target.value)} placeholder="My trusted MCP server" />
-                    <label>Streamable HTTP endpoint</label><input type="url" value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" />
-                    <label>Bearer token · optional</label><input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored encrypted on this device" />
-                    <p className="trust5-footnote">HTTPS is required. HTTP is allowed only for localhost/loopback servers. The MCP server must allow requests from this Chrome extension origin. Trust5 supports Streamable HTTP with Bearer authentication. Optional model-requested tools currently require an OpenAI-compatible API; every invocation still requires your approval in the chat panel.</p>
-                    <button type="button" onClick={saveMcpServer} disabled={!mcpName.trim() || !mcpUrl.trim()}>＋ Save MCP server</button>
-                    {mcpStatus && <p className="trust5-provider-test-result" role="status">{mcpStatus}</p>}
-                    <div className="trust5-mcp-list">{mcpServers.map((server) => <article className="trust5-mcp-server" key={server.id}>
-                        <div className="trust5-mcp-server-heading"><div><strong>{server.name}</strong><small>{server.url} · Streamable HTTP · {mcpTokens[server.id] ? "Bearer credential saved" : "No credential"}</small></div><div className="trust5-inline"><button type="button" className="secondary" onClick={() => connectMcpServer(server)} disabled={!!mcpBusyId}>{mcpBusyId === server.id ? "Connecting…" : "Connect & list tools"}</button><button type="button" className="danger" onClick={() => removeMcpServer(server.id)} disabled={!!mcpBusyId}>Remove</button></div></div>
-                        <label className="trust5-check trust5-mcp-model-toggle"><input type="checkbox" checked={!!server.allowModelUse} onChange={(event) => toggleMcpModelUse(server.id, event.target.checked)} /> Allow the assistant model to request this server's tools in chat · each call still pauses for your approval</label>
-                        {(mcpToolLists[server.id] || []).map((tool) => { const toolKey = server.id + ":" + tool.name; return <div className="trust5-mcp-tool" key={toolKey}><strong>{tool.name}</strong><p>{tool.description || "No description provided by server."}</p><details><summary>Input schema</summary><pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre></details><label>Arguments · JSON object</label><textarea rows="3" value={mcpToolArgs[toolKey] ?? "{}"} onChange={(e) => setMcpToolArgs((current) => ({ ...current, [toolKey]: e.target.value }))} aria-label={tool.name + " arguments as JSON"} /><button type="button" className="secondary" onClick={() => runMcpTool(server, tool)} disabled={!!mcpBusyId}>{mcpBusyId === toolKey ? "Running…" : "Review & run tool"}</button>{mcpToolResults[toolKey] && <details className="trust5-mcp-result" open><summary>Tool result · inspect before use</summary><pre>{mcpToolResults[toolKey]}</pre></details>}</div>; })}
-                        {mcpToolLists[server.id] && !mcpToolLists[server.id].length && <p className="trust5-footnote">Connected successfully. This server did not expose any tools.</p>}
-                    </article>)}{!mcpServers.length && <p className="trust5-footnote">No MCP servers saved. Add an endpoint only if you control or explicitly trust it.</p>}</div>
-                </section>
-                <section id="extras" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Saved prompts</h2><p>Reusable prompt snippets stay on this device. Save them here; insert them into chat when needed.</p></div></div>
-                    <div className="trust5-grid"><div><label htmlFor="saved-prompt-name">Prompt name</label><input id="saved-prompt-name" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} placeholder="e.g. Summarise this page" /></div><div><label htmlFor="saved-prompt-text">Prompt text</label><textarea id="saved-prompt-text" value={promptText} maxLength={4000} onChange={(event) => setPromptText(event.target.value)} placeholder="What should Trust5 do?" rows="2" /></div></div>
-                    <button type="button" onClick={savePrompt} disabled={!promptName.trim() || !promptText.trim()}>＋ Save prompt</button>
-                    <div className="trust5-feature-list">{savedPrompts.map((item) => <div className="trust5-feature-row" key={item.id}><div><strong>{item.name}</strong><p>{item.prompt}</p></div><button type="button" className="danger" onClick={() => deletePrompt(item.id)} aria-label={`Delete ${item.name}`}>Remove</button></div>)}{!savedPrompts.length && <p className="trust5-footnote">No saved prompts yet.</p>}</div>
-                </section>
-                <section id="history" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Chat history & data</h2><p>Chat transcripts are stored in this Chrome profile and are not synced by Trust5.</p></div></div>
-                    <div className="trust5-feature-row"><div><strong>{historyCount} saved chat {historyCount === 1 ? "thread" : "threads"}</strong><p>Search, export, or prune local conversations. Messages and user-attached images stay in this Chrome profile unless you export them.</p></div><button type="button" className="danger" onClick={clearChatHistory} disabled={!historyCount}>Clear history</button></div>
-                    <div className="trust5-history-tools"><label htmlFor="trust5-history-search">Search conversations</label><div className="trust5-inline"><input id="trust5-history-search" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") searchChatHistory(); }} placeholder="Search your local chat text" /><button type="button" className="secondary" onClick={searchChatHistory}>Search</button><button type="button" className="secondary" onClick={() => exportChatHistory()} disabled={!historyCount}>Export all JSON</button></div>
-                        {historyResults.length > 0 && <div className="trust5-feature-list">{historyResults.map((chat) => <article className="trust5-history-result" key={chat.key}><div><strong>{chat.title}</strong><p>{chat.snippet}</p><small>{chat.messageCount} messages{chat.updatedAt ? " · " + new Date(chat.updatedAt).toLocaleString() : " · legacy/undated"}</small></div><button type="button" className="secondary" onClick={() => exportChatHistory(chat.key)}>Export</button></article>)}</div>}
-                        {historyQuery && historyResults.length === 0 && <p className="trust5-footnote">No matching conversations yet. Press Search to check local history.</p>}
-                    </div>
-                    <div className="trust5-history-retention"><div><label htmlFor="trust5-chat-retention">Retention period</label><select id="trust5-chat-retention" value={settings.chatRetentionDays} onChange={(event) => update("chatRetentionDays", Number(event.target.value))}><option value={0}>Keep until I delete them</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>180 days</option><option value={365}>365 days</option></select><p className="trust5-footnote">Retention is manual: it only deletes when you press Prune old chats. Chats without timestamps are preserved.</p></div><button type="button" className="secondary" onClick={pruneChatHistory} disabled={!settings.chatRetentionDays}>Prune old chats now</button></div>
-                </section>
-                <section id="smart-checks" className="trust5-card">
-                    <div className="trust5-section-heading"><div><h2>Smart checks</h2><p>Check setup and local model availability without sending a chat prompt to a cloud provider.</p></div></div>
-                    <button type="button" className="secondary" onClick={runSmartChecks}>Run setup checks</button>
-                    {smartCheckResults.length > 0 && <div className="trust5-check-results" role="status">{smartCheckResults.map((result) => <div className="trust5-check-result" key={result.label}><span className={result.ok ? "trust5-check-ok" : "trust5-check-warn"}>{result.ok ? "✓" : "!"}</span><div><strong>{result.label}</strong><p>{result.detail}</p></div></div>)}</div>}
-                </section>
-                <section className="trust5-card" aria-labelledby="coming-next-title">
-                    <div className="trust5-section-heading"><div><h2 id="coming-next-title">Designed for your control</h2><p>Trust5 keeps external actions explicit and inspectable.</p></div></div>
-                    <div className="trust5-capability-grid"><div><span>Manual by default</span><strong>Review before sending</strong><p>Saved workflows are prompt templates and reminders ask you to review them. Nothing runs unattended.</p></div><div><span>Tool safety</span><strong>Explicit MCP calls</strong><p>Connected server tools are listed for inspection and require a per-call confirmation with the exact JSON arguments.</p></div></div>
-                </section>
+                </section>}
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
                 <p className="trust5-footnote">Provider availability, context length and file limits depend on the model and service. Local models keep inference on your machine; external providers receive the prompts you send them.</p>
             </main>

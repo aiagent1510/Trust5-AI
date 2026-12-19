@@ -1,39 +1,43 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DEFAULT_FREE_API_SOURCE, normalizeFreeApiDirectory, fetchFreeApiDirectory } = require("../src/services/ai/freeApiDirectory.cjs");
+const directory = require("../src/services/ai/freeApiDirectory.cjs");
+const scout = require("../src/services/ai/scoutUtils.cjs");
 
-const item = (patch = {}) => ({ slug: "sample-provider", name: "Sample", is_text_llm: true, openai_compatible: true, openai_base_url: "https://api.sample.test/v1", signup_url: "https://sample.test/signup", models_free: ["sample-free"], free_tier: "Limited tier", ...patch });
-
-test("free API directory keeps only unique, compatible active HTTPS provider metadata", () => {
-    const result = normalizeFreeApiDirectory({ version: "1", generated: "2026-12-14", providers: [
-        item({ verified: true, commercial_ok: false, models_free: ["free", "free", "paid"] }),
-        item(), item({ slug: "retired", retired: true }), item({ slug: "bad-url", openai_base_url: "http://api.sample.test/v1" }),
-        item({ slug: "credential-url", openai_base_url: "https://user:secret@api.sample.test/v1" }),
-        item({ slug: "query-url", openai_base_url: "https://api.sample.test/v1?key=secret" }),
-        item({ slug: "not-compatible", openai_compatible: false }),
-    ] });
-    assert.equal(result.providers.length, 1);
-    assert.equal(result.providers[0].id, "sample-provider");
-    assert.equal(result.providers[0].commercialOk, false);
-    assert.deepEqual(result.providers[0].models, ["free", "paid"]);
-    assert.equal(normalizeFreeApiDirectory({ providers: [item()] }, { limit: 1 }).providers.length, 1);
-    assert.deepEqual(normalizeFreeApiDirectory({ providers: [{}] }).providers, []);
-    assert.throws(() => normalizeFreeApiDirectory({ items: [] }), /providers list/);
+test("ported Free API Directory has 50+ unique, complete entries", () => {
+    const entries = directory.FREE_API_DIRECTORY;
+    assert.ok(entries.length >= 50);
+    assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length);
+    for (const entry of entries) {
+        assert.ok(entry.id && entry.name && entry.category && entry.api && entry.freeWhat);
+        assert.ok(Array.isArray(entry.tags));
+        assert.match(entry.api, /^https?:\/\//);
+        if (entry.signupUrl) assert.match(entry.signupUrl, /^https?:\/\//);
+    }
 });
 
-test("directory fetch is pinned to reviewed GitHub source, bounded, and sends no credentials", async () => {
-    let request;
-    const dataset = JSON.stringify({ providers: [item()] });
-    const result = await fetchFreeApiDirectory(async (url, options) => {
-        request = { url, options };
-        return new Response(dataset, { status: 200, headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(dataset)) } });
-    });
-    assert.equal(request.url, DEFAULT_FREE_API_SOURCE);
-    assert.equal(request.options.method, "GET");
-    assert.equal(request.options.credentials, "omit");
-    assert.equal(request.options.redirect, "error");
-    assert.equal("Authorization" in request.options.headers, false);
-    assert.equal(result.providers[0].id, "sample-provider");
-    await assert.rejects(fetchFreeApiDirectory(async () => new Response("{}"), { sourceUrl: "https://evil.example/providers.json" }), /approved HTTPS GitHub/);
-    await assert.rejects(fetchFreeApiDirectory(async () => new Response("{}", { status: 200, headers: { "content-length": "2000001" } })), /2 MB safety limit/);
+test("directory search AND-matches terms and ranks keyless candidates first", () => {
+    const hits = directory.searchDirectory("weather keyless");
+    assert.ok(hits.length > 0);
+    assert.ok(hits.every((entry) => entry.keyless));
+    assert.equal(hits[0].keyless, true);
+    assert.equal(directory.searchDirectory("weather missing-needle").length, 0);
+});
+
+test("directory search supports category filters and bounded result counts", () => {
+    const hits = directory.searchDirectory("", { category: "finance", limit: 2 });
+    assert.equal(hits.length, 2);
+    assert.ok(hits.every((entry) => entry.category === "finance"));
+    assert.ok(directory.searchDirectory("", { limit: 1000 }).length <= 60);
+});
+
+test("Scout directory tool returns count, entries and a formatted result", async () => {
+    const result = await scout.executeScoutTool("directory_search", { query: "weather", limit: 5 });
+    assert.equal(result.count, directory.directoryCount());
+    assert.ok(result.entries.length > 0);
+    assert.match(result.formatted, /DIRECTORY:/);
+});
+
+test("Scout parser recognises directory_search tool calls", () => {
+    const parsed = scout.parseScoutReply('{"type":"tool_call","tool":"directory_search","arguments":{"query":"currency"}}');
+    assert.equal(parsed.tool, "directory_search");
 });

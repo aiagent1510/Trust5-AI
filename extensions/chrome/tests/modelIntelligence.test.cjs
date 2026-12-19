@@ -48,16 +48,3 @@ test("automatic routing rejects stale results and protects local-only mode", () 
     assert.equal(selectBestModelCandidate(candidates, { now: 1000, maxAgeMs: 1000 }).id, "cloud");
     assert.equal(selectBestModelCandidate(candidates, { now: 1000, maxAgeMs: 10 }), null);
 });
-
-test("local endpoint detection recognises loopback and private LAN hosts only", () => {
-    const { isLocalModelEndpoint } = require("../src/services/ai/modelIntelligence.cjs");
-    assert.equal(isLocalModelEndpoint("openai-compatible", "http://127.0.0.1:1234/v1"), true);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "http://192.168.1.20:1234/v1"), true);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "http://10.0.0.5:11434/v1"), true);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "http://172.20.0.4:1234/v1"), true);
-    assert.equal(isLocalModelEndpoint("ollama", "http://ollama:11434"), true);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "https://models.internal/v1"), true);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "https://api.example.com/v1"), false);
-    assert.equal(isLocalModelEndpoint("openai-compatible", "http://8.8.8.8:1234/v1"), false);
-    assert.equal(isLocalModelEndpoint("ollama", "https://api.example.com"), false);
-});

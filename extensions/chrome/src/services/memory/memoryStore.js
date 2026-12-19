@@ -1,6 +1,6 @@
 import memoryUtils from "./memoryUtils.cjs";
 
-const { scoreMemoryMatch } = memoryUtils;
+const { scoreMemoryMatch, normalizeMemoryImport } = memoryUtils
 const DB_NAME = "Trust5MemoryDB";
 const DB_VERSION = 1;
 const STORE = "memories";
@@ -111,4 +111,64 @@ export async function searchMemories(query, options = {}) {
         .filter((record) => record.score > 0)
         .sort((a, b) => b.score - a.score || String(b.createdAt).localeCompare(String(a.createdAt)))
         .slice(0, limit);
+}
+
+
+export async function updateMemory(memoryId, content, label = "") {
+    const cleanContent = String(content || "").trim().slice(0, MAX_MEMORY_LENGTH);
+    if (!memoryId || !cleanContent) throw new Error("A memory note needs an ID and content.");
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(STORE, "readwrite");
+        const objectStore = tx.objectStore(STORE);
+        const done = transactionDone(tx);
+        const existing = await new Promise((resolve, reject) => {
+            const request = objectStore.get(memoryId);
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error || new Error("Could not read the memory note."));
+        });
+        if (!existing) throw new Error("Memory note not found.");
+        const updated = { ...existing, label: String(label || "").trim().slice(0, 120) || "Saved note", content: cleanContent, updatedAt: new Date().toISOString() };
+        objectStore.put(updated);
+        await done;
+        return updated;
+    } finally { db.close(); }
+}
+
+export async function deleteAllMemories() {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).clear();
+        await transactionDone(tx);
+    } finally { db.close(); }
+}
+
+export async function importMemories(payload) {
+    const imported = normalizeMemoryImport(payload);
+    if (!imported.length) return { added: 0, skipped: 0 };
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction(STORE, "readwrite");
+        const objectStore = tx.objectStore(STORE);
+        const done = transactionDone(tx);
+        const existing = await new Promise((resolve, reject) => {
+            const request = objectStore.getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error || new Error("Could not read existing memories."));
+        });
+        const seen = new Set(existing.map((item) => String(item.content || "").trim().toLowerCase()));
+        let added = 0;
+        let skipped = 0;
+        for (const item of imported) {
+            const key = item.content.toLowerCase();
+            if (seen.has(key)) { skipped++; continue; }
+            seen.add(key);
+            const id = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : "memory-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+            objectStore.add({ id, label: item.label, content: item.content, createdAt: new Date().toISOString() });
+            added++;
+        }
+        await done;
+        return { added, skipped };
+    } finally { db.close(); }
 }

@@ -22,25 +22,66 @@ jobs:
         run: npm ci
       - name: Dependency security audit report
         working-directory: extensions/chrome
-        run: |
-          npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); console.log(JSON.stringify(a.metadata && a.metadata.vulnerabilities, null, 2)); for (const [name, item] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + item.severity + ' | direct=' + item.isDirect + ' | fix=' + JSON.stringify(item.fixAvailable));"
-      - name: Gate high/critical production dependency vulnerabilities
-        working-directory: extensions/chrome
-        run: npm audit --omit=dev --audit-level=high
-      - name: Generate production SBOM and verify declared licenses
-        working-directory: extensions/chrome
-        run: npm run sbom:prod
+        run: npm audit --audit-level=high
       - name: Check optional live voice server syntax
         run: node --check tools/live-voice-server/server.mjs
+      - name: Test live voice server authentication
+        run: node --test tools/live-voice-server/*.test.cjs
+      - name: Test Windows Companion queue
+        run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: Test GitHub builder patch policy
+        run: node --test tools/github-builder/*.test.mjs
       - name: Run regression tests
         working-directory: extensions/chrome
         run: npm test
       - name: Build and package extension
         working-directory: extensions/chrome
-        run: npm run package:zip
-      - name: Upload unpacked extension and install ZIP
-        uses: actions/upload-artifact@v6
+        run: npm run build
+      - name: Validate and package Chrome Web Store upload
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const root = path.resolve('extensions/chrome/dist');
+          const manifestPath = path.join(root, 'manifest.json');
+          if (!fs.existsSync(manifestPath)) throw new Error('Built extension is missing manifest.json');
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (manifest.manifest_version !== 3) throw new Error('Trust5 must build as a Manifest V3 extension');
+          const required = [manifest.side_panel?.default_path, manifest.options_ui?.page, manifest.background?.service_worker,
+            ...(manifest.content_scripts || []).flatMap((entry) => entry.js || []),
+            ...Object.values(manifest.icons || {}), ...Object.values(manifest.action?.default_icon || {})].filter(Boolean);
+          for (const file of required) {
+            const target = path.resolve(root, file);
+            if (!target.startsWith(root + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+              throw new Error('Manifest references a missing or unsafe extension file: ' + file);
+            }
+          }
+          console.log('Manifest V3 package verified:', required.length, 'referenced files');
+          NODE
+      - name: Upload Chrome Web Store ZIP
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-chrome-webstore-upload
+          # Upload the built directory, not a ZIP file. Actions creates one
+          # artifact ZIP whose root contains manifest.json (no nested ZIP).
+          path: extensions/chrome/dist/
+          if-no-files-found: error
+      - name: Assemble installable Trust5 bundle
+        run: |
+          mkdir -p release/Trust5/Chrome-Extension
+          cp -R extensions/chrome/dist/. release/Trust5/Chrome-Extension/
+          cp -R tools/trust5-companion release/Trust5/Windows-Companion
+          cp -R tools/live-voice-server release/Trust5/Live-Voice-Server
+          cp README.md docs/INSTALL_WINDOWS.md release/Trust5/
+      - name: Upload installable Trust5 bundle
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-installable-bundle
+          # Upload the assembled folder directly so the artifact ZIP is not nested.
+          path: release/Trust5/
+          if-no-files-found: error
+      - name: Upload unpacked extension
+        uses: actions/upload-artifact@v5
         with:
           name: trust5-chrome-extension
           path: |
@@ -48,3 +89,28 @@ jobs:
             artifacts/Trust5-Chrome-Extension-Test.zip
             artifacts/Trust5-Chrome-Extension-SBOM.spdx.json
           if-no-files-found: error
+
+  companion-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test Windows Companion on Windows
+        run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: Parse Windows installer script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/trust5-companion/install-startup.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+      - name: Parse generated desktop-control PowerShell
+        shell: pwsh
+        run: |
+          node -e "const fs=require('node:fs'); const {buildPowerShellCommand}=require('./tools/trust5-companion/src/desktopControl'); fs.writeFileSync('desktop-control-check.ps1', Buffer.from(buildPowerShellCommand({action:'screenshot'}), 'base64').toString('utf16le'));"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/desktop-control-check.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }

@@ -379,3 +379,57 @@ export function buildKnowledgeContext(results) {
         sources.join("\n\n"),
     ].join("\n\n");
 }
+
+
+export async function exportKnowledgeBase() {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
+        const [documents, chunks] = await Promise.all([
+            new Promise((resolve, reject) => {
+                const request = tx.objectStore(DOCUMENTS).getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error || new Error("Could not export Knowledge Library documents."));
+            }),
+            new Promise((resolve, reject) => {
+                const request = tx.objectStore(CHUNKS).getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error || new Error("Could not export Knowledge Library chunks."));
+            }),
+        ]);
+        return { documents, chunks };
+    } finally {
+        db.close();
+    }
+}
+
+export async function importKnowledgeBase(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid Knowledge Library backup.");
+    const documents = Array.isArray(payload.documents) ? payload.documents : [];
+    const chunks = Array.isArray(payload.chunks) ? payload.chunks : [];
+    if (documents.length > 5000 || chunks.length > 100000) throw new Error("Knowledge Library backup exceeds the supported document or chunk count.");
+    const documentIds = new Set();
+    const safeDocuments = documents.filter((item) => {
+        if (!item || typeof item.id !== "string" || !item.id || typeof item.name !== "string") return false;
+        if (documentIds.has(item.id)) return false;
+        documentIds.add(item.id);
+        return true;
+    });
+    const safeChunks = chunks.filter((item) =>
+        item && typeof item.id === "string" && item.id &&
+        typeof item.documentId === "string" && documentIds.has(item.documentId) &&
+        typeof item.content === "string" && item.content.length <= CHUNK_SIZE + 200
+    );
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
+        const documentStore = tx.objectStore(DOCUMENTS);
+        const chunkStore = tx.objectStore(CHUNKS);
+        safeDocuments.forEach((item) => documentStore.put(item));
+        safeChunks.forEach((item) => chunkStore.put(item));
+        await transactionDone(tx);
+        return { documents: safeDocuments.length, chunks: safeChunks.length };
+    } finally {
+        db.close();
+    }
+}

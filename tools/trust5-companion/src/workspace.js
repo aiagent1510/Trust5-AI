@@ -70,24 +70,6 @@ async function resolveWorkspaceTarget(workspace, relative) {
     if (!isWithin(workspace.path, real)) throw codedError("Symbolic links outside the workspace are blocked.", "FORBIDDEN");
     return real;
 }
-async function resolveNewWorkspaceTarget(workspaces, workspaceId, relative) {
-    const workspace = workspaceById(workspaces, workspaceId);
-    const clean = safeRelativePath(relative);
-    const parts = clean.split("/");
-    const name = parts.pop();
-    const blockedFolders = new Set(["node_modules", ".git", "vendor", "dist", "build", "coverage", "target"]);
-    if (parts.some((part) => isBlocked(part) || blockedFolders.has(part.toLowerCase()))) throw codedError("New files cannot be staged in hidden, dependency, or generated folders.", "FORBIDDEN");
-    if (!name || isBlocked(name) || !SAFE_EXTENSIONS.has(path.extname(name).toLowerCase())) throw codedError("New files must use a supported, non-sensitive filename.", "FORBIDDEN");
-    const parentPath = path.resolve(workspace.path, parts.join(path.sep) || ".");
-    let realParent;
-    try { realParent = await fs.realpath(parentPath); }
-    catch (error) { if (error.code === "ENOENT") throw codedError("The parent folder must already exist inside the workspace.", "NOT_FOUND"); throw error; }
-    if (!isWithin(workspace.path, realParent)) throw codedError("Symbolic links outside the workspace are blocked.", "FORBIDDEN");
-    const target = path.join(realParent, name);
-    try { await fs.lstat(target); throw codedError("A file already exists at this path. Stage an edit instead.", "CONFLICT"); }
-    catch (error) { if (error.code !== "ENOENT") throw error; }
-    return { workspace, path: path.relative(workspace.path, target).split(path.sep).join("/"), target };
-}
 async function listWorkspaceFiles(workspaces, workspaceId, relative = "") {
     const workspace = workspaceById(workspaces, workspaceId);
     const target = await resolveWorkspaceTarget(workspace, relative);
@@ -201,4 +183,4 @@ async function runWorkspaceCheck(workspaces, workspaceId, check, options = {}) {
     });
 }
 
-module.exports = { APPS, SAFE_EXTENSIONS, MAX_FILE_BYTES, getWorkspaces, listWorkspaceFiles, readWorkspaceFile, resolveNewWorkspaceTarget, launchApprovedApp, runWorkspaceCheck, safeRelativePath, isWithin };
+module.exports = { APPS, SAFE_EXTENSIONS, MAX_FILE_BYTES, getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck, safeRelativePath, isWithin };

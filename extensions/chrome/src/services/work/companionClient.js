@@ -1,106 +1,242 @@
 import storageManager from "../storage/storageManager";
-import { StorageCategoryEnum } from "../storage/enums";
-import companionPermission from "./companionPermission.cjs";
-import companionProtocol from "./companionProtocol.cjs";
-const { requestCompanionHostPermission } = companionPermission;
-const { createPlatformRequest, normalizePlatformResponse } = companionProtocol;
-export { requestCompanionHostPermission };
+import { StorageCategoryEnum as C } from "../storage/enums";
 
-const DEFAULT_URL = "http://127.0.0.1:3216";
+const DEFAULT_URL = "http://127.0.0.1:43127";
 
-async function connection() {
-    const base = await storageManager.getValue(StorageCategoryEnum.Preferences, "companionBaseUrl");
-    const url = new URL(base || DEFAULT_URL);
-    const host = url.hostname.replace("[", "").replace("]", "");
-    if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "::1"].includes(host) || url.username || url.password) {
-        throw new Error("The companion address must be an HTTP loopback URL (localhost or 127.0.0.1).");
+function normalizeBaseUrl(value) {
+    const url = new URL(value || DEFAULT_URL);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Companion URL must use HTTP or HTTPS.");
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "[::1]") {
+        throw new Error("For security, Trust5 currently connects only to a Companion running on this PC.");
     }
-    const token = await storageManager.getValue(StorageCategoryEnum.ApiKeys, "companion_token");
-    if (!token) throw new Error("Pair the companion in Trust5 settings by saving its pairing token.");
-    const apiMode = await storageManager.getValue(StorageCategoryEnum.Preferences, "companionApiMode");
-    return { base: url.toString().replace(/\/$/, ""), token, apiMode: apiMode === "platform" ? "platform" : "legacy" };
+    return url.origin;
 }
 
-async function request(path, { method = "GET", body } = {}) {
-    const { base, token, apiMode } = await connection();
-    const platformRequest = apiMode === "platform" ? createPlatformRequest(path, method, body) : null;
-    const route = platformRequest?.route || path;
-    const payload = platformRequest ? platformRequest.body : body;
-    let response;
-    try {
-        response = await fetch(base + route, {
-            method,
-            headers: { Authorization: "Bearer " + token, ...(payload ? { "Content-Type": "application/json" } : {}) },
-            ...(payload ? { body: JSON.stringify(payload) } : {}),
-        });
-    } catch (error) {
-        throw new Error("Cannot reach the local companion. Check that it is running and paired with this extension origin.");
-    }
-    let data = {};
-    try { data = await response.json(); } catch (_) { /* keep an empty response */ }
-    if (!response.ok) throw new Error(data.error || "Companion request failed with HTTP " + response.status + ".");
-    return platformRequest ? normalizePlatformResponse(platformRequest, data) : data;
+async function request(baseUrl, token, route, options = {}) {
+    if (!token || token.length < 32) throw new Error("Enter the Windows Companion pairing token (at least 32 characters).");
+    const response = await fetch(normalizeBaseUrl(baseUrl) + route, {
+        ...options,
+        headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + token,
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...options.headers,
+        },
+        cache: "no-store",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Companion returned HTTP " + response.status + ".");
+    return data;
 }
 
-export const getCompanionHealth = () => request("/health");
-export const getCompanionDiagnostics = () => request("/diagnostics");
-export const getCompanionProfileSnapshot = () => request("/profile-sync");
-export const savePlatformProfileBackup = (backup) => request("/profile-backup", { method: "PUT", body: { backup } });
-export const loadPlatformProfileBackup = () => request("/profile-backup");
-export const getWorkspaceStatus = () => request("/workspace/status");
-export async function listWorkspaceFiles(workspaceId = "") {
-    const { apiMode } = await connection();
-    if (apiMode !== "platform") return request("/workspace/files");
-    if (!workspaceId) throw new Error("Select an authorized project workspace first.");
-    const files = [];
-    const pending = [{ path: "", depth: 0 }];
-    let visited = 0;
-    while (pending.length && files.length < 1000 && visited < 100) {
-        const current = pending.shift();
-        visited += 1;
-        const entries = await request("/workspace/files?workspaceId=" + encodeURIComponent(workspaceId) + "&path=" + encodeURIComponent(current.path));
-        for (const entry of entries) {
-            const relative = current.path ? current.path + "/" + entry.name : entry.name;
-            if (entry.type === "directory" && current.depth < 12 && visited + pending.length < 100) pending.push({ path: relative, depth: current.depth + 1 });
-            else if (entry.type === "file") files.push(relative);
-            if (files.length >= 1000) break;
-        }
+export async function testCompanionConnection(baseUrl, token) {
+    const healthResponse = await fetch(normalizeBaseUrl(baseUrl) + "/v1/health", { cache: "no-store" });
+    if (!healthResponse.ok) throw new Error("Companion health check failed (HTTP " + healthResponse.status + ").");
+    const health = await healthResponse.json();
+    const authenticated = await request(baseUrl, token, "/v1/tasks");
+    return { health, taskCount: Array.isArray(authenticated.tasks) ? authenticated.tasks.length : 0 };
+}
+
+export async function listCompanionTasks(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/tasks");
+    return Array.isArray(result.tasks) ? result.tasks : [];
+}
+
+export async function sendCompanionTask(baseUrl, token, task) {
+    return request(baseUrl, token, "/v1/tasks", { method: "POST", body: JSON.stringify(task) });
+}
+
+export async function controlCompanionTask(baseUrl, token, taskId, action) {
+    if (!["pause", "resume", "cancel"].includes(action)) throw new Error("Unsupported Companion task action.");
+    return request(baseUrl, token, "/v1/tasks/" + encodeURIComponent(taskId) + "/" + action, { method: "POST" });
+}
+
+export async function stopAllCompanionTasks(baseUrl, token) {
+    return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
+}
+
+export async function syncWorkTaskToCompanion(task) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) return { paired: false, synced: false };
+    const payload = {
+        id: task.id,
+        instruction: task.instruction,
+        mode: task.mode === "swarm" ? "swarm" : task.mode === "build" ? "build" : "text",
+        projectId: typeof task.projectId === "string" ? task.projectId : "",
+        priority: task.priority,
+        createdAt: task.createdAt,
+    };
+    const result = await sendCompanionTask(baseUrl || DEFAULT_URL, token, payload);
+    return { paired: true, synced: !!result.task, task: result.task };
+}
+
+export async function syncCompanionTaskAction(taskId, action) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) return { paired: false };
+    await controlCompanionTask(baseUrl || DEFAULT_URL, token, taskId, action);
+    return { paired: true };
+}
+
+export { DEFAULT_URL };
+
+
+async function getPairedCompanionCredentials() {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion"),
+    ]);
+    if (!token) throw new Error("Pair the Windows Companion in Trust5 Settings first.");
+    return { baseUrl: baseUrl || DEFAULT_URL, token };
+}
+
+export async function getPairedCompanionRuntime() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const [workerResult, taskResult] = await Promise.all([
+        request(baseUrl, token, "/v1/worker/status"),
+        request(baseUrl, token, "/v1/tasks"),
+    ]);
+    return {
+        worker: workerResult.worker || null,
+        tasks: Array.isArray(taskResult.tasks) ? taskResult.tasks : [],
+    };
+}
+
+export async function startPairedCompanionWorker() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/worker/start", { method: "POST", body: "{}" });
+}
+
+export async function stopPairedCompanionWorker() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/worker/stop", { method: "POST", body: "{}" });
+}
+
+export async function stopAllPairedCompanionTasks() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
+}
+
+export async function listCompanionWorkspaces() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspaces");
+    return Array.isArray(result.workspaces) ? result.workspaces : [];
+}
+export async function listCompanionWorkspaceFiles(workspaceId, relativePath = "") {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const route = "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/files?path=" + encodeURIComponent(relativePath);
+    const result = await request(baseUrl, token, route);
+    return Array.isArray(result.files) ? result.files : [];
+}
+export async function readCompanionWorkspaceFile(workspaceId, relativePath) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const route = "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/file?path=" + encodeURIComponent(relativePath);
+    const result = await request(baseUrl, token, route);
+    return result.file || null;
+}
+export async function launchCompanionApp(app) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/desktop/launch", { method: "POST", body: JSON.stringify({ app }) });
+}
+
+export async function runCompanionMaintenanceCheck(workspaceId, check) {
+    if (!["tests", "build", "audit"].includes(check)) throw new Error("Unsupported maintenance check.");
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/maintenance/run", { method: "POST", body: JSON.stringify({ workspaceId, check }) });
+    return result.result || null;
+}
+
+export async function proposeCompanionWorkspaceChange(workspaceId, relativePath, content) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const route = "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/proposals";
+    const result = await request(baseUrl, token, route, { method: "POST", body: JSON.stringify({ path: relativePath, content }) });
+    return result.proposal || null;
+}
+export async function applyCompanionWorkspaceChange(proposalId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/apply", { method: "POST", body: "{}" });
+    return result.result || null;
+}
+
+export async function applyCompanionWorkspaceChanges(proposalIds) {
+    if (!Array.isArray(proposalIds) || proposalIds.length < 2 || proposalIds.length > 10) {
+        throw new Error("Choose between 2 and 10 reviewed file changes for a batch.");
     }
-    return files.sort((a, b) => a.localeCompare(b));
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/batch/apply", {
+        method: "POST",
+        body: JSON.stringify({ proposalIds }),
+    });
+    return result.result || null;
 }
-export async function readWorkspaceFile(relativePath, workspaceId = "") {
-    const { apiMode } = await connection();
-    return apiMode === "platform"
-        ? request("/workspace/file?workspaceId=" + encodeURIComponent(workspaceId) + "&path=" + encodeURIComponent(relativePath))
-        : request("/workspace/file?path=" + encodeURIComponent(relativePath));
+
+export async function rollbackCompanionWorkspaceChange(proposalId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/rollback", { method: "POST", body: "{}" });
+    return result.result || null;
 }
-export const listWorkspaceProposals = () => request("/workspace/proposals");
-export const applyWorkspaceProposalBatch = (proposalIds) => {
-    if (!Array.isArray(proposalIds) || proposalIds.length < 2 || proposalIds.length > 10) throw new Error("Select between two and ten reviewed proposals.");
-    return request("/workspace/proposals/batch/apply", { method: "POST", body: { proposalIds } });
-};
-export const getWorkspaceProposal = (proposalId) => request("/workspace/proposals/" + encodeURIComponent(proposalId));
-export async function createWorkspaceProposal(relativePath, content, reason = "", workspaceId = "", newFile = false) {
-    const { apiMode } = await connection();
-    if (newFile && apiMode !== "platform") throw new Error("New-file proposals require Platform Companion mode.");
-    return request("/workspace/proposals", { method: "POST", body: { path: relativePath, content, reason, ...(apiMode === "platform" ? { workspaceId, ...(newFile ? { newFile: true } : {}) } : {}) } });
+export async function discardCompanionWorkspaceChange(proposalId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId) + "/discard", { method: "POST", body: "{}" });
+    return !!result.discarded;
 }
-export const generateWorkspaceProposal = (relativePath, instruction) => request("/workspace/proposals/generate", { method: "POST", body: { path: relativePath, instruction } });
-export const runCompanionMaintenanceCheck = (workspaceId, check) => {
-    if (!["tests", "build", "audit"].includes(check)) throw new Error("Unsupported project check.");
-    return request("/workspace/check", { method: "POST", body: { workspaceId, check } });
-};
-export const controlWorkspaceProposal = (proposalId, action) => {
-    if (!["approve", "reject", "rollback"].includes(action)) throw new Error("Unsupported workspace proposal action.");
-    return request("/workspace/proposals/" + encodeURIComponent(proposalId) + "/" + action, { method: "POST" });
-};
-export const putCompanionProfileSnapshot = (snapshot) => request("/profile-sync", { method: "PUT", body: snapshot });
-export const listCompanionTasks = () => request("/tasks");
-export const getCompanionWorkerStatus = () => request("/worker/status");
-export const startCompanionWorker = () => request("/worker/start", { method: "POST", body: {} });
-export const stopCompanionWorker = () => request("/worker/stop", { method: "POST", body: {} });
-export const enqueueCompanionTask = (instruction, priority = 2, mode = "focused") => request("/tasks", { method: "POST", body: { instruction, priority, mode } });
-export const controlCompanionTask = (taskId, action) => {
-    if (!["pause", "resume", "stop"].includes(action)) throw new Error("Unsupported companion task control.");
-    return request("/tasks/" + encodeURIComponent(taskId) + "/" + action, { method: "POST" });
-};
+
+export async function listCompanionWorkspaceProposals() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals");
+    return Array.isArray(result.proposals) ? result.proposals : [];
+}
+
+export async function getCompanionDesktopStatus() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/status");
+    return result.desktop || { active: false, remainingMs: 0 };
+}
+export async function startCompanionDesktopSession(durationMs = 600000) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/session/start", { method: "POST", body: JSON.stringify({ durationMs }) });
+    return result.desktop || null;
+}
+export async function stopCompanionDesktopSession() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/session/stop", { method: "POST", body: "{}" });
+    return result.desktop || null;
+}
+export async function sendCompanionDesktopAction(action) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/action", { method: "POST", body: JSON.stringify(action) });
+    return result.result || null;
+}
+
+export async function getCompanionWorkspaceProposal(proposalId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/workspace-proposals/" + encodeURIComponent(proposalId));
+    return result.proposal || null;
+}
+
+
+export async function saveCompanionProfileBackup(backup) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/profile-backup", {
+        method: "PUT",
+        body: JSON.stringify({ backup }),
+    });
+}
+
+export async function loadCompanionProfileBackup() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/profile-backup");
+}
+
+
+export async function scanPairedCompanionSystem() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/system/scan");
+    if (!result.scan || result.scan.schemaVersion !== 1) throw new Error("Companion returned an unsupported system scan result.");
+    return result.scan;
+}
