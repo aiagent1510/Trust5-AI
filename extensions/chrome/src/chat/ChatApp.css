@@ -157,3 +157,65 @@
         justify-self: start;
     }
 }
+
+/* Trust5 unified dark shell, adapted from the stronger Arena chat layout. */
+.chat-app {
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% -25%, #26394b 0, transparent 48%), #0d1620;
+  color: #edf2f7;
+}
+.trust5-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 60px;
+  min-height: 60px;
+  padding: 0 16px;
+  border-bottom: 1px solid #293a4b;
+  background: rgba(15, 25, 36, .96);
+  box-shadow: 0 4px 18px rgba(0,0,0,.14);
+  z-index: 3;
+}
+.trust5-chat-brand { display:flex; align-items:center; gap:11px; min-width:0; }
+.trust5-chat-brand-mark {
+  display:flex; align-items:center; justify-content:center;
+  width:34px; height:34px; flex:0 0 34px;
+  border-radius:11px; background:linear-gradient(145deg,#f49a60,#d96d32);
+  color:#111923; font-size:12px; font-weight:900; letter-spacing:-.6px;
+  box-shadow:0 4px 12px rgba(233,130,69,.22);
+}
+.trust5-chat-brand-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
+.trust5-chat-brand-copy strong { color:#f5f7fa; font-size:15px; line-height:1.15; letter-spacing:-.2px; }
+.trust5-chat-brand-copy small {
+  display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  color:#91a1b1; font-size:10px; line-height:1.3;
+}
+.trust5-settings-trigger {
+  display:flex; align-items:center; justify-content:center; width:36px; height:36px;
+  border:1px solid #35485b; border-radius:10px; background:#1a2937; color:#b8c5d1;
+  cursor:pointer; transition:background .15s,border-color .15s,color .15s;
+}
+.trust5-settings-trigger:hover { background:#26394b; border-color:#526a80; color:#fff; }
+.trust5-settings-trigger svg { width:18px; height:18px; }
+.chat-app .messages-container {
+  flex:1 1 auto; min-height:0; height:auto; margin:0; padding:18px 16px;
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-color:#405468 transparent;
+}
+.chat-app.chat-initialized .messages-container { padding-top:18px; }
+.chat-app .input-container.bottom-fixed {
+  position:relative; inset:auto; flex:0 0 auto; width:auto; margin:0;
+  padding:0 14px 14px; background:linear-gradient(180deg,rgba(13,22,32,0),#0d1620 20%);
+}
+.chat-app .input-container.centered { top:53%; width:calc(100% - 32px); max-width:620px; }
+.chat-app .trust5-update-banner {
+  background:rgba(233,130,69,.11); border-color:rgba(233,130,69,.42); color:#f1e4d9;
+}
+.chat-app .trust5-update-copy span { color:#c0ccd7; opacity:1; }
+.chat-app .trust5-update-banner > button { background:#e98245; border-color:#e98245; color:#151a20; }
+@media(max-width:440px) {
+  .trust5-chat-header { flex-basis:56px; min-height:56px; padding:0 12px; }
+  .trust5-chat-brand-copy small { max-width:190px; }
+  .chat-app .messages-container { padding:14px 12px; }
+  .chat-app .input-container.bottom-fixed { padding:0 10px 10px; }
+}
