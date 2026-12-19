@@ -117,7 +117,7 @@ function buildUpdaterScript({ root, temp, zipPath, version, pid }) {
         "    $healthy = $false",
         "    for ($i = 0; $i -lt 30; $i++) {",
         "        Start-Sleep -Seconds 2",
-        '        try { $health = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $port + "/v1/health") -TimeoutSec 2; if ($health.ok -and $health.version -eq "1.0.0") { $healthy = $true; break } } catch {}',
+        '        try { $health = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $port + "/v1/health") -TimeoutSec 2; if ($health.ok -and $health.version -eq $expectedVersion) { $healthy = $true; break } } catch {}',
         "    }",
         '    if (-not $healthy) { throw "Updated Companion did not become healthy; restoring previous files." }',
         "    Remove-Item -LiteralPath $backup -Recurse -Force",
