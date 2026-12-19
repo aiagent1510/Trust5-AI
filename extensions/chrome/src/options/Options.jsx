@@ -15,7 +15,7 @@ const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = op
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const defaults = {
     provider: "ollama",
@@ -209,8 +209,23 @@ export default function Options() {
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
+                const pairingToken = await storageManager.getValue(C.ApiKeys, "companion_token");
                 for (const field of keyFields) {
-                    saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
+                    const localValue = await storageManager.getValue(C.ApiKeys, field.key);
+                    if (field.key === "companion_token") {
+                        saved[field.key] = localValue;
+                        continue;
+                    }
+                    let vaultValue = null;
+                    if (pairingToken) {
+                        try { vaultValue = await getCompanionSecret(field.key); } catch (_) { /* keep legacy value available while Companion is offline */ }
+                    }
+                    if (vaultValue !== null && vaultValue !== undefined) {
+                        saved[field.key] = true;
+                        if (localValue) await storageManager.removeValue(C.ApiKeys, field.key);
+                    } else {
+                        saved[field.key] = localValue;
+                    }
                 }
                 setKeys(saved);
                 const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
@@ -240,7 +255,17 @@ export default function Options() {
                 setReminders(await listScheduledReminders());
                 const savedMcpServers = await storageManager.getValue(C.UserData, "mcpServers");
                 setMcpServers(Array.isArray(savedMcpServers) ? savedMcpServers : []);
-                setMcpTokens(await storageManager.getValue(C.ApiKeys, "mcpServerTokens"));
+                let savedMcpTokens = await storageManager.getValue(C.ApiKeys, "mcpServerTokens");
+                if (pairingToken) {
+                    try {
+                        const protectedTokens = await getCompanionSecret("mcpServerTokens");
+                        if (protectedTokens && typeof protectedTokens === "object") {
+                            savedMcpTokens = protectedTokens;
+                            await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                        }
+                    } catch (_) { /* preserve legacy MCP credentials while Companion is offline */ }
+                }
+                setMcpTokens(savedMcpTokens || {});
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
@@ -564,7 +589,7 @@ export default function Options() {
     };
 
     const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
-    const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || keys[activeApiKeyName] || "";
+    const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || (typeof keys[activeApiKeyName] === "string" ? keys[activeApiKeyName] : "");
     const save = async () => {
         setBusy(true);
         setStatus("Saving securely…");
@@ -576,14 +601,41 @@ export default function Options() {
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
-            for (const [key, value] of Object.entries(draftKeys)) {
-                if (value.trim()) await storageManager.setValue(C.ApiKeys, key, value.trim());
-            }
+            const pairingToken = (draftKeys.companion_token || keys.companion_token || "").trim();
             const saved = { ...keys };
-            for (const [key, value] of Object.entries(draftKeys)) if (value.trim()) saved[key] = value.trim();
+            let usedLegacyKeyStorage = false;
+            for (const field of keyFields) {
+                const key = field.key;
+                if (key === "companion_token") continue;
+                const draft = String(draftKeys[key] || "").trim();
+                const existingLocal = typeof keys[key] === "string" ? keys[key] : "";
+                const value = draft || existingLocal;
+                if (!value) continue;
+                if (pairingToken) {
+                    await setCompanionSecret(key, value);
+                    await storageManager.removeValue(C.ApiKeys, key);
+                    saved[key] = true;
+                } else {
+                    if (draft) await storageManager.setValue(C.ApiKeys, key, value);
+                    saved[key] = value;
+                    usedLegacyKeyStorage = true;
+                }
+            }
+            for (const [key, value] of Object.entries(draftKeys)) {
+                if (key === "companion_token" && value.trim()) {
+                    await storageManager.setValue(C.ApiKeys, key, value.trim());
+                    saved[key] = value.trim();
+                }
+            }
+            if (pairingToken && Object.keys(mcpTokens || {}).length) {
+                await setCompanionSecret("mcpServerTokens", mcpTokens);
+                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+            }
             setKeys(saved);
             setDraftKeys({});
-            setStatus("Saved. Your provider and model settings are ready.");
+            setStatus(usedLegacyKeyStorage
+                ? "Saved. Pair the Windows Companion to move API keys into Windows DPAPI protection; keys saved without pairing remain in browser storage."
+                : "Saved. Provider credentials are stored in the Windows DPAPI-protected Companion vault.");
             return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
@@ -819,10 +871,15 @@ export default function Options() {
     const removeKey = async (key) => {
         setBusy(true);
         try {
+            if (key !== "companion_token" && keys.companion_token) {
+                try { await deleteCompanionSecret(key); } catch (error) {
+                    if (!/HTTP 404|secret_not_found/.test(error.message)) throw error;
+                }
+            }
             await storageManager.removeValue(C.ApiKeys, key);
             setKeys((current) => ({ ...current, [key]: "" }));
             setDraftKeys((current) => ({ ...current, [key]: "" }));
-            setStatus("API key removed from this browser profile.");
+            setStatus("API key removed from Trust5 storage.");
         } catch (error) {
             setStatus("Could not remove key: " + error.message);
         } finally {
@@ -940,7 +997,7 @@ export default function Options() {
     const runSmartChecks = async () => {
         const provider = settings.provider;
         const requiredKey = cloudKeyRequiredProviders.has(provider);
-        const hasKey = Boolean(keyForSelectedProvider());
+        const hasKey = Boolean(keyForSelectedProvider() || keys[activeApiKeyName]);
         const model = settings[provider === "ollama" ? "model" : provider === "anthropic" ? "anthropicModel" : provider === "gemini" ? "geminiModel" : provider === "zai" ? "zaiModel" : "openaiModel"];
         const results = [
             { label: "Provider selected", ok: Boolean(providerPresets[provider]), detail: providerPresets[provider]?.label || provider },
