@@ -177,7 +177,7 @@ function createServer(options = {}) {
                 const machine = await networkScanner.addCompanionMachine(body);
                 return send(res, 201, { machine }, origin, extensionId);
             }
-            const networkMachineMatch = /^\\/v1\\/network\\/machines\\/([^/]+)(?:\\/(scan))?$/.exec(req.url.split("?")[0]);
+            const networkMachineMatch = /^\/v1\/network\/machines\/([^/]+)(?:\/(scan))?$/.exec(req.url.split("?")[0]);
             if (networkMachineMatch && req.method === "POST" && networkMachineMatch[2] === "scan") {
                 const body = await bodyJson(req);
                 const result = await networkScanner.scanMachine(decodeURIComponent(networkMachineMatch[1]), { companionToken: body.companionToken });
