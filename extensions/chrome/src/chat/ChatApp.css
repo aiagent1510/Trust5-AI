@@ -74,3 +74,86 @@
 
 .options-button-container .trust5-update-check{margin-right:10px;border:1px solid rgba(245,132,35,.55);border-radius:8px;padding:6px 9px;background:rgba(245,132,35,.10);color:inherit;font-size:11px;font-weight:600;cursor:pointer}
 .options-button-container .trust5-update-check:hover{background:rgba(245,132,35,.18)}
+
+
+/* Update notice: keep the title, explanation and action in a predictable layout
+   at narrow side-panel widths and prevent inherited button rules from overlapping. */
+.chat-app .trust5-update-banner {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 14px;
+    width: auto;
+    min-width: 0;
+    margin: 12px 12px 8px;
+    padding: 13px 14px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+.chat-app .trust5-update-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    width: 100%;
+}
+.chat-app .trust5-update-copy strong {
+    display: block;
+    position: static;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.35;
+    font-weight: 700;
+    white-space: normal;
+}
+.chat-app .trust5-update-copy span {
+    display: block;
+    position: static;
+    margin: 0;
+    padding: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.chat-app .trust5-update-banner > button {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    width: auto;
+    min-width: max-content;
+    height: auto;
+    min-height: 36px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #e47b20;
+    border-radius: 8px;
+    background: #f28a2e;
+    color: #171717;
+    font-size: 12px;
+    line-height: 1.2;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.chat-app .trust5-update-banner > button.trust5-update-check {
+    border-color: rgba(120, 85, 50, .45);
+    background: #fffaf5;
+    color: #34302c;
+}
+@media (max-width: 440px) {
+    .chat-app .trust5-update-banner {
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+        gap: 9px;
+        margin: 10px 10px 8px;
+        padding: 12px;
+    }
+    .chat-app .trust5-update-banner > button {
+        justify-self: start;
+    }
+}
