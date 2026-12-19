@@ -270,3 +270,15 @@ export async function removeCompanionNetworkMachine(id) {
     const result = await request(baseUrl, token, "/v1/network/machines/" + encodeURIComponent(id), { method: "DELETE" });
     return !!result.removed;
 }
+
+export async function checkPairedCompanionUpdate() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/update/check");
+    return result.update || null;
+}
+
+export async function applyPairedCompanionUpdate() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/update/apply", { method: "POST", body: "{}" });
+    return result.update || null;
+}
