@@ -65,7 +65,7 @@ export default function LocalKeyFinderPanel({ onImportKey }) {
                 for (const match of source.matchAll(pattern)) {
                     const value = match[0];
                     const index = match.index || 0;
-                    const context = source.slice(Math.max(0, index - 120), Math.min(source.length, index + value.length + 120)) + " " + path;
+                    const context = source.slice(Math.max(0, index - 120), Math.min(source.length, index + value.length + 120));
                     const provider = identifyProvider(value, context);
                     if (!provider) continue;
                     const id = provider + ":" + value;
