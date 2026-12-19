@@ -40,9 +40,9 @@ test("vault rejects unapproved names, malformed MCP records and oversized secret
 });
 
 test("failed encryption preserves the last known-good vault", (t) => {
-  const { filePath, vault } = fixture(t);
+  const { filePath, vault, unprotect } = fixture(t);
   vault.set("openai", "known-good");
-  const broken = createSecretVault({ filePath, protect: () => { throw new Error("DPAPI unavailable"); } });
+  const broken = createSecretVault({ filePath, unprotect, protect: () => { throw new Error("DPAPI unavailable"); } });
   assert.throws(() => broken.set("gemini", "new-secret"), /DPAPI unavailable/);
   assert.equal(vault.get("openai"), "known-good");
   assert.equal(vault.get("gemini"), null);
