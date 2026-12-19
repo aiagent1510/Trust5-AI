@@ -24,9 +24,6 @@
     "service_worker": "dist/background.bundle.js",
     "type": "module"
   },
-  "host_permissions": [
-    "<all_urls>"
-  ],
   "permissions": [
     "storage",
     "sidePanel",
@@ -39,5 +36,9 @@
   ],
   "side_panel": {
     "default_path": "dist/sidebar.html"
-  }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }
