@@ -11,6 +11,7 @@ The integration branch is based on the current `main` line, not an older feature
 | `arena/7c0ab763-trust5-ai` | OpenAI Responses API request/stream parsing and tool-call handling | Ported as an optional per-profile protocol. OpenAI defaults to Responses; compatible endpoints default to Chat Completions. |
 | `trust5/agent-platform-next` | Platform workspace, project/memory context, MCP and agent-platform foundations | Kept the newer current-main implementation already present; no wholesale rollback. |
 | `trust5/complete-platform-gaps` | Desktop action and voice-provider foundations | Preserved the current integrated implementation and added real OpenAI/ElevenLabs playback routing. |
+| `trust5/product-quality-next` | Cancellable OpenAI/ElevenLabs TTS playback, chunking and browser fallback | Integrated into the voice manager; added real playback testing and explicit provider-origin permission. |
 | `feature/trust5-visual-refresh` | Dark charcoal/orange visual direction | Retained the current Trust5 dark/orange design rather than importing an older unrelated light theme. |
 | `trust5/zai-free-api-platform` | Public free-LLM directory, provider metadata and task-fit ranking | Added live directory refresh, task ranking, no-key endpoint checks and explicit profile import. No public-repository secret harvesting. |
 | `trust5/security-diagnostics-next` | Configurable agent step limits and richer Windows inventory | Added 1–500 browser-agent step control, physical storage health, NVIDIA telemetry and seven-day Windows event health. |
