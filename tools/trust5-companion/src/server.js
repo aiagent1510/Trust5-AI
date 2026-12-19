@@ -89,7 +89,7 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "self-update"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update"],
                 }, origin);
             }
 
