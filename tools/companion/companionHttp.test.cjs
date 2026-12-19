@@ -44,6 +44,12 @@ test("companion API enforces bearer auth and exact extension-origin CORS", async
         const health = await fetch(base + "/health", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
         assert.equal(health.status, 200);
         assert.equal((await health.json()).ok, true);
+        const diagnostics = await fetch(base + "/diagnostics", { headers: { Origin: extensionOrigin, Authorization: "Bearer " + token } });
+        assert.equal(diagnostics.status, 200);
+        const report = await diagnostics.json();
+        assert.equal(report.host.platform, process.platform);
+        assert.ok(report.memory.totalBytes > 0);
+        assert.match(report.scope, /No files, installed applications, processes, network devices/);
         const created = await fetch(base + "/tasks", { method: "POST", headers: { Origin: extensionOrigin, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ instruction: "Summarize a local note" }) });
         assert.equal(created.status, 201);
         const task = await created.json();

@@ -5,6 +5,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { createWorkspaceManager } = require("./workspaceManager.cjs");
+const { collectHostDiagnostics } = require("./hostDiagnostics.cjs");
 
 function createQueue({ filePath, now = Date.now }) {
     let queue = [];
@@ -332,6 +333,7 @@ async function start() {
         try {
             const url = new URL(req.url, "http://127.0.0.1");
             if (req.method === "GET" && url.pathname === "/health") { res.end(JSON.stringify({ ok: true, heartbeat: Date.now(), executorConfigured: Boolean(process.env.TRUST5_OLLAMA_MODEL || process.env.TRUST5_OLLAMA_WORKER_MODEL), teamConfigured: Boolean((process.env.TRUST5_OLLAMA_PLANNER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_WORKER_MODEL || process.env.TRUST5_OLLAMA_MODEL) && (process.env.TRUST5_OLLAMA_REVIEWER_MODEL || process.env.TRUST5_OLLAMA_MODEL)), workspaceEnabled: Boolean(workspace), queued: (await queue.list()).filter((t) => t.status === "queued").length })); return; }
+            if (req.method === "GET" && url.pathname === "/diagnostics") { res.end(JSON.stringify(await collectHostDiagnostics({ ollamaUrl: process.env.TRUST5_OLLAMA_URL || "http://127.0.0.1:11434" }))); return; }
             if (req.method === "GET" && url.pathname === "/profile-sync") { res.end(JSON.stringify(await profileSyncStore.get() || { empty: true })); return; }
             if (req.method === "PUT" && url.pathname === "/profile-sync") {
                 let body = ""; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body, "utf8") > 5 * 1024 * 1024) throw new Error("Encrypted profile snapshot exceeds the 5 MB limit."); }

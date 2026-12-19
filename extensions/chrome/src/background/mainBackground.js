@@ -5,6 +5,7 @@ import { handleReminderAlarm, restoreScheduledReminders } from "../services/work
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum } from "../services/storage/enums";
 import siteAccess from "./siteAccess.cjs";
+import { ALARM_NAME as UPDATE_ALARM_NAME, scheduleUpdateChecks, runScheduledUpdateCheck } from "../services/updates/updateChecks";
 const { isSiteAccessGranted, getActiveAgentTabIds } = siteAccess;
 
 // Init agent listeners
@@ -14,13 +15,19 @@ chrome.runtime.onInstalled.addListener(() => {
     console.log("Trust5 installed.");
     chrome.storage.local.set({ isPanelOpen: false });
     restoreScheduledReminders().catch((error) => console.warn("Could not restore Trust5 reminders:", error));
+    scheduleUpdateChecks().catch((error) => console.warn("Could not schedule Trust5 update checks:", error));
 });
 
 chrome.runtime.onStartup.addListener(() => {
     restoreScheduledReminders().catch((error) => console.warn("Could not restore Trust5 reminders:", error));
+    scheduleUpdateChecks().catch((error) => console.warn("Could not schedule Trust5 update checks:", error));
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm?.name === UPDATE_ALARM_NAME) {
+        runScheduledUpdateCheck().catch((error) => console.warn("Could not check Trust5 updates:", error));
+        return;
+    }
     handleReminderAlarm(alarm).catch((error) => console.warn("Could not handle Trust5 reminder:", error));
 });
 
@@ -99,6 +106,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "local" && Object.prototype.hasOwnProperty.call(changes, StorageCategoryEnum.Preferences)) {
         // Site policy lives inside the preferences record; recheck on every preference update.
         revalidateAgentTabAccess();
+        scheduleUpdateChecks().catch((error) => console.warn("Could not refresh Trust5 update schedule:", error));
     }
 });
 

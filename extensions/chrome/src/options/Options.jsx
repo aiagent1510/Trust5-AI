@@ -15,6 +15,8 @@ import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import providerOriginPermission from "../services/ai/providerOriginPermission.cjs";
+import releaseFeed from "../services/updates/releaseFeed.cjs";
+import downloadVerifier from "../services/updates/downloadVerifier.cjs";
 import freeApiDirectory from "../services/ai/freeApiDirectory.cjs";
 import providerEndpoint from "../services/ai/providerEndpoint.cjs";
 import modelCapabilityTest from "../services/ai/modelCapabilityTest.cjs";
@@ -23,6 +25,8 @@ const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = op
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 const { requestProviderOriginPermission, requestProviderOriginsPermission } = providerOriginPermission;
+const { API_URL: TRUST5_RELEASES_API, selectRelease, getReleaseAsset, isUpdateAvailable } = releaseFeed;
+const { fetchVerifiedAsset } = downloadVerifier;
 const { testModelCapabilities } = modelCapabilityTest;
 const { classifyTaskIntent, rankModelCandidates } = modelIntelligence;
 const { DEFAULT_FREE_API_SOURCE, fetchFreeApiDirectory } = freeApiDirectory;
@@ -31,7 +35,7 @@ import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/cha
 import { extractDocumentFile } from "../services/files/documentIngestion";
 import { createProject, listProjects, updateProject, deleteProject, addProjectFile, listProjectFiles, deleteProjectFile, getActiveProjectId, setActiveProjectId } from "../services/projects/projectStore";
 import { getGoal, setGoal } from "../services/goal/goalStore";
-import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth, savePlatformProfileBackup, loadPlatformProfileBackup } from "../services/work/companionClient";
+import { getCompanionProfileSnapshot, putCompanionProfileSnapshot, requestCompanionHostPermission, getCompanionHealth, getCompanionDiagnostics, savePlatformProfileBackup, loadPlatformProfileBackup } from "../services/work/companionClient";
 import profileSyncCrypto from "../services/storage/profileSync.cjs";
 const { encryptProfileSnapshot, decryptProfileSnapshot } = profileSyncCrypto;
 
@@ -66,6 +70,8 @@ const defaults = {
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
     growthInsightsEnabled: false,
+    updateChannel: "stable",
+    updateChecksEnabled: false,
     chatRetentionDays: 0,
     companionBaseUrl: "http://127.0.0.1:3216",
     companionApiMode: "legacy",
@@ -149,6 +155,11 @@ export default function Options() {
     const [pullStatus, setPullStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("Loading your settings…");
+    const [updateStatus, setUpdateStatus] = useState("");
+    const [availableRelease, setAvailableRelease] = useState(null);
+    const [releaseHistory, setReleaseHistory] = useState([]);
+    const [updateBusy, setUpdateBusy] = useState(false);
+    const [updateDownloaded, setUpdateDownloaded] = useState("");
     const [savedPrompts, setSavedPrompts] = useState([]);
     const [promptName, setPromptName] = useState("");
     const [promptText, setPromptText] = useState("");
@@ -205,6 +216,8 @@ export default function Options() {
     const [mcpBusyId, setMcpBusyId] = useState("");
     const [mcpStatus, setMcpStatus] = useState("");
     const [companionStatus, setCompanionStatus] = useState("");
+    const [hostDiagnostics, setHostDiagnostics] = useState(null);
+    const [diagnosticsStatus, setDiagnosticsStatus] = useState("");
     const [profileVaultStatus, setProfileVaultStatus] = useState("");
     const [mcpToolLists, setMcpToolLists] = useState({});
     const [mcpToolArgs, setMcpToolArgs] = useState({});
@@ -556,6 +569,69 @@ export default function Options() {
         } catch (error) {
             setProfileVaultStatus(error.message.startsWith("Profile restore failed:") ? error.message : "Restore failed: " + error.message);
         } finally { setBusy(false); }
+    };
+
+    const checkTrust5Updates = async () => {
+        setUpdateBusy(true); setUpdateStatus("Requesting access to the official Trust5 release feed…");
+        try {
+            await requestProviderOriginPermission(TRUST5_RELEASES_API);
+            setUpdateStatus("Checking GitHub releases for the " + (settings.updateChannel === "beta" ? "beta" : "stable") + " channel…");
+            const response = await fetch(TRUST5_RELEASES_API, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store", credentials: "omit" });
+            if (!response.ok) throw new Error("GitHub release check returned HTTP " + response.status + ".");
+            const body = await response.text();
+            if (body.length > 2_000_000) throw new Error("Release metadata exceeded the safe response limit.");
+            const releases = JSON.parse(body);
+            const channel = settings.updateChannel === "beta" ? "beta" : "stable";
+            const release = selectRelease(releases, channel);
+            setReleaseHistory(releases.filter((item) => item && !item.draft && (channel === "beta" || !item.prerelease) && typeof item.tag_name === "string").sort((a, b) => { try { return releaseFeed.compareVersions(b.tag_name, a.tag_name); } catch (_) { return 0; } }).slice(0, 10));
+            const installed = chrome.runtime.getManifest().version;
+            if (!release) { setAvailableRelease(null); setUpdateStatus("No Trust5 " + (settings.updateChannel === "beta" ? "beta" : "stable") + " releases have been published yet."); }
+            else if (!isUpdateAvailable(installed, release)) { setAvailableRelease(null); setUpdateStatus("You have the latest published " + (settings.updateChannel === "beta" ? "beta" : "stable") + " release (installed extension version " + installed + ")."); }
+            else { setAvailableRelease(release); setUpdateStatus("Trust5 " + release.tag_name + " is available. Review release notes and verify package SHA-256 before downloading."); }
+        } catch (error) { setAvailableRelease(null); setUpdateStatus("Update check failed: " + error.message); }
+        finally { setUpdateBusy(false); }
+    };
+
+    const toggleUpdateChecks = async (enabled) => {
+        if (enabled) {
+            try { await requestProviderOriginPermission(TRUST5_RELEASES_API); }
+            catch (error) { setUpdateStatus("Automatic checks were not enabled: " + error.message); return; }
+        }
+        update("updateChecksEnabled", enabled);
+        setUpdateStatus(enabled ? "Save settings to schedule a daily release check. You can disable it at any time." : "Automatic release checks will stop after you save settings.");
+    };
+
+    const downloadVerifiedUpdate = async (component) => {
+        if (!availableRelease || updateBusy) return;
+        setUpdateBusy(true); setUpdateDownloaded("");
+        try {
+            const asset = getReleaseAsset(availableRelease, component);
+            if (!asset) throw new Error(component === "extension" ? "This release has no Chrome extension package." : "This release has no Windows Companion package.");
+            const downloadOrigins = ["https://github.com/*", "https://objects.githubusercontent.com/*", "https://release-assets.githubusercontent.com/*"];
+            const granted = await new Promise((resolve, reject) => chrome.permissions.request({ origins: downloadOrigins }, (ok) => {
+                const error = chrome.runtime.lastError;
+                if (error) return reject(new Error(error.message));
+                if (!ok) return reject(new Error("Chrome did not grant the release download hosts."));
+                resolve(true);
+            }));
+            if (!granted) throw new Error("Release download permission was not granted.");
+            const { bytes, sha256 } = await fetchVerifiedAsset(asset);
+            const actual = sha256;
+            const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+            const link = document.createElement("a"); link.href = url; link.download = asset.name; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setUpdateDownloaded(component);
+            setUpdateStatus("Verified " + asset.name + " · SHA-256 " + actual + ". Download saved; follow the platform-specific install steps below.");
+        } catch (error) { setUpdateStatus("Update download stopped: " + error.message); }
+        finally { setUpdateBusy(false); }
+    };
+
+    const scanLocalHost = async () => {
+        setDiagnosticsStatus("Reading resource metrics from your paired local Companion…");
+        try {
+            const report = await getCompanionDiagnostics();
+            setHostDiagnostics(report);
+            setDiagnosticsStatus("Local health check finished. No files, processes, installed apps, or network devices were enumerated.");
+        } catch (error) { setHostDiagnostics(null); setDiagnosticsStatus("Local scan failed: " + error.message); }
     };
 
     const pairAndVerifyCompanion = async () => {
@@ -1153,6 +1229,7 @@ export default function Options() {
                 <div className="trust5-brand"><img className="trust5-brand-icon" src="../images/icon128.png" alt="" /><div><strong>Trust5</strong><small>AI assistant</small></div></div>
                 <nav className="trust5-nav" aria-label="Settings sections">
                     <span className="trust5-nav-group">SETUP</span>
+                    <a className={activeSection === "updates" ? "trust5-nav-active" : ""} href="#updates">Updates</a>
                     <a className={activeSection === "providers" ? "trust5-nav-active" : ""} href="#providers">Providers</a>
                     <a className={activeSection === "intelligence" ? "trust5-nav-active" : ""} href="#intelligence">Intelligence engine</a>
                     <a className={activeSection === "failover" ? "trust5-nav-active" : ""} href="#failover">Reliability</a>
@@ -1177,6 +1254,17 @@ export default function Options() {
             </aside>
             <main className="trust5-main">
                 <header className="trust5-header"><div><p className="trust5-eyebrow">PERSONAL WORKSPACE</p><h1>Model & provider settings</h1><p>Choose where Trust5 runs its AI conversations.</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <section id="updates" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Trust5 updates</h2><p>Check official GitHub releases, review notes, and download individual components only after confirming their published SHA-256 digest and package size. Your settings and local data remain separate from release downloads.</p></div></div>
+                    <label>Release channel <select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases (includes stable)</option></select></label>
+                    <label className="trust5-check"><input type="checkbox" checked={!!settings.updateChecksEnabled} onChange={(event) => toggleUpdateChecks(event.target.checked)} /> Check official releases daily and notify me when a newer version is available</label>
+                    <div className="trust5-inline"><button type="button" className="secondary" disabled={updateBusy} onClick={checkTrust5Updates}>{updateBusy ? "Checking…" : "Check for updates"}</button><span role="status">{updateStatus}</span></div>
+                    {availableRelease && <article className="trust5-feature-row"><div><strong>{availableRelease.name || availableRelease.tag_name}</strong><p>{availableRelease.published_at ? new Date(availableRelease.published_at).toLocaleString() : "Release date unavailable"} · Installed extension {chrome.runtime.getManifest().version}</p><div className="trust5-footnote" style={{ whiteSpace: "pre-wrap" }}>{String(availableRelease.body || "No release notes supplied.").slice(0, 12000)}</div><p className="trust5-footnote">Chrome extensions cannot silently replace themselves. The ZIP is verified and downloaded for you to install or reload through Chrome’s approved extension controls. Windows Companion ZIPs are downloads only in this extension; they must be installed with the Windows updater/installer. No in-place replacement or rollback is claimed here.</p></div></article>}
+                    {availableRelease && <div className="trust5-inline"><button type="button" disabled={updateBusy} onClick={() => downloadVerifiedUpdate("extension")}>{updateBusy ? "Verifying…" : "Download verified Chrome package"}</button><button type="button" className="secondary" disabled={updateBusy} onClick={() => downloadVerifiedUpdate("companion")}>Download verified Windows Companion</button></div>}
+                    {updateDownloaded === "extension" && <p className="trust5-footnote">For unpacked development builds: open chrome://extensions, enable Developer mode, use the unpacked/reload controls, and select the extracted official package. Store-managed installations must update through the Chrome Web Store.</p>}
+                    {releaseHistory.length > 0 && <div className="trust5-feature-list"><strong>Recent {settings.updateChannel === "beta" ? "beta and stable" : "stable"} release history</strong>{releaseHistory.map((item) => <details key={item.tag_name}><summary>{item.name || item.tag_name} · {item.published_at ? new Date(item.published_at).toLocaleDateString() : "date unavailable"}</summary><div className="trust5-footnote" style={{ whiteSpace: "pre-wrap" }}>{String(item.body || "No release notes supplied.").slice(0, 12000)}</div></details>)}</div>}
+                    <p className="trust5-footnote">Release history is shown here when a release is available. Automatic checks are optional and require explicit permission for GitHub’s official API host. No Trust5 releases are published yet, so update availability and verified downloads cannot be exercised until maintainers publish tagged releases with assets, exact sizes, and SHA-256 metadata.</p>
+                </section>
                 <section id="intelligence" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Trust5 Intelligence Engine</h2><p>Run opt-in live capability checks on saved models. Evaluation sends three short prompts per profile, including a synthetic image; provider usage charges may apply.</p></div></div>
                     <label>Describe the job to rank for</label><textarea rows="3" maxLength={1600} value={rankingTask} onChange={(event) => setRankingTask(event.target.value)} placeholder="e.g. Review screenshots and debug a React app" />
@@ -1314,6 +1402,8 @@ export default function Options() {
                     <label>Companion implementation</label><select value={settings.companionApiMode === "platform" ? "platform" : "legacy"} onChange={(event) => updateCompanionMode(event.target.value)}><option value="legacy">Legacy local Companion · port 3216 · Ollama tasks and encrypted snapshot sync</option><option value="platform">Trust5 Platform Companion · port 43127 · persistent queue, Build and Swarm</option></select>
                     <label>Local Companion API URL</label><input type="url" value={settings.companionBaseUrl} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder={settings.companionApiMode === "platform" ? "http://127.0.0.1:43127" : "http://127.0.0.1:3216"} />
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={pairAndVerifyCompanion} disabled={busy}>Save, authorize & test Companion</button><span role="status">{companionStatus}</span></div>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={scanLocalHost} disabled={settings.companionApiMode === "platform"}>Scan this paired PC (Legacy Companion)</button><span role="status">{diagnosticsStatus}</span></div>
+                    {hostDiagnostics && <div className="trust5-feature-list"><strong>Local PC health snapshot · {new Date(hostDiagnostics.collectedAt).toLocaleString()}</strong><p>{hostDiagnostics.host.platform} {hostDiagnostics.host.architecture} · {hostDiagnostics.host.logicalCores} logical CPU cores{hostDiagnostics.host.cpuUsagePercent !== null ? " · " + hostDiagnostics.host.cpuUsagePercent + "% sampled CPU" : ""} · uptime {Math.floor(hostDiagnostics.host.uptimeSeconds / 3600)} h</p><p>Memory: {Math.round(hostDiagnostics.memory.availableBytes / 1024 ** 3 * 10) / 10} GiB available of {Math.round(hostDiagnostics.memory.totalBytes / 1024 ** 3 * 10) / 10} GiB ({hostDiagnostics.memory.availablePercent}%)</p><p>Local Ollama: {hostDiagnostics.localModelServer?.configured ? (hostDiagnostics.localModelServer.reachable ? "online" + (hostDiagnostics.localModelServer.version && hostDiagnostics.localModelServer.version !== "unknown" ? " · v" + hostDiagnostics.localModelServer.version : "") : "not responding") : "not configured on localhost"}</p>{hostDiagnostics.disk && <p>Home-volume disk: {Math.round(hostDiagnostics.disk.availableBytes / 1024 ** 3)} GiB available of {Math.round(hostDiagnostics.disk.totalBytes / 1024 ** 3)} GiB</p>}<ul>{hostDiagnostics.recommendations.map((item, index) => <li key={index}>{item}</li>)}</ul><small>{hostDiagnostics.scope}</small></div>}
                     {settings.companionApiMode !== "platform" ? <>
                         <label className="trust5-check"><input type="checkbox" checked={!!settings.profileSyncEnabled} onChange={(event) => update("profileSyncEnabled", event.target.checked)} /> Sync settings and provider keys as an encrypted snapshot on Save</label>
                         <p className="trust5-footnote">The Legacy Companion stores only AES-GCM encrypted data and cannot read your settings or API keys. Sync is opt-in and uses the pairing token as the encryption key. Other Trust5 installations can restore the snapshot only if they pair to the same local Companion. Settings also remain in Chrome storage during normal extension upgrades.</p>

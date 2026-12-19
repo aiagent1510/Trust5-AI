@@ -114,6 +114,8 @@ export const STORAGE_SCHEMA = {
         knowledgeRetrievalEnabled: { description: "Include locally retrieved Knowledge Library excerpts in assistant prompts", defaultValue: true, sensitive: false },
         embeddingModel: { description: "Local embedding model used by the document knowledge library", defaultValue: "nomic-embed-text", sensitive: false },
         growthInsightsEnabled: { description: "Show opt-in local usage and user-saved skill growth insights", defaultValue: false, sensitive: false },
+        updateChannel: { description: "Trust5 release channel", defaultValue: "stable", sensitive: false },
+        updateChecksEnabled: { description: "Check official Trust5 releases every 24 hours", defaultValue: false, sensitive: false },
         companionBaseUrl: { description: "Loopback Trust5 companion API URL", defaultValue: "http://127.0.0.1:3216", sensitive: false },
         companionApiMode: { description: "Select legacy or platform Companion API", defaultValue: "legacy", sensitive: false },
         sitePermissionMode: { description: "Browser agent website access mode", defaultValue: "any", sensitive: false },

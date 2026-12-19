@@ -43,6 +43,7 @@ async function request(path, { method = "GET", body } = {}) {
 }
 
 export const getCompanionHealth = () => request("/health");
+export const getCompanionDiagnostics = () => request("/diagnostics");
 export const getCompanionProfileSnapshot = () => request("/profile-sync");
 export const savePlatformProfileBackup = (backup) => request("/profile-backup", { method: "PUT", body: { backup } });
 export const loadPlatformProfileBackup = () => request("/profile-backup");
