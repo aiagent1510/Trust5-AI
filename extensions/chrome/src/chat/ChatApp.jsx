@@ -559,6 +559,7 @@ const ChatApp = () => {
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
             <div className="options-button-container">
+                <button type="button" className="trust5-update-check" onClick={checkTrust5Updates} title="Check for Trust5 updates">Check updates</button>
                 <div
                     className="options-button"
                     onClick={openOptionsPage}
