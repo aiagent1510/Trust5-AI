@@ -47,7 +47,7 @@ test("all hosted provider keys have a separate storage key and explicit key requ
         assert.equal(apiKeyNameForProvider(provider), definition.keyName);
     }
     assert.equal(apiKeyNameForProvider("openai-compatible"), "openai_compatible");
-    assert.equal(apiKeyNameForProvider("lm-studio"), "");
+    assert.equal(apiKeyNameForProvider("lm-studio"), "openai_compatible");
     assert.equal(providerRequiresApiKey("lm-studio"), false);
     assert.equal(providerRequiresApiKey("ovhcloud"), false);
     assert.equal(apiKeyNameForProvider("anthropic"), "anthropic");
