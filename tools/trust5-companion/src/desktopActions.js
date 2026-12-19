@@ -176,46 +176,61 @@ function createDesktopActions(options = {}) {
         } catch (_) { /* Local audit failure must not run or retry an action. */ }
     }
 
-    async function execute(input) {
-        const action = validateAction(input);
-        if (platform !== "win32") throw windowsOnlyError();
+
+    async function executeOne(action) {
         let result;
-        if (action.type === "desktop.open_url") {
-            await runCommand("rundll32.exe", ["url.dll,FileProtocolHandler", action.url], { detached: true });
-            result = { type: action.type, opened: true, url: action.url };
-        } else if (action.type === "desktop.open_app") {
-            await runCommand(APP_EXECUTABLES[action.app], [], { detached: true });
-            result = { type: action.type, launched: true, app: action.app };
-        } else if (action.type === "desktop.open_folder") {
-            const folderPath = path.join(homedir(), FOLDER_NAMES[action.folder]);
-            await runCommand("explorer.exe", [folderPath], { detached: true });
-            result = { type: action.type, opened: true, folder: action.folder };
-        } else if (action.type === "desktop.list_windows") {
-            const { stdout } = await runCommand("powershell.exe", [
-                "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedPowerShell(WINDOWS_WINDOW_SCRIPT),
-            ], { timeout: 8000 });
-            let parsed;
-            try { parsed = JSON.parse(String(stdout || "").trim() || "[]"); } catch (_) {
-                throw new Error("Windows returned an invalid window list.");
+        try {
+            if (action.type === "desktop.open_url") {
+                await runCommand("rundll32.exe", ["url.dll,FileProtocolHandler", action.url], { detached: true });
+                result = { type: action.type, opened: true, url: action.url };
+            } else if (action.type === "desktop.open_app") {
+                await runCommand(APP_EXECUTABLES[action.app], [], { detached: true });
+                result = { type: action.type, launched: true, app: action.app };
+            } else if (action.type === "desktop.open_folder") {
+                const folderPath = path.join(homedir(), FOLDER_NAMES[action.folder]);
+                await runCommand("explorer.exe", [folderPath], { detached: true });
+                result = { type: action.type, opened: true, folder: action.folder };
+            } else if (action.type === "desktop.list_windows") {
+                const { stdout } = await runCommand("powershell.exe", [
+                    "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedPowerShell(WINDOWS_WINDOW_SCRIPT),
+                ], { timeout: 8000 });
+                let parsed;
+                try { parsed = JSON.parse(String(stdout || "").trim() || "[]"); } catch (_) {
+                    throw new Error("Windows returned an invalid window list.");
+                }
+                const windows = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).map((item) => ({
+                    pid: Number(item.pid), process: String(item.process || ""), title: String(item.title || "").slice(0, 300),
+                })).filter((item) => Number.isInteger(item.pid) && item.pid > 0);
+                result = { type: action.type, windows };
+            } else if (action.type === "desktop.focus_window") {
+                const script = "$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; if(-not $shell.AppActivate(" + action.pid + ")){ throw 'No matching window was found.' }";
+                await runCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodedPowerShell(script)], { timeout: 8000 });
+                result = { type: action.type, focused: true, pid: action.pid };
+            } else if (action.type === "desktop.lock_screen") {
+                await runCommand("rundll32.exe", ["user32.dll,LockWorkStation"], { detached: true });
+                result = { type: action.type, locked: true };
             }
-            const windows = (Array.isArray(parsed) ? parsed : parsed ? [parsed] : []).map((item) => ({
-                pid: Number(item.pid),
-                process: String(item.process || ""),
-                title: String(item.title || "").slice(0, 300),
-            })).filter((item) => Number.isInteger(item.pid) && item.pid > 0);
-            result = { type: action.type, windows };
-        } else if (action.type === "desktop.focus_window") {
-            const script = "$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; if(-not $shell.AppActivate(" + action.pid + ")){ throw 'No matching window was found.' }";
-            await runCommand("powershell.exe", [
-                "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedPowerShell(script),
-            ], { timeout: 8000 });
-            result = { type: action.type, focused: true, pid: action.pid };
-        } else if (action.type === "desktop.lock_screen") {
-            await runCommand("rundll32.exe", ["user32.dll,LockWorkStation"], { detached: true });
-            result = { type: action.type, locked: true };
+            await audit(action, "completed");
+            return result;
+        } catch (error) {
+            await audit(action, "failed");
+            throw error;
         }
-        await audit(action, "completed");
-        return result;
+    }
+
+    async function execute(input) {
+        if (platform !== "win32") throw windowsOnlyError();
+        if (input && typeof input === "object" && Array.isArray(input.steps)) {
+            const plan = validatePlan(input);
+            const results = [];
+            for (const step of plan.steps) {
+                // Execute in order and stop at the first failure. Every step
+                // has already passed the allowlist and explicit-confirmation check.
+                results.push(await executeOne(step));
+            }
+            return { steps: results, completed: results.length, total: plan.steps.length };
+        }
+        return executeOne(validateAction(input));
     }
 
     function catalog() {
