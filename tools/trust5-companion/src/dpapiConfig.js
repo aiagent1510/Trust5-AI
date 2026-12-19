@@ -15,15 +15,19 @@ function runDpapi(mode, value, execute = execFileSync) {
     if (process.platform !== "win32" && execute === execFileSync) {
         throw new Error("Windows DPAPI is available only on Windows.");
     }
-    const script = mode === "protect"
-        ? "$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString -String $env:TRUST5_DPAPI_PAYLOAD -AsPlainText -Force; ConvertFrom-SecureString -SecureString $s"
-        : "$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString -String $env:TRUST5_DPAPI_PAYLOAD; ConvertFrom-SecureString -SecureString $s -AsPlainText";
-    return String(execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
+    const helper = path.resolve(__dirname, "..", "Dpapi-Config.ps1");
+    const payload = Buffer.from(String(value), mode === "protect" ? "utf8" : "base64");
+    const encoded = mode === "protect" ? payload.toString("base64") : String(value);
+    const output = execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", helper, "-Mode", mode], {
         windowsHide: true, timeout: 8000, encoding: "utf8",
-        env: { ...process.env, TRUST5_DPAPI_PAYLOAD: String(value) },
+        env: { ...process.env, TRUST5_DPAPI_PAYLOAD: encoded },
         maxBuffer: 64 * 1024,
-    })).trim();
+    });
+    const result = String(output || "").trim();
+    if (!result) throw new Error("Windows DPAPI returned an empty result.");
+    return mode === "protect" ? result : Buffer.from(result, "base64").toString("utf8");
 }
+
 function validateConfig(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
         throw new Error("Trust5 Companion configuration must be a JSON object.");
