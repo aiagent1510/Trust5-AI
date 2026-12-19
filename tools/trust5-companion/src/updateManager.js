@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const DEFAULT_FEED = "https://trustfive.co.uk/updates/stable.json";
-const VERSION_RE = /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/;
+const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 function requestJson(url, timeoutMs = 10000, redirects = 0) {
   return new Promise((resolve, reject) => {
     let parsed; try { parsed = new URL(url); } catch (_) { return reject(new Error("Invalid update feed URL.")); }
