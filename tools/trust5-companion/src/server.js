@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs");
 const updateManager = require("./updateManager");
+const networkScannerModule = require("./networkScanner");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -24,6 +25,7 @@ function createServer(options = {}) {
     const extensionId = options.extensionId ?? process.env.TRUST5_EXTENSION_ID ?? "";
     const store = options.store || defaultStore;
     const updates = options.updateManager || updateManager;
+    const network = options.networkScanner || networkScannerModule.createNetworkScanner();
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -35,7 +37,7 @@ function createServer(options = {}) {
         };
         if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
             headers["access-control-allow-origin"] = origin;
-            headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+            headers["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
             headers["access-control-allow-headers"] = "Authorization, Content-Type";
         }
         res.writeHead(status, headers);
@@ -107,6 +109,20 @@ function createServer(options = {}) {
                 const report = { scannedAt: new Date().toISOString(), computer: os.hostname(), platform: process.platform, release: os.release(), architecture: os.arch(), uptimeSeconds: Math.floor(os.uptime()), cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, loadAverage: os.loadavg() }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem(), usedBytes: os.totalmem() - os.freemem() }, node: process.version, companion: { version: CURRENT_VERSION, pid: process.pid }, networkInterfaces: Object.entries(os.networkInterfaces()).flatMap(([name, entries]) => (entries || []).filter((entry) => !entry.internal).map((entry) => ({ name, family: entry.family, address: entry.address, netmask: entry.netmask }))) };
                 return send(res,  200, { report }, origin);
             }
+            if (req.method === "GET" && requestPath === "/v1/network/hosts") {
+                return send(res, 200, { hosts: await network.list() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/network/hosts") {
+                const body = await readBody(req);
+                return send(res, 201, await network.pair(body.alias), origin);
+            }
+            const hostMatch = requestPath.match(/^\\/v1\\/network\\/hosts\\/([^/]+)$/);
+            if (req.method === "DELETE" && hostMatch) {
+                return send(res, 200, await network.unpair(decodeURIComponent(hostMatch[1])), origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/network/scan") {
+                return send(res, 200, { scannedAt: new Date().toISOString(), hosts: await network.scan() }, origin);
+            }
             if (req.method === "GET" && requestPath === "/v1/updates/status") {
                 const statusFile = path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "update-status.json");
                 try { return send(res, 200, { status: JSON.parse(fs.readFileSync(statusFile, "utf8")) }, origin); }
@@ -118,8 +134,8 @@ function createServer(options = {}) {
             }
             if (req.method === "POST" && requestPath === "/v1/updates/install") {
                 if (process.platform !== "win32") return send(res, 501, { error: "windows_only" }, origin);
-                const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
-                const result = await updateManager.checkForUpdate({ currentVersion: CURRENT_VERSION, channel });
+                const channel = requestedChannel;
+                const result = await updates.checkForUpdate({ currentVersion: CURRENT_VERSION, channel });
                 if (!result.updateAvailable) return send(res, 409, { error: "no_update_available" }, origin);
                 const installRoot = process.env.TRUST5_INSTALL_ROOT || path.resolve(__dirname, "..");
                 const scriptPath = path.resolve(__dirname, "..", "Update-Trust5.ps1");
