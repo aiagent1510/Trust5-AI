@@ -27,6 +27,7 @@ test("provider registry includes core models and ten discoverable OpenAI-compati
     assert.equal(getModelProfileDefaults("lm-studio").baseUrl, "http://localhost:1234/v1");
     assert.equal(getModelProfileDefaults("lmstudio").provider, "lm-studio");
     assert.equal(getProviderLabel("lmstudio"), getProviderLabel("lm-studio"));
+    assert.equal(isOpenAICompatibleProvider("lmstudio"), true);
     assert.equal(normalizeModelProfile({ id: "lm-alias", name: "LM Studio alias", provider: "lmstudio", model: "local-model" }).provider, "lm-studio");
     assert.equal(createModelProfile("lm-studio", "lm1").name, "Local LM Studio");
     assert.equal(getModelProfileDefaults("ovhcloud").baseUrl, "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1");
@@ -49,6 +50,9 @@ test("all hosted provider keys have a separate storage key and explicit key requ
     assert.equal(apiKeyNameForProvider("openai-compatible"), "openai_compatible");
     assert.equal(apiKeyNameForProvider("lm-studio"), "openai_compatible");
     assert.equal(providerRequiresApiKey("lm-studio"), false);
+    const capabilities = require("../src/services/ai/providerCapabilities.cjs");
+    assert.equal(capabilities.getProviderCapabilities("lmstudio").auth, "optional");
+    assert.ok(capabilities.getProvidersByFamily("openai-compatible").includes("lm-studio"));
     assert.equal(providerRequiresApiKey("ovhcloud"), false);
     assert.equal(apiKeyNameForProvider("anthropic"), "anthropic");
     assert.equal(apiKeyNameForProvider("ollama"), "");
