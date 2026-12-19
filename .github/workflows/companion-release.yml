@@ -2,49 +2,100 @@ name: Trust5 Windows Companion release
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
+    paths:
+      - "tools/trust5-companion/**"
+      - ".github/workflows/companion-release.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: "Companion package version to publish (must match package.json)"
-        required: true
-        default: "1.0.1"
+        description: "Optional version override (must match tools/trust5-companion/package.json)"
+        required: false
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: trust5-companion-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
-    env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.ref }}
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Verify release version
+      - name: Resolve and validate release version
+        id: version
         shell: pwsh
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           $manifest = Get-Content tools/trust5-companion/package.json -Raw | ConvertFrom-Json
-          if ($env:RELEASE_TAG -notmatch "^v\d+\.\d+\.\d+$") { throw "Release tag must be a stable semantic version." }
-          if ("v$($manifest.version)" -ne $env:RELEASE_TAG) {
-            throw "Git tag must exactly match tools/trust5-companion/package.json version."
+          $version = [string]$manifest.version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "package.json must contain a stable MAJOR.MINOR.PATCH version." }
+          if ($env:REQUESTED_VERSION -and $env:REQUESTED_VERSION -ne $version) {
+            throw "Requested version does not match tools/trust5-companion/package.json ($version)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+      - name: Check whether this version is already released
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: pwsh
+        run: |
+          gh release view $env:TAG --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $env:TAG already exists; refusing to overwrite a published release."
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
           }
       - name: Run Companion tests
+        if: steps.existing.outputs.exists != 'true'
         run: node --test tools/trust5-companion/src/*.test.cjs
-      - name: Build Companion update package
+      - name: Validate updater script syntax
+        if: steps.existing.outputs.exists != 'true'
+        shell: pwsh
+        run: |
+          node -e "const fs=require('node:fs'); const {buildUpdaterScript}=require('./tools/trust5-companion/src/updateManager'); fs.writeFileSync('companion-update-check.ps1', buildUpdaterScript({root:'C:\\Trust5\\Companion',dataRoot:'C:\\Users\\Runner\\.trust5-companion',temp:'C:\\Temp\\trust5-update',zipPath:'C:\\Temp\\trust5-update\\bundle.zip',version:'1.0.2',pid:1234}));"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/companion-update-check.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+      - name: Build Companion update package and checksum
+        if: steps.existing.outputs.exists != 'true'
         shell: pwsh
         run: |
           Compress-Archive -Path tools/trust5-companion/* -DestinationPath trust5-windows-companion.zip -Force
           $hash = (Get-FileHash trust5-windows-companion.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  trust5-windows-companion.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
-      - name: Publish release assets
+          if (-not (Select-String -Path SHA256SUMS.txt -Pattern '^[a-f0-9]{64}  trust5-windows-companion\.zip$')) { throw "Checksum manifest is malformed." }
+      - name: Publish immutable GitHub Release
+        if: steps.existing.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: pwsh
         run: |
-          gh release create "$env:RELEASE_TAG" trust5-windows-companion.zip SHA256SUMS.txt --target main --title "Trust5 $env:RELEASE_TAG" --generate-notes
+          gh release create $env:TAG trust5-windows-companion.zip SHA256SUMS.txt --target $env:GITHUB_SHA --title "Trust5 $env:TAG" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "GitHub did not confirm successful release publication." }
+      - name: Report release
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          EXISTS: ${{ steps.existing.outputs.exists }}
+        run: |
+          if ($env:EXISTS -eq "true") {
+            Write-Host "No files changed: $env:TAG was already published and was not overwritten."
+          } else {
+            Write-Host "GitHub Release $env:TAG was created with the Companion ZIP and SHA-256 checksum."
+          }
