@@ -1,4 +1,5 @@
 import storageManager from "../storage/storageManager";
+import { getCompanionSecret } from "../work/companionClient";
 import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
@@ -62,6 +63,8 @@ async function preference(key) {
 }
 
 async function apiKey(provider) {
+    const protectedValue = await getCompanionSecret(provider);
+    if (protectedValue !== null && protectedValue !== undefined) return protectedValue;
     return storageManager.getValue(KEYS, provider);
 }
 
