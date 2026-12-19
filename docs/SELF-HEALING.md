@@ -14,7 +14,9 @@
 ## Initial engine
 src/recoveryEngine.cjs is a testable orchestration primitive with injected checks, repairs and journal writer. It produces reports, plans only repairs for failed checks, requires approval for non-low-risk repairs, and rolls back when apply throws.
 
-It is not yet full automatic self-repair. Production checks, persistent journal, repair catalogue, snapshots, verification and UI approvals must be wired to real components before repairs are advertised as available.
+The Companion now exposes authenticated diagnostics, repair-plan, repair-apply and recovery-journal APIs. Default diagnostics exercise the task store, DPAPI vault and paired-network inventory. The journal is persisted with bounded retention and redaction. Options exposes diagnostics and approval controls.
+
+It is not yet full automatic self-repair. No production repair actions are registered yet; the engine has no speculative shell commands. A real repair catalogue still needs verified snapshots, post-repair checks, Windows-specific repair tests and explicit per-action rollback.
 
 ## Policy
 - Low risk: restart a failed local worker, refresh stale cache, re-index derived data.
