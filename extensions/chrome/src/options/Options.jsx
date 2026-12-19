@@ -476,9 +476,13 @@ export default function Options() {
         setModelProfiles(remaining);
         setActiveProfileId(nextActive?.id || "");
         try {
-            await storageManager.setValue(C.Preferences, "modelProfiles", remaining);
+            await storageManager.setValue(C.Preferences, "modelProfiles", remaining.map(({ apiKey, ...safeProfile }) => safeProfile));
             await storageManager.setValue(C.Preferences, "activeModelProfileId", nextActive?.id || "");
             if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
+            if (keys.companion_token) {
+                try { await deleteCompanionSecret("profile_" + id); } catch (_) { /* leave an unreachable encrypted orphan if Companion is offline */ }
+            }
+            setKeys((current) => { const next = { ...current }; delete next["profile_" + id]; return next; });
         } catch (error) { setStatus("Could not remove model profile: " + error.message); }
     };
     const discoverGitHubSpecs = async (profile) => {
