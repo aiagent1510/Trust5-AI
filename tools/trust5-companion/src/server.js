@@ -127,7 +127,7 @@ function createServer(options = {}) {
                 const body = await readBody(req);
                 return send(res, 200, { repairs: recoveryEngine.planRepairs(body.reportId) }, origin);
             }
-            const repairMatch = requestPath.match(/^\\/v1\\/repairs\\/([a-z0-9_-]+)\\/apply$/);
+            const repairMatch = requestPath.match(/^\/v1\/repairs\/([a-z0-9_-]+)\/apply$/);
             if (req.method === "POST" && repairMatch) {
                 const body = await readBody(req);
                 const result = await recoveryEngine.applyRepair(repairMatch[1], { approved: body.approved === true });
