@@ -1,5 +1,11 @@
 import sitePermissions from "../../background/agent/sitePermissions.cjs";
 
+export async function hasOriginAccess(value) {
+    const originPattern = sitePermissions.getOriginPattern(value);
+    if (!originPattern) return false;
+    return chrome.permissions.contains({ origins: [originPattern] });
+}
+
 export async function requestOriginAccess(value) {
     const originPattern = sitePermissions.getOriginPattern(value);
     if (!originPattern) throw new Error("Enter a valid HTTP or HTTPS provider endpoint.");
