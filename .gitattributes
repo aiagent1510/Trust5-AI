@@ -1,0 +1,2 @@
+# Make clean Windows checkouts use the same source line endings as Linux builds.
+* text=auto eol=lf
