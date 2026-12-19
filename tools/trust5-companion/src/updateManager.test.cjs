@@ -62,6 +62,16 @@ test("updater refuses a data directory inside the replaceable application direct
     await assert.rejects(manager.apply(), { code: "DATA_DIRECTORY_UNSAFE" });
 });
 
+test("Windows data-directory protection is case-insensitive", async () => {
+    const manager = createUpdateManager({
+        currentVersion: "1.0.1", platform: "win32",
+        installRoot: "C:\\Trust5\\Companion",
+        dataRoot: "c:\\trust5\\companion\\DATA",
+        fetch: async () => ({ ok: true, json: async () => release })
+    });
+    await assert.rejects(manager.apply(), { code: "DATA_DIRECTORY_UNSAFE" });
+});
+
 test("PowerShell updater stages beside install, stops task, validates, health-checks and rolls back", () => {
     const script = buildUpdaterScript({
         root: "C:\\Trust5\\Companion", dataRoot: "C:\\Users\\Gary\\.trust5-companion",
@@ -74,6 +84,8 @@ test("PowerShell updater stages beside install, stops task, validates, health-ch
     assert.match(script, /previous version will be restored/);
     assert.match(script, /Move-Item -LiteralPath \$backup -Destination \$root/);
     assert.match(script, /dataRoot/);
+    assert.match(script, /unsafe path/);
+    assert.match(script, /ZipFile]::OpenRead/);
 });
 
 test("update package checksum accepts exact archive and rejects tampering", () => {
