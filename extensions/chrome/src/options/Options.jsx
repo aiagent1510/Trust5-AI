@@ -245,9 +245,8 @@ export default function Options() {
                             if (keyName) {
                                 if (pairingToken) {
                                     try {
-                                        await setCompanionSecret(keyName, legacyProfileKey.trim());
-                                        await storageManager.removeValue(C.ApiKeys, keyName);
-                                        saved[keyName] = true;
+                                        await setCompanionSecret("profile_" + profile.id, legacyProfileKey.trim());
+                                        saved["profile_" + profile.id] = true;
                                     } catch (_) {
                                         await storageManager.setValue(C.ApiKeys, keyName, legacyProfileKey.trim());
                                         saved[keyName] = legacyProfileKey.trim();
