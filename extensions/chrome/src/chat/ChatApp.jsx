@@ -633,21 +633,19 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            <div className="options-button-container">
-                <div
-                    className="options-button"
-                    onClick={openOptionsPage}
-                    title={`Trust5 settings · ${activeModelLabel}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Open Trust5 settings"
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") openOptionsPage();
-                    }}
-                >
-                    <SettingsSvg />
+            <header className="trust5-chat-header">
+                <div className="trust5-chat-brand">
+                    <span className="trust5-chat-brand-mark" aria-hidden="true">T5</span>
+                    <span className="trust5-chat-brand-copy">
+                        <strong>Trust5</strong>
+                        <small title={activeModelLabel}>{activeModelLabel}</small>
+                    </span>
                 </div>
-            </div>
+                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage}
+                    title="Open Trust5 settings" aria-label="Open Trust5 settings">
+                    <SettingsSvg />
+                </button>
+            </header>
 
             {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
