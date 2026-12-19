@@ -33,7 +33,7 @@ test("secret vault routes require bearer auth and support save/read/list/delete"
   assert.equal((await profileRead.json()).value, "profile-key");
   const read = await fetch(base + "/v1/secrets/openai", { headers });
   assert.equal((await read.json()).value, "sk-test-secret");
-  assert.deepEqual((await (await fetch(base + "/v1/secrets", { headers })).json()).names, ["openai"]);
+  assert.deepEqual((await (await fetch(base + "/v1/secrets", { headers })).json()).names, ["openai", "profile_openai-compatible_profile-123"]);
   assert.equal((await fetch(base + "/v1/secrets/openai", { method: "DELETE", headers })).status, 200);
   assert.equal((await fetch(base + "/v1/secrets/openai", { headers })).status, 404);
 });
