@@ -87,7 +87,8 @@ try {
  if(-not (Test-Path $openssl)){throw 'OpenSSL is required for the local HTTPS update test.'}
  & $openssl req -x509 -newkey rsa:2048 -nodes -keyout $keyFile -out $certFile -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' 2>$null | Out-Null
  if($LASTEXITCODE -ne 0 -or -not (Test-Path $certFile)){throw 'Could not create the test HTTPS certificate.'}
- Import-Certificate -FilePath $certFile -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+ if($PSVersionTable.PSVersion.Major -ge 6){$PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck']=$true}else{Import-Certificate -FilePath $certFile -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null}
+ Write-Host 'E2E checkpoint: test certificate ready.'
 
  $portFile=Join-Path $root 'file-port.txt'
  $fileServerJs=Join-Path $root 'file-server.cjs'
@@ -108,16 +109,18 @@ server.listen(0,'127.0.0.1',()=>fs.writeFileSync(portFile,String(server.address(
  $until=(Get-Date).AddSeconds(15); while(-not (Test-Path $portFile) -and (Get-Date) -lt $until){Start-Sleep -Milliseconds 200}
  if(-not (Test-Path $portFile)){throw 'Local HTTPS test server did not start.'}
  $filePort=[int](Get-Content $portFile -Raw).Trim()
+ Write-Host 'E2E checkpoint: local HTTPS server ready.'
 
  $env:LOCALAPPDATA=$tempLocal
  $env:TRUST5_COMPANION_TASK_NAME=$taskName
  $env:TRUST5_COMPANION_PORT=[string]$port
  Set-Installed '0.1.0' $true
- $action=New-ScheduledTaskAction -Execute $node -Argument "`"$install\src\server.js`""
- $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
- Register-ScheduledTask -TaskName $taskName -Action $action -Settings $settings -Force | Out-Null
+ $taskCommand='"'+$node+'" "'+$install+'\src\server.js"'
+ & schtasks.exe /Create /TN $taskName /TR $taskCommand /SC ONCE /ST 23:59 /F | Out-Null
+ if($LASTEXITCODE -ne 0){throw 'Could not register the test Companion scheduled task.'}
  Start-ScheduledTask -TaskName $taskName
  if(-not (Wait-Health 15)){throw 'Test Companion task did not become healthy.'}
+ Write-Host 'E2E checkpoint: fake Companion task healthy.'
 
  # 1. Healthy update installs, restarts, health-checks, and removes backups.
  $healthy=Build-Release '9.9.9' $true 'healthy'
@@ -161,7 +164,7 @@ server.listen(0,'127.0.0.1',()=>fs.writeFileSync(portFile,String(server.address(
  Write-Host 'Windows updater E2E passed: restart health failure rolled back and restarted the previous install.'
 } finally {
  $env:LOCALAPPDATA=$oldLocal; $env:TRUST5_COMPANION_TASK_NAME=$oldTask; $env:TRUST5_COMPANION_PORT=$oldPort
- if($taskName){Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue}
+ if($taskName){& schtasks.exe /Delete /TN $taskName /F 2>$null | Out-Null}
  if($fileServer){Stop-Process -Id $fileServer.Id -Force -ErrorAction SilentlyContinue}
  Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
 }
