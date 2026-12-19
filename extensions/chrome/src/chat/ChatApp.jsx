@@ -91,9 +91,17 @@ const ChatApp = () => {
             const settings = await getProviderSettings();
             await speakVoice(text, {
                 enabled: settings.voiceOutput,
+                voiceProvider: settings.voiceProvider || "browser",
+                voiceModelId: settings.voiceModelId || "browser-default",
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
+                openAiVoice: settings.openAiVoice,
+                openAiTtsModel: settings.openAiTtsModel,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
+                elevenLabsModel: settings.elevenLabsModel,
+                modelProfiles: settings.modelProfiles,
+                activeModelProfileId: settings.activeModelProfileId,
             });
         } catch (error) {
             console.warn("[Trust5] Speech output unavailable:", error);
