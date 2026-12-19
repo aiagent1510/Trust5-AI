@@ -37,6 +37,7 @@ function initializeContentScript() {
 
     const copilotManager = new CopilotManager();
     copilotManager.init();
+    globalThis.__TRUST5_CONTENT_MANAGER__ = copilotManager;
 }
 
 // Keep asynchronous failures visible in the extension service console for diagnosis.
@@ -50,6 +51,23 @@ window.addEventListener("unhandledrejection", (event) => {
 // index.js main logic
 if (isSidebarContext()) {
     initializeSidebar();
-} else {
-    initializeContentScript();
+} else if (!globalThis.__TRUST5_CONTENT_ACTIVE__) {
+    try {
+        initializeContentScript();
+        globalThis.__TRUST5_CONTENT_ACTIVE__ = true;
+    } catch (error) {
+        console.error("[Trust5] Could not initialize page controls:", error);
+    }
 }
+
+chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type !== "TRUST5_SITE_ACCESS_REVOKED") return false;
+    try {
+        globalThis.__TRUST5_CONTENT_MANAGER__?.cleanup();
+    } catch (error) {
+        console.warn("[Trust5] Page-control cleanup failed:", error);
+    }
+    globalThis.__TRUST5_CONTENT_MANAGER__ = null;
+    globalThis.__TRUST5_CONTENT_ACTIVE__ = false;
+    return false;
+});

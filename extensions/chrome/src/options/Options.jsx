@@ -13,7 +13,8 @@ import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, runCompanionAgUiAgent, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { requestWebsiteAccess, requestOriginAccess, hasOriginAccess } from "../services/work/sitePermissionClient";
 
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
@@ -136,6 +137,9 @@ export default function Options() {
     const [historyQuery, setHistoryQuery] = useState("");
     const [historyResults, setHistoryResults] = useState([]);
     const [siteDraft, setSiteDraft] = useState("");
+    const [siteAccessStatus, setSiteAccessStatus] = useState("");
+    const [siteAccessDraft, setSiteAccessDraft] = useState("");
+    const [endpointAccessDraft, setEndpointAccessDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [modelProfiles, setModelProfiles] = useState([]);
     const [activeProfileId, setActiveProfileId] = useState("");
@@ -188,6 +192,21 @@ export default function Options() {
     const [pairedHosts, setPairedHosts] = useState([]);
     const [hostAliasDraft, setHostAliasDraft] = useState("");
     const [networkScanResults, setNetworkScanResults] = useState([]);
+    const [agentAdapters, setAgentAdapters] = useState([]);
+    const [agUiPrompt, setAgUiPrompt] = useState("Reply with a short confirmation that the Trust5 AG-UI connection works.");
+    const [agUiTokenDraft, setAgUiTokenDraft] = useState("");
+    const [agUiStatus, setAgUiStatus] = useState("");
+    const [agUiEvents, setAgUiEvents] = useState([]);
+    const [diagnosticReport, setDiagnosticReport] = useState(null);
+    const [repairPlan, setRepairPlan] = useState([]);
+    const [diagnosticStatus, setDiagnosticStatus] = useState("");
+    const [projects, setProjects] = useState([]);
+    const [selectedProject, setSelectedProject] = useState(null);
+    const [projectName, setProjectName] = useState("");
+    const [projectGoal, setProjectGoal] = useState("");
+    const [projectEventType, setProjectEventType] = useState("note");
+    const [projectEventText, setProjectEventText] = useState("");
+    const [projectStatus, setProjectStatus] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -317,7 +336,9 @@ export default function Options() {
         setCompanionStatus("Checking local Windows Companion…");
         try {
             const token = (draftKeys.companion_token || keys.companion_token || "").trim();
-            const result = await testCompanionConnection(settings.companionBaseUrl || DEFAULT_COMPANION_URL, token);
+            const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+            await requestOriginAccess(companionUrl);
+            const result = await testCompanionConnection(companionUrl, token);
             setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));
         } catch (error) {
             setCompanionStatus("Not connected · " + error.message);
@@ -328,7 +349,9 @@ export default function Options() {
         setBusy(true);
         try {
             const token = (draftKeys.companion_token || keys.companion_token || "").trim();
-            const result = await stopAllCompanionTasks(settings.companionBaseUrl || DEFAULT_COMPANION_URL, token);
+            const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+            await requestOriginAccess(companionUrl);
+            const result = await stopAllCompanionTasks(companionUrl, token);
             setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
         } catch (error) {
             setCompanionStatus("Stop-all failed · " + error.message);
@@ -338,12 +361,149 @@ export default function Options() {
     const companionRequest = async (endpoint, method = "GET", payload = null) => {
         const token = (draftKeys.companion_token || keys.companion_token || "").trim();
         if (!token) throw new Error("Add your Companion pairing token under Privacy & keys first.");
-        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+        const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+        if (!(await hasOriginAccess(companionUrl))) throw new Error("Chrome access to the local Companion is not granted. Click Test connection first.");
+        const base = String(companionUrl).replace(/\/$/, "");
         const response = await fetch(base + endpoint, { method, headers: { Authorization: "Bearer " + token, ...(payload ? { "Content-Type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
         return body;
     };
+    const refreshProjects = async () => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects");
+            setProjects(Array.isArray(result.projects) ? result.projects : []);
+            setProjectStatus("Loaded " + (result.projects || []).length + " saved project(s) from the Windows Companion.");
+        } catch (error) { setProjectStatus("Could not load projects: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const createProject = async () => {
+        if (!projectName.trim()) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects", "POST", { name: projectName.trim(), goal: projectGoal });
+            setSelectedProject(result.project || null);
+            setProjectName("");
+            setProjectGoal("");
+            await refreshProjects();
+            setProjectStatus("Project created and saved to the Companion.");
+        } catch (error) { setProjectStatus("Could not create project: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const openProject = async (id) => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects/" + encodeURIComponent(id));
+            setSelectedProject(result.project || null);
+        } catch (error) { setProjectStatus("Could not open project: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const saveProjectEvent = async () => {
+        if (!selectedProject?.id || !projectEventText.trim()) return;
+        setBusy(true);
+        try {
+            await companionRequest("/v1/projects/" + encodeURIComponent(selectedProject.id) + "/events", "POST", { type: projectEventType, content: projectEventText });
+            const result = await companionRequest("/v1/projects/" + encodeURIComponent(selectedProject.id));
+            setSelectedProject(result.project || null);
+            setProjectEventText("");
+            await refreshProjects();
+            setProjectStatus("Project history saved.");
+        } catch (error) { setProjectStatus("Could not save project history: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const saveAgUiToken = async () => {
+        if (!agUiTokenDraft.trim()) return;
+        setBusy(true);
+        try {
+            await setCompanionSecret("agent_openbot", agUiTokenDraft.trim());
+            setAgUiTokenDraft("");
+            setAgUiStatus("AG-UI bearer token saved in the Windows DPAPI vault.");
+        } catch (error) { setAgUiStatus("Could not save AG-UI token: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const removeAgUiToken = async () => {
+        setBusy(true);
+        try {
+            await deleteCompanionSecret("agent_openbot");
+            setAgUiStatus("Saved AG-UI bearer token removed from the protected vault.");
+        } catch (error) { setAgUiStatus("Could not remove AG-UI token: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const runAgUiTest = async () => {
+        if (!settings.agUiEndpoint?.trim() || !agUiPrompt.trim()) return;
+        setBusy(true);
+        setAgUiEvents([]);
+        setAgUiStatus("Connecting to external AG-UI agent and streaming events…");
+        try {
+            const savedToken = await getCompanionSecret("agent_openbot");
+            const secretName = typeof savedToken === "string" && savedToken ? "agent_openbot" : null;
+            const threadId = window.crypto.randomUUID();
+            const runId = window.crypto.randomUUID();
+            const messageId = window.crypto.randomUUID();
+            const events = await runCompanionAgUiAgent(settings.agUiEndpoint.trim(), {
+                threadId, runId, protocolVersion: "1.0",
+                messages: [{ id: messageId, role: "user", content: agUiPrompt.trim() }],
+            }, {
+                secretName,
+                onEvent: (event) => setAgUiEvents((current) => [...current.slice(-99), event]),
+            });
+            const failed = events.some((event) => event.type === "RUN_ERROR");
+            setAgUiStatus(failed ? "Agent returned a RUN_ERROR event. Review the stream below." : "AG-UI run finished · " + events.length + " event(s) received.");
+        } catch (error) { setAgUiStatus("AG-UI run failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const discoverAgentEngines = async () => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/agents/catalog");
+            setAgentAdapters(Array.isArray(result.agents) ? result.agents : []);
+            setDiagnosticStatus("Discovered " + (result.agents || []).length + " adapter definitions. External agents still need to be installed and connected.");
+        } catch (error) { setDiagnosticStatus("Agent discovery failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const runSelfDiagnostics = async () => {
+        setBusy(true);
+        setDiagnosticStatus("Running Companion, vault and paired-network diagnostics…");
+        try {
+            const result = await companionRequest("/v1/diagnostics/run", "POST", {});
+            setDiagnosticReport(result.report || null);
+            setRepairPlan([]);
+            setDiagnosticStatus(result.report?.status === "healthy" ? "Diagnostics completed: all registered checks are healthy." : "Diagnostics completed: one or more checks need attention.");
+        } catch (error) { setDiagnosticStatus("Diagnostics failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const prepareRepairPlan = async () => {
+        if (!diagnosticReport?.id) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/repairs/plan", "POST", { reportId: diagnosticReport.id });
+            setRepairPlan(Array.isArray(result.repairs) ? result.repairs : []);
+            setDiagnosticStatus((result.repairs || []).length ? "Repair proposals ready. Review risk and approve each action." : "No automated repair is currently registered for these failures. Trust5 will not invent or execute a shell repair.");
+        } catch (error) { setDiagnosticStatus("Could not create repair plan: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const applyPlannedRepair = async (repair) => {
+        if (!window.confirm("Run repair: " + repair.title + "? Risk: " + repair.risk + ". Trust5 will attempt rollback if the repair fails.")) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/repairs/" + encodeURIComponent(repair.id) + "/apply", "POST", { approved: true });
+            setDiagnosticStatus("Repair result: " + (result.operation?.status || "unknown") + ". Run diagnostics again to verify the outcome.");
+            setRepairPlan([]);
+        } catch (error) { setDiagnosticStatus("Repair was not applied: " + error.message); }
+        finally { setBusy(false); }
+    };
+
     const checkCompanionUpdates = async () => {
         setCompanionUpdateStatus("Checking the Trust5 release feed…");
         try {
@@ -908,6 +1068,47 @@ export default function Options() {
         catch (error) { setStatus("Could not remove prompt: " + error.message); }
     };
 
+    const grantEndpointAccess = async () => {
+        setBusy(true);
+        try {
+            const result = await requestOriginAccess(endpointAccessDraft.trim());
+            setSiteAccessStatus("Chrome granted API/MCP endpoint access for " + result.originPattern + ". Trust5 will not inject page controls into this endpoint.");
+        } catch (error) {
+            setSiteAccessStatus("Endpoint permission not granted · " + error.message);
+        } finally { setBusy(false); }
+    };
+
+    const grantProviderAccess = async (profile) => {
+        setBusy(true);
+        try {
+            const defaultsByProvider = {
+                anthropic: "https://api.anthropic.com",
+                gemini: "https://generativelanguage.googleapis.com"
+            };
+            const endpoint = profile.baseUrl || providerPresets[profile.provider]?.baseUrl || defaultsByProvider[profile.provider];
+            if (!endpoint) throw new Error("Set a provider URL before granting access.");
+            const result = await requestOriginAccess(endpoint);
+            setStatus("Chrome granted API access for " + result.originPattern + ". You can revoke it in Chrome extension site access.");
+        } catch (error) {
+            setStatus("Provider permission not granted: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const grantCurrentSiteAccess = async () => {
+        setBusy(true);
+        setSiteAccessStatus("Requesting Chrome permission for the website…");
+        try {
+            const result = await requestWebsiteAccess(siteAccessDraft.trim());
+            setSiteAccessStatus("Chrome granted access to " + result.host + ". Trust5 injected controls into " + result.injectedCount + " open matching tab(s) and will inject on future visits.");
+        } catch (error) {
+            setSiteAccessStatus("Site access not granted · " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const addAllowedSite = () => {
         const raw = siteDraft.trim();
         if (!raw) return;
@@ -1154,7 +1355,7 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
-                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
+                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={() => grantProviderAccess(profile)} disabled={busy}>Grant API access</button><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
                             <div className="trust5-profile-fields">
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
@@ -1237,9 +1438,12 @@ export default function Options() {
                 </section>
                 <section id="site-permissions" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Site permissions</h2><p>Choose where the browser agent may interact. Page reading and clicks remain subject to the existing per-action approval rules.</p></div></div>
-                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website</label>
+                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website after I grant Chrome access</label>
                     <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode === "allowlist"} onChange={() => update("sitePermissionMode", "allowlist")} /> Only work on websites I allow</label>
-                    <p className="trust5-footnote">This allowlist blocks Browser Agent actions on unlisted domains and includes subdomains. It is an application-level safeguard, not a Chrome permission boundary: the current extension still requests broad site access for its existing browser controller. You can further restrict Trust5 in Chrome's extension site-access controls, but some browser features may then stop working.</p>
+                    <p className="trust5-footnote">Chrome site access is now optional and requested one origin at a time. Enter the website address below and grant access. Chrome match patterns do not distinguish ports, so a grant covers that host on all ports. The optional allowlist adds a second Trust5-level restriction.</p>
+                    <div className="trust5-inline"><input aria-label="Website address to grant" value={siteAccessDraft} onChange={(event) => setSiteAccessDraft(event.target.value)} placeholder="https://example.com" /><button type="button" className="secondary" onClick={grantCurrentSiteAccess} disabled={busy || !siteAccessDraft.trim()}>＋ Grant website access</button></div>
+                    {siteAccessStatus && <p className="trust5-footnote" role="status">{siteAccessStatus}</p>}
+                    <div className="trust5-inline"><input aria-label="API or MCP endpoint address" value={endpointAccessDraft} onChange={(event) => setEndpointAccessDraft(event.target.value)} placeholder="https://mcp.example.com or http://127.0.0.1:8000" /><button type="button" className="secondary" onClick={grantEndpointAccess} disabled={busy || !endpointAccessDraft.trim()}>Grant API/MCP endpoint access</button></div>
                     <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
                     <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
                 </section>
@@ -1250,8 +1454,20 @@ export default function Options() {
                 <section id="companion" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair Trust5 with the local Windows service. Connection checks and Stop All are explicit actions.</p></div></div>
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
-                    <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button></div>
+                    <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Test connection will request Chrome permission for this local endpoint. Pairing token is managed under Privacy & keys.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button><button type="button" className="secondary" onClick={discoverAgentEngines} disabled={busy}>Discover agent engines</button><button type="button" onClick={runSelfDiagnostics} disabled={busy}>Run self-diagnostics</button></div>
+                    <div className="trust5-check-results">
+                        <strong>Connect an external AG-UI agent (OpenBot and compatible agents)</strong>
+                        <label>Agent endpoint</label><input value={settings.agUiEndpoint || ""} onChange={(event) => update("agUiEndpoint", event.target.value)} placeholder="http://127.0.0.1:3000/agent or https://agent.example.com/agent" />
+                        <label>Test prompt</label><textarea value={agUiPrompt} onChange={(event) => setAgUiPrompt(event.target.value)} rows={2} />
+                        <div className="trust5-inline"><input type="password" value={agUiTokenDraft} onChange={(event) => setAgUiTokenDraft(event.target.value)} placeholder="Optional AG-UI bearer token" /><button type="button" className="secondary" onClick={saveAgUiToken} disabled={busy || !agUiTokenDraft.trim()}>Save token to DPAPI vault</button><button type="button" className="secondary" onClick={removeAgUiToken} disabled={busy}>Remove saved token</button><button type="button" onClick={runAgUiTest} disabled={busy || !settings.agUiEndpoint?.trim() || !agUiPrompt.trim()}>Run agent test</button></div>
+                        <p className="trust5-footnote" role="status">{agUiStatus}</p>
+                        {agUiEvents.length > 0 && <div className="trust5-feature-list">{agUiEvents.map((event, index) => <div className="trust5-feature-row" key={event.messageId || event.toolCallId || event.runId || (event.type + "-" + index)}><div><strong>{event.type}</strong><p>{event.delta || event.content || event.message || event.toolCallName || ""}</p></div></div>)}</div>}
+                    </div>
+                    <p className="trust5-progress" role="status" aria-live="polite">{diagnosticStatus}</p>
+                    {agentAdapters.length > 0 && <div className="trust5-feature-list"><strong>Agent adapter catalogue</strong>{agentAdapters.map((agent) => <div className="trust5-feature-row" key={agent.id}><div><strong>{agent.name}</strong><p>{agent.protocol} · {agent.license || "Trust5 native"} · {agent.capabilities.join(", ")}</p></div><a href={agent.repository || "#"} target="_blank" rel="noreferrer">{agent.repository ? "Source" : "Built in"}</a></div>)}</div>}
+                    {diagnosticReport && <div className="trust5-check-results"><strong>Diagnostics · {diagnosticReport.status}</strong>{(diagnosticReport.results || []).map((item) => <div className="trust5-check-result" key={item.checkId}><span className={item.status === "healthy" ? "trust5-check-ok" : "trust5-check-warn"}>{item.status === "healthy" ? "✓" : "!"}</span><div><strong>{item.name} · {item.status}</strong><p>{item.detail?.detail || item.detail?.error || "No further detail."}</p></div></div>)}{diagnosticReport.status !== "healthy" && <button type="button" className="secondary" onClick={prepareRepairPlan} disabled={busy}>Prepare repair plan</button>}</div>}
+                    {repairPlan.length > 0 && <div className="trust5-feature-list"><strong>Proposed repairs</strong>{repairPlan.map((repair) => <div className="trust5-feature-row" key={repair.id}><div><strong>{repair.title}</strong><p>{repair.description || "No additional description."} · Risk: {repair.risk}{repair.requiresApproval ? " · Approval required" : " · Low-risk action"}</p></div><button type="button" onClick={() => applyPlannedRepair(repair)} disabled={busy}>Review & run</button></div>)}</div>}
                     <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><label>Update channel</label><select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases</option></select><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" className="secondary" onClick={refreshCompanionUpdateStatus} disabled={busy}>Update status</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{companionStatus}</p>
                     {pcScanReport && <div className="trust5-check-results"><div className="trust5-check-result"><span className="trust5-check-ok">✓</span><div><strong>{pcScanReport.computer} · {pcScanReport.platform} {pcScanReport.release}</strong><p>{pcScanReport.cpu.model} · {pcScanReport.cpu.logicalCores} logical cores · {Math.round(pcScanReport.memory.totalBytes / 1073741824)} GB RAM · {Math.round(pcScanReport.memory.freeBytes / 1073741824)} GB free memory · {pcScanReport.storage?.volumes?.length || 0} volumes · {pcScanReport.storage?.physicalDisks?.length || 0} physical disks · {pcScanReport.storage?.storageDevices?.length || 0} health records · {pcScanReport.storage?.gpus?.length || 0} GPUs{pcScanReport.storage?.gpuTelemetry?.length ? " · GPU " + pcScanReport.storage.gpuTelemetry.map(g => g.name + (g.temperatureC != null ? " " + g.temperatureC + "°C" : "") + (g.memoryTotalMiB != null ? " · " + Math.round(g.memoryUsedMiB || 0) + "/" + Math.round(g.memoryTotalMiB) + " MiB VRAM" : "")).join("; ") : ""}{pcScanReport.storage?.eventHealth?.available ? " · System events (7d): " + pcScanReport.storage.eventHealth.critical + " critical / " + pcScanReport.storage.eventHealth.error + " errors" : " · Windows event summary unavailable"}{pcScanReport.storage?.battery?.chargePercent != null ? " · Battery " + pcScanReport.storage.battery.chargePercent + "%" : ""}</p></div></div><details><summary>Full PC scan report</summary><pre>{JSON.stringify(pcScanReport, null, 2)}</pre></details></div>}
@@ -1259,6 +1475,14 @@ export default function Options() {
                     <div className="trust5-feature-list">{pairedHosts.map(alias => <div className="trust5-feature-row" key={alias}><strong>{alias}</strong><button type="button" className="danger" onClick={() => unpairNetworkHost(alias)} disabled={busy}>Unpair</button></div>)}{!pairedHosts.length && <p className="trust5-footnote">No SSH computers paired yet.</p>}</div>
                     {networkScanResults.length > 0 && <div className="trust5-check-results">{networkScanResults.map(host => <div className="trust5-check-result" key={host.alias}><span className={host.status === "online" ? "trust5-check-ok" : "trust5-check-warn"}>{host.status === "online" ? "✓" : "!"}</span><div><strong>{host.alias} · {host.status}</strong><p>{host.computer || host.error || "No additional information returned."}{host.os ? " · " + host.os : ""}{host.cpu ? " · " + host.cpu : ""}</p><details><summary>Full inventory</summary><pre>{JSON.stringify(host, null, 2)}</pre></details></div></div>)}</div>}
                     <p className="trust5-footnote">Network Scan does not sweep the LAN. It connects only to the SSH aliases you pair here, using strict host-key checking and non-interactive key authentication.</p>
+                </section>
+                <section id="projects" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Project intelligence</h2><p>Keep project goals, decisions, notes, tasks and handovers in the Windows Companion so they can be shared across Trust5 agents and sessions.</p></div></div>
+                    <div className="trust5-grid"><div><label>Project name</label><input value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Trust5 development" /></div><div><label>Project goal</label><input value={projectGoal} onChange={(event) => setProjectGoal(event.target.value)} placeholder="What are we trying to achieve?" /></div></div>
+                    <div className="trust5-inline"><button type="button" onClick={createProject} disabled={busy || !projectName.trim()}>Create project</button><button type="button" className="secondary" onClick={refreshProjects} disabled={busy}>Refresh projects</button></div>
+                    <p className="trust5-footnote" role="status">{projectStatus}</p>
+                    <div className="trust5-feature-list">{projects.map((project) => <div className="trust5-feature-row" key={project.id}><div><strong>{project.name}</strong><p>{project.goal || "No goal recorded."} · {project.eventCount || 0} history item(s) · {project.status}</p></div><button type="button" className="secondary" onClick={() => openProject(project.id)} disabled={busy}>Open</button></div>)}{!projects.length && <p className="trust5-footnote">No projects loaded yet. Select Refresh projects to read the Companion workspace.</p>}</div>
+                    {selectedProject && <div className="trust5-check-results"><strong>{selectedProject.name}</strong><p>{selectedProject.goal}</p><div className="trust5-grid"><div><label>History type</label><select value={projectEventType} onChange={(event) => setProjectEventType(event.target.value)}><option value="note">Note</option><option value="decision">Decision</option><option value="task">Task</option><option value="artifact">Artifact</option><option value="handoff">Agent handover</option><option value="observation">Observation</option></select></div><div><label>Add to project history</label><textarea value={projectEventText} onChange={(event) => setProjectEventText(event.target.value)} rows={3} placeholder="Record a decision, task result, important context or handover…" /></div></div><button type="button" onClick={saveProjectEvent} disabled={busy || !projectEventText.trim()}>Save project history</button><div className="trust5-feature-list">{(selectedProject.events || []).slice().reverse().map((event) => <div className="trust5-feature-row" key={event.id}><div><strong>{event.type} · {new Date(event.createdAt).toLocaleString()}</strong><p>{event.content}</p></div></div>)}</div></div>}
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>

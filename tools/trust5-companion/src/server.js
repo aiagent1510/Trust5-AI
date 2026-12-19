@@ -9,6 +9,11 @@ const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
 const dpapiConfig = require("./dpapiConfig");
 const secretVaultModule = require("./secretVault");
+const agentAdapters = require("./agentAdapters.cjs");
+const recoveryEngineModule = require("./recoveryEngine.cjs");
+const recoveryJournalModule = require("./recoveryJournal.cjs");
+const projectStoreModule = require("./projectStore.cjs");
+const agUiClient = require("./agUiClient.cjs");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -36,6 +41,16 @@ function createServer(options = {}) {
     const network = options.networkScanner || networkScannerModule.createNetworkScanner();
     const systemInventory = options.systemInventory || systemInventoryModule;
     const secretVault = options.secretVault || secretVaultModule.createSecretVault();
+    const recoveryJournal = options.recoveryJournal || recoveryJournalModule.createRecoveryJournal();
+    const projects = options.projectStore || projectStoreModule.createProjectStore();
+    const recoveryEngine = options.recoveryEngine || recoveryEngineModule.createRecoveryEngine({
+        checks: [
+            { id: "companion-task-store", name: "Companion task store", run: async () => { await store.listTasks(); return { ok: true, detail: "Task store is responding." }; } },
+            { id: "dpapi-secret-vault", name: "Protected secret vault", run: async () => { secretVault.list(); return { ok: true, detail: "Secret vault is readable." }; } },
+            { id: "paired-network-inventory", name: "Paired network inventory", run: async () => { await network.list(); return { ok: true, detail: "Paired host inventory is responding." }; } },
+        ],
+        journal: (event) => recoveryJournal.append(event),
+    });
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -99,11 +114,98 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault", "agent-adapter-catalog", "diagnostics-and-recovery", "shared-project-memory"],
                 }, origin);
             }
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
+
+            if (req.method === "GET" && requestPath === "/v1/projects") {
+                return send(res, 200, { projects: projects.list() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/projects") {
+                return send(res, 201, { project: projects.create(await readBody(req)) }, origin);
+            }
+            const projectMatch = requestPath.match(/^\/v1\/projects\/([^/]+)$/);
+            if (projectMatch && req.method === "GET") {
+                const project = projects.get(decodeURIComponent(projectMatch[1]));
+                return project ? send(res, 200, { project }, origin) : send(res, 404, { error: "project_not_found" }, origin);
+            }
+            if (projectMatch && req.method === "POST") {
+                return send(res, 200, { project: projects.update(decodeURIComponent(projectMatch[1]), await readBody(req)) }, origin);
+            }
+            const projectEventMatch = requestPath.match(/^\/v1\/projects\/([^/]+)\/events$/);
+            if (projectEventMatch && req.method === "POST") {
+                return send(res, 201, { event: projects.addEvent(decodeURIComponent(projectEventMatch[1]), await readBody(req)) }, origin);
+            }
+
+            if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
+                return send(res, 200, { agents: agentAdapters.listAdapters() }, origin);
+            }
+
+            if (req.method === "POST" && requestPath === "/v1/agents/ag-ui/run") {
+                const body = await readBody(req);
+                const connection = agentAdapters.validateConnection({
+                    adapter: "openbot-agui",
+                    endpoint: body.endpoint,
+                    secretName: body.secretName,
+                    name: body.name,
+                });
+                const token = connection.secretName ? secretVault.get(connection.secretName) : null;
+                if (connection.secretName && !token) {
+                    const error = new Error("The configured agent credential was not found in the Trust5 vault.");
+                    error.code = "NOT_FOUND";
+                    throw error;
+                }
+                const controller = new AbortController();
+                res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+                res.writeHead(200, {
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                    "Cache-Control": "no-cache, no-transform",
+                    "Connection": "keep-alive",
+                    "X-Content-Type-Options": "nosniff",
+                    "Access-Control-Allow-Origin": origin || "null",
+                    "Vary": "Origin",
+                });
+                try {
+                    await agUiClient.runAgUiAgent({
+                        endpoint: connection.endpoint,
+                        token,
+                        input: body.input,
+                        signal: controller.signal,
+                        onEvent: (event) => {
+                            if (!res.writableEnded) {
+                                res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
+                            }
+                        },
+                    });
+                    if (!res.writableEnded) res.end();
+                } catch (error) {
+                    if (!res.writableEnded) {
+                        const event = { type: "RUN_ERROR", message: error?.message || "External agent failed.", code: error?.code || "AGENT_ERROR" };
+                        res.write("event: RUN_ERROR\ndata: " + JSON.stringify(event) + "\n\n");
+                        res.end();
+                    }
+                }
+                return;
+            }
+
+            if (req.method === "POST" && requestPath === "/v1/diagnostics/run") {
+                return send(res, 200, { report: await recoveryEngine.runDiagnostics() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/repairs/plan") {
+                const body = await readBody(req);
+                return send(res, 200, { repairs: recoveryEngine.planRepairs(body.reportId) }, origin);
+            }
+            const repairMatch = requestPath.match(/^\/v1\/repairs\/([a-z0-9_-]+)\/apply$/);
+            if (req.method === "POST" && repairMatch) {
+                const body = await readBody(req);
+                const result = await recoveryEngine.applyRepair(repairMatch[1], { approved: body.approved === true });
+                return send(res, 200, { operation: result }, origin);
+            }
+            if (req.method === "GET" && requestPath === "/v1/recovery/journal") {
+                return send(res, 200, { events: recoveryJournal.list() }, origin);
+            }
 
             if (req.method === "GET" && requestPath === "/v1/secrets") {
                 return send(res, 200, { names: secretVault.list() }, origin);
@@ -193,6 +295,8 @@ function createServer(options = {}) {
             const status = error.statusCode ||
                 (error instanceof SyntaxError ? 400 :
                     error.code === "VALIDATION_ERROR" ? 400 :
+                    error.code === "APPROVAL_REQUIRED" ? 403 :
+                    error.code === "NOT_FOUND" ? 404 :
                     error.code === "CONFLICT" ? 409 : 500);
             if (status >= 500) {
                 return send(res, 500, { error: "internal_server_error" }, origin);

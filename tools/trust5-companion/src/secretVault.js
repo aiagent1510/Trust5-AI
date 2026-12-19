@@ -17,7 +17,8 @@ function defaultVaultPath() {
 function validateName(name) {
   const validStaticName = typeof name === "string" && SECRET_NAME_RE.test(name) && ALLOWED_SECRET_NAMES.has(name);
   const validProfileName = typeof name === "string" && /^profile_[A-Za-z0-9_-]{1,100}$/.test(name);
-  if (!validStaticName && !validProfileName) {
+  const validAgentName = typeof name === "string" && /^agent_[A-Za-z0-9_-]{1,48}$/.test(name);
+  if (!validStaticName && !validProfileName && !validAgentName) {
     const error = new Error("Unsupported secret name.");
     error.code = "VALIDATION_ERROR";
     throw error;

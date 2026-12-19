@@ -1,9 +1,12 @@
 name: Trust5 release package
 on:
   push:
-    branches: [trust5/updates-companion-scan, trust5/security-diagnostics-next, trust5/product-quality-next]
+    branches: [trust5/updates-companion-scan, trust5/security-diagnostics-next, trust5/product-quality-next, trust5/agent-platform-next]
     tags:
       - 'v*'
+    paths: ['tools/trust5-companion/**', 'extensions/chrome/**', '.github/workflows/release-package.yml']
+  pull_request:
+    branches: [trust5/product-quality-next]
     paths: ['tools/trust5-companion/**', 'extensions/chrome/**', '.github/workflows/release-package.yml']
 permissions:
   contents: write
