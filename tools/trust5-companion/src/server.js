@@ -190,9 +190,6 @@ function createServer(options = {}) {
                 return;
             }
 
-            if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
-                return send(res, 200, { agents: agentAdapters.listAdapters() }, origin);
-            }
             if (req.method === "POST" && requestPath === "/v1/diagnostics/run") {
                 return send(res, 200, { report: await recoveryEngine.runDiagnostics() }, origin);
             }
