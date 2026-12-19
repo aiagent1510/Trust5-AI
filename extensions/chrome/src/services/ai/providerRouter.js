@@ -770,7 +770,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 }
 
 
-async function consumeProviderStream(response, provider, onChunk, label) {
+async function consumeProviderStream(response, provider, onChunk, label, protocol = "chat-completions") {
     if (!response.ok) {
         const raw = await response.text();
         let detail = raw;
@@ -807,6 +807,11 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!payload || payload === "[DONE]") return;
         let event;
         try { event = JSON.parse(payload); } catch (_) { return; }
+        if (protocol === "responses") {
+            const parsed = parseResponsesEvent(event);
+            emit(parsed.text || "");
+            return;
+        }
         if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
@@ -861,8 +866,13 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         const key = keyName ? await apiKey(keyName) : "";
         const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
         if (requiresKey && !key) throw new Error("No " + provider + " API key is configured.");
-        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            url = trimSlash(settings.openaiBaseUrl) + "/responses";
+            body = buildResponsesRequest({ model: settings.openaiModel, messages: history, maxTokens, temperature, stream: true });
+            return { url, headers, body, protocol: "responses" };
+        }
+        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
@@ -978,7 +988,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             const result = await consumeProviderStream(response, provider, (chunk) => {
                 emitted = true;
                 onChunk(chunk);
-            }, provider);
+            }, provider, request.protocol);
             providerCooldowns.delete(provider);
             return result;
         } catch (error) {
