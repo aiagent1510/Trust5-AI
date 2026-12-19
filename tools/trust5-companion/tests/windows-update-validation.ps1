@@ -16,7 +16,7 @@ $localAppData=Join-Path $tempRoot 'localappdata'
 New-Item -ItemType Directory -Path $install -Force | Out-Null
 New-Item -ItemType Directory -Path $localAppData -Force | Out-Null
 Set-Content -Path (Join-Path $install 'preserve-me.txt') -Value 'existing-install'
-$oldLoCALAPPDATA
+$oldLocalAppData=$env:LOCALAPPDATA
 try {
  $env:LOCALAPPDATA=$localAppData
  try { & $updater -PackageUrl 'https://127.0.0.1:1/unreachable.zip' -ExpectedSha256 ('0'*64) -InstallRoot $install; throw 'Expected download failure did not occur.' } catch {
