@@ -72,6 +72,8 @@ module.exports = {
         minimize: true,
         minimizer: [
             new TerserWebpackPlugin({
+                // A single minifier worker avoids platform-specific chunk ordering and keeps clean builds reproducible.
+                parallel: false,
                 terserOptions: {
                     compress: {
                         drop_console: true,
