@@ -91,7 +91,7 @@ export async function runCompanionAgUiAgent(endpoint, input, options = {}) {
     const response = await fetch(normalizeBaseUrl(baseUrl || DEFAULT_URL) + "/v1/agents/ag-ui/run", {
         method: "POST",
         headers: { Authorization: "Bearer " + pairingToken, "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ endpoint, secretName: options.secretName || "agent_openbot", input }),
+        body: JSON.stringify({ endpoint, secretName: options.secretName || null, input }),
         signal: options.signal,
     });
     if (!response.ok) {
