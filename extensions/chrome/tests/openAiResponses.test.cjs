@@ -42,7 +42,7 @@ test("preserves function-call history and tool results", () => {
     const body = buildResponsesRequest({
         model: "gpt-4.1",
         messages: [
-            { role: "assistant", tool_calls: [{ id: "call_1", type: "function", function: { name: "read_page", arguments: "{\"url\":\"https://example.com\"}" } }] },
+            { role: "assistant", tool_calls: [{ id: "call_1", type: "function", function: { name: "read_page", arguments: { url: "https://example.com" } } }] },
             { role: "tool", tool_call_id: "call_1", content: "Page title: Example" },
         ],
         maxTokens: 100,
