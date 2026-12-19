@@ -151,7 +151,7 @@ const ChatApp = () => {
     useEffect(() => {
         let disposed = false;
         const url = activeTabInfo?.url || "";
-        if (!/^https?:\\/\\//i.test(url)) {
+        if (!/^https?:\/\//i.test(url)) {
             setSiteAccessSupported(false);
             setSiteAccessGranted(false);
             setSiteAccessStatus("");
