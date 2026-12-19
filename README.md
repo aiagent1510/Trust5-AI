@@ -128,9 +128,9 @@ This is an active development build, not a production release. Implemented and c
 ## Release
 
 - Installable Chrome ZIP (manifest at archive root; load via `chrome://extensions` → Developer mode → **Load unpacked** → select `extensions/chrome/dist`, or open the ZIP directly): [releases/trust5-ai-assistant-enhanced.zip](releases/trust5-ai-assistant-enhanced.zip)
-- Direct download: https://github.com/aiagent1510/Trust5-AI/raw/9dbfd78/releases/trust5-ai-assistant-enhanced.zip (commit `9dbfd78`; tag `v0.1.0` points to the same artifact. GitHub may serve a cached older ZIP from branch/tag URLs briefly, so the commit link is the reliable one.)
-- SHA256: `c56168bfa833deb0b9665ba7a6d61c1a3a992d7a038953f4f9822081777d4994`
-- Verified in real Chromium at this hash: content script injects (`#opensidekick-elements-container`), options (including Advanced · Swarm & Data, Provider scout & free, and Data & migrations), sidebar and background worker render with zero page errors; 98 Node tests pass.
+- Direct download: https://github.com/aiagent1510/Trust5-AI/raw/<this-commit>/releases/trust5-ai-assistant-enhanced.zip (use the raw commit URL for this commit; GitHub may serve a cached older ZIP from branch/tag URLs briefly, so the commit link is the reliable one.)
+- SHA256: `38c5ec13201969f333a325367372a92ae23788c8f3c01ee882da16e3697f9cef`
+- Verified in real Chromium at this hash: content script injects (`#opensidekick-elements-container`), options (including the new **Update** section — Check for updates → download & SHA256-verify → copy apply command; the local Trust5 engine installs, backs up, health-checks and rolls back), sidebar and background worker render with zero page errors; **119 Node tests pass** (98 existing + 20 new update/client/installer tests), and the dev CLI's `trust5 update apply`/`update rollback` integration tests pass.
 
 ## Licence
 

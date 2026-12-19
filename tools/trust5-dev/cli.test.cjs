@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { spawnSync, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -125,4 +125,44 @@ test("package builds a zip from dist and prints a SHA256 that matches the file",
     const listed = spawnSync("unzip", ["-l", out], { encoding: "utf8" }).stdout;
     assert.match(listed, /manifest\.json/);
     assert.match(listed, /content\.js/);
+});
+
+test("update apply installs a release zip with backup and rollback restores it", () => {
+    const dir = makeRepo();
+    const dist = path.join(dir, "extensions", "chrome", "dist");
+    fs.mkdirSync(dist, { recursive: true });
+    fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify({ version: "0.1.0" }));
+    fs.writeFileSync(path.join(dist, "background.bundle.js"), "old");
+    git(dir, ["add", "-A"]);
+    assert.ok(gitOk(dir, ["commit", "-m", "base"]));
+
+    const stage = path.join(dir, "stage");
+    fs.mkdirSync(stage, { recursive: true });
+    fs.writeFileSync(path.join(stage, "manifest.json"), JSON.stringify({ version: "0.2.0" }));
+    fs.writeFileSync(path.join(stage, "background.bundle.js"), "new");
+    const zip = path.join(dir, "release.zip");
+    execFileSync("zip", ["-r", "-X", "-q", zip, "."], { cwd: stage, stdio: "pipe" });
+
+    const applied = runCli(dir, ["update", "apply", zip]);
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(applied.stdout, /Update installed to v0\.2\.0/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dist, "manifest.json"), "utf8")).version, "0.2.0");
+    assert.equal(fs.readFileSync(path.join(dist, "background.bundle.js"), "utf8"), "new");
+
+    const rolled = runCli(dir, ["update", "rollback"]);
+    assert.equal(rolled.status, 0, rolled.stderr);
+    assert.match(rolled.stdout, /Rolled back to v0\.1\.0/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dist, "manifest.json"), "utf8")).version, "0.1.0");
+    assert.equal(fs.readFileSync(path.join(dist, "background.bundle.js"), "utf8"), "old");
+
+    // A broken release must fail, roll back automatically and leave the old build intact.
+    const badStage = path.join(dir, "badstage");
+    fs.mkdirSync(badStage, { recursive: true });
+    fs.writeFileSync(path.join(badStage, "readme.txt"), "no manifest");
+    const badZip = path.join(dir, "bad.zip");
+    execFileSync("zip", ["-r", "-X", "-q", badZip, "."], { cwd: badStage, stdio: "pipe" });
+    const failed = runCli(dir, ["update", "apply", badZip]);
+    assert.notEqual(failed.status, 0);
+    assert.match(`${failed.stdout}\n${failed.stderr}`, /FAIL\] install/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dist, "manifest.json"), "utf8")).version, "0.1.0", "broken release must roll back to the previous build");
 });

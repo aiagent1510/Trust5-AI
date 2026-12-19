@@ -4,6 +4,8 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 
 ## What's new
 
+- **Update Manager** (`src/services/update/`): release-feed client, browser-safe update client (SHA256-verified download, published-checksum fetch), and the Node installer (download → verify → backup → install → health check → auto rollback). Options page **Update** section: channel picker, "Check for updates", "Download & verify ZIP", copy apply command, rollback guidance. `trust5 dev update check|apply|rollback|status` commands in the dev engine/CLI, with integration tests.
+
 - **Multi-agent swarm** (`src/services/swarm/`): a manager writes a plan, specialists run in parallel with bounded concurrency against shared context, a review pass flags issues, flagged specialists are revised for up to N rounds, and outputs are consolidated into one result. `swarmEngine.js` is injectable (`complete`, `dryRun`) for testing; `swarmComplete.js` adapts the provider router plus usage recording.
 - **Chat panel Swarm section** (`src/chat/ChatBox.jsx`): goal and optional shared context, specialist toggles, concurrency/revision controls, live phase/agent/review log, consolidated result and copy button.
 - **Usage and cost** (`src/services/ai/usageTracker.js`): records per-call prompt/completion tokens and estimated USD cost using a price table; local providers cost $0. Options shows totals, per-call history summary, and reset.
@@ -17,9 +19,10 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 
 ## Verification
 
-- Node regression suite: **98 pass / 0 fail** (`npm test` in `extensions/chrome`), including 20 new swarm/usage/backup/engine tests, 5 provider-scout tests, 5 database-migration tests, and the dev CLI's 3 integration tests.
-- Real Chromium 156 (headless, `--load-extension`): extracted release ZIP loads; content script injects `#opensidekick-elements-container`; options page renders the Advanced section (backup, discovery, usage, data migrations), the Provider scout & free section (scout controls, free/local options, add-profile actions), and the sidebar/background render; **zero page errors**.
-- GitHub raw release URL was downloaded and matches the artifact SHA256 exactly (verified at commit `9dbfd78`; branch/tag URLs may serve a cached older ZIP briefly, so the commit link is reliable).
+- Node regression suite: **119 pass / 0 fail** (`npm test` in `extensions/chrome`), including the new update-client and update-installer suites, plus the dev CLI's 4 integration tests.
+- Real Chromium 156 (headless, `--load-extension`): extracted release ZIP loads; content script injects `#opensidekick-elements-container`; options page renders the **Update** section (Check for updates → download & SHA256-verify → copy apply command) plus Advanced/Data sections; sidebar and background render; **zero page errors**.
+- End-to-end update verified against a mocked GitHub release feed: check reports `v0.2.0` available, the browser downloads and SHA256-verifies the ZIP (published hash matches exactly), zero page errors throughout.
+- GitHub raw release URL was downloaded and matches the artifact SHA256 exactly (branch/tag URLs may serve a cached older ZIP briefly, so the commit link is reliable).
 
 ## Install
 
@@ -29,7 +32,7 @@ Version 0.1.0 · branch `kilo/dawn-core-kyb`
 
 ## SHA256
 
-`c56168bfa833deb0b9665ba7a6d61c1a3a992d7a038953f4f9822081777d4994`
+`38c5ec13201969f333a325367372a92ae23788c8f3c01ee882da16e3697f9cef`
 
 ## Known limitations
 

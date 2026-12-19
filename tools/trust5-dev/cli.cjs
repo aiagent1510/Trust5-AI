@@ -15,6 +15,10 @@
  *   node tools/trust5-dev/cli.cjs history
  *   node tools/trust5-dev/cli.cjs rollback --to <id> [--clean] [--confirm]
  *   node tools/trust5-dev/cli.cjs verify [--project extensions/chrome] [--zip out.zip]
+ *   node tools/trust5-dev/cli.cjs update check [--channel stable|beta]
+ *   node tools/trust5-dev/cli.cjs update apply <zip> [--sha256 <hex>]
+ *   node tools/trust5-dev/cli.cjs update rollback
+ *   node tools/trust5-dev/cli.cjs update status
  *   node tools/trust5-dev/cli.cjs package [--project extensions/chrome] [--out releases/trust5-ai-assistant-enhanced.zip]
  */
 
@@ -384,6 +388,8 @@ function parseArgs(argv) {
         if (token === "--confirm") options.confirm = true;
         else if (token === "--clean") options.clean = true;
         else if (token === "--to") options.to = argv[++i];
+        else if (token === "--channel") options.channel = argv[++i];
+        else if (token === "--sha256") options.sha256 = argv[++i];
         else if (token === "--project") options.project = argv[++i];
         else if (token === "--out" || token === "--zip") options.zip = argv[++i];
         else if (token === "-m" || token === "--message") options.message = argv[++i];
@@ -393,7 +399,72 @@ function parseArgs(argv) {
     return options;
 }
 
-function main() {
+async function updateCommand(repo, options) {
+    const sub = options._[0];
+    const arg = options._[1];
+    const modules = path.join(__dirname, "..", "..", "extensions", "chrome", "src", "services", "update");
+    if (!fs.existsSync(modules)) fail("Update modules not found at " + modules + " (expected the Trust5 repo layout).");
+    const { createInstaller } = require(path.join(modules, "updateInstaller.cjs"));
+    const releaseFeed = require(path.join(modules, "releaseFeed.cjs"));
+    const installer = createInstaller({
+        distDir: path.join(repo, "extensions", "chrome", "dist"),
+        updateDir: path.join(repo, ".trust5", "updates"),
+    });
+
+    if (sub === "status") {
+        const health = installer.healthCheck();
+        const state = installer.readState();
+        console.log("dist version:  " + (health.version || "unknown"));
+        console.log("health:        " + (health.ok ? "ok" : "missing " + health.missing.join(", ")));
+        console.log("last update:   " + (state.lastUpdate ? state.lastUpdate.version + " at " + state.lastUpdate.at : "none"));
+        if (state.previousVersion) console.log("backup:        " + state.backupPath + " (previous v" + state.previousVersion + ")");
+        if (state.lastError) console.log("last error:    " + state.lastError);
+        return;
+    }
+
+    if (sub === "check") {
+        const channel = options.channel || "stable";
+        const release = await releaseFeed.latestRelease({ channel });
+        if (!release) {
+            console.log("No releases found on the " + channel + " channel.");
+            return;
+        }
+        const manifestPath = path.join(repo, "extensions", "chrome", "dist", "manifest.json");
+        let installed = "0.0.0";
+        try { installed = JSON.parse(fs.readFileSync(manifestPath, "utf8")).version || "0.0.0"; } catch (_) { /* keep 0.0.0 */ }
+        const newer = releaseFeed.isNewerThan(release.version, installed);
+        console.log("installed:  v" + installed);
+        console.log("latest:     v" + release.version + " (" + release.channel + ")" + (release.publishedAt ? " — " + release.publishedAt : ""));
+        console.log(newer ? "An update is available." : "You are up to date on the " + channel + " channel.");
+        if (release.downloadUrl) console.log("download:   " + release.downloadUrl);
+        return;
+    }
+
+    if (sub === "apply") {
+        if (!arg) fail("Usage: update apply <zip> [--sha256 <hex>]");
+        const zipPath = path.resolve(arg);
+        const expected = options.sha256 || null;
+        console.log("Applying update from " + zipPath + (expected ? " (SHA256 " + expected + ")" : " (no SHA256 supplied)"));
+        const result = await installer.applyUpdate(zipPath, expected);
+        for (const step of result.steps || []) {
+            console.log("  [" + (step.ok ? "ok  " : "FAIL") + "] " + step.step + (step.detail ? " — " + step.detail : "") + (step.error ? " — " + step.error : ""));
+        }
+        if (result.ok) console.log("Update installed to v" + result.version + ". Reload the extension in chrome://extensions to activate it.");
+        else { console.error("Update failed: " + result.error); process.exitCode = 1; }
+        return;
+    }
+
+    if (sub === "rollback") {
+        const result = await installer.rollback();
+        if (result.ok) console.log("Rolled back to v" + result.version + ". Reload the extension in chrome://extensions to activate it.");
+        else { console.error("Rollback failed: " + result.error); process.exitCode = 1; }
+        return;
+    }
+
+    fail("Usage: update check|apply <zip>|rollback|status");
+}
+
+async function main() {
     const [command, ...rest] = process.argv.slice(2);
     const options = parseArgs(rest);
     if (!command || command === "--help" || command === "-h" || command === "help") {
@@ -404,6 +475,10 @@ function main() {
         console.log("  rollback --to <id> --confirm [--clean]   restore a checkpoint (preserves current work on a backup branch)");
         console.log("  verify [--project <dir>] [--zip <file>]   test, build and package; writes .trust5/last-verify.json");
         console.log("  package [--project <dir>] [--out <file>]  build-free zip of dist with SHA256");
+        console.log("  update check [--channel stable|beta]      compare the installed build with the GitHub release feed");
+        console.log("  update apply <zip> [--sha256 <hex>]       back up, install, health-check and roll back on failure");
+        console.log("  update rollback                           restore the previous build from the backup");
+        console.log("  update status                             show installed version, health and last update");
         console.log("\nThis CLI never pushes or force-pushes and refuses to roll back without --confirm.");
         return;
     }
@@ -439,9 +514,12 @@ function main() {
         case "package":
             packageCommand(options.project, options.zip);
             break;
+        case "update":
+            await updateCommand(repo, options);
+            break;
         default:
             fail("Unknown command: " + command + " (see --help)");
     }
 }
 
-main();
+main().catch((error) => fail(error && error.message ? error.message : String(error)));

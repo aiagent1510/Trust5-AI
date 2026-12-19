@@ -114,3 +114,10 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
 .trust5-scout-options li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .trust5-scout-options li small{font-size:11px;color:#6b727a;line-height:1.4}
 .trust5-scout-options li>button{flex:0 0 auto}
+
+/* Update section */
+.trust5-update-status{margin-top:10px;padding:10px 12px;border-radius:6px;font-size:12px;line-height:1.5}
+.trust5-update-status.ok{background:#e6f4ea;color:#1e6b33;border:1px solid #b7e4c7}
+.trust5-update-status.warn{background:#fdf3e3;color:#8a5a00;border:1px solid #f2d8a4}
+.trust5-update-section .trust5-inline{margin-top:8px}
+.trust5-update-section p{margin:6px 0}

@@ -14,6 +14,7 @@ import { discoverModels } from "../services/ai/networkDiscovery.js";
 import usageTracker from "../services/ai/usageTracker.js";
 import { scoutProfiles, freeOptions } from "../services/ai/providerScout.cjs";
 import { listDatabases, getDatabaseVersion } from "../services/storage/databaseMigration.cjs";
+import updateClient from "../services/update/updateClient.cjs";
 
 const defaults = {
     provider: "ollama",
@@ -89,6 +90,10 @@ export default function Options() {
     const [networkBusy, setNetworkBusy] = useState(false);
     const [usageSummary, setUsageSummary] = useState(null);
     const [usageResetting, setUsageResetting] = useState(false);
+    const [updateSettings, setUpdateSettings] = useState({ channel: "stable", lastChecked: null, updateAvailable: false, targetVersion: null, state: "idle", error: null });
+    const [updateChecking, setUpdateChecking] = useState(false);
+    const [updateApplying, setUpdateApplying] = useState(false);
+    const [updateResult, setUpdateResult] = useState(null);
     const [scoutResults, setScoutResults] = useState(null);
     const [scoutMessage, setScoutMessage] = useState("");
     const [dbStatus, setDbStatus] = useState(null);
@@ -145,6 +150,7 @@ export default function Options() {
                 }
                 setKeys(saved);
                 setStatus("Settings loaded on this device.");
+                loadUpdateSettings();
             } catch (error) {
                 setStatus("Could not load settings: " + error.message);
             }
@@ -286,6 +292,62 @@ export default function Options() {
         try { await usageTracker.reset(); setUsageSummary(null); setBackupNotice("Usage history reset."); }
         catch (error) { setBackupNotice("Usage reset failed: " + error.message); }
         finally { setUsageResetting(false); }
+    };
+
+    const loadUpdateSettings = async () => {
+        try { setUpdateSettings(await updateClient.readSettings()); }
+        catch (error) { setBackupNotice("Update settings load failed: " + error.message); }
+    };
+
+    const checkForUpdates = async () => {
+        setUpdateChecking(true);
+        setUpdateResult(null);
+        try {
+            const result = await updateClient.checkForUpdates();
+            setUpdateSettings(result.settings || (await updateClient.readSettings()));
+            if (result.error) setUpdateResult({ error: result.error });
+            else setUpdateResult({
+                updateAvailable: result.updateAvailable,
+                latestVersion: result.latestVersion,
+                currentVersion: result.currentVersion,
+                channel: result.channel,
+                downloadUrl: result.downloadUrl,
+                sha256: result.sha256,
+            });
+        } catch (error) { setUpdateResult({ error: error.message }); }
+        finally { setUpdateChecking(false); }
+    };
+
+    const downloadUpdate = async () => {
+        setUpdateApplying(true);
+        setUpdateResult(null);
+        try {
+            const expectedSha256 = updateResult && updateResult.sha256 ? updateResult.sha256 : null;
+            const result = await updateClient.downloadVerified({ url: updateResult.downloadUrl, expectedSha256 });
+            setUpdateSettings(await updateClient.readSettings());
+            setUpdateResult({
+                ...(updateResult || {}),
+                downloaded: result.ok,
+                sha256: result.sha256 || (updateResult && updateResult.sha256) || null,
+                verified: result.verified,
+                error: result.error,
+            });
+        } catch (error) { setUpdateResult({ error: error.message }); }
+        finally { setUpdateApplying(false); }
+    };
+
+    const copyApplyCommand = async () => {
+        const command = "trust5 update apply ~/Downloads/trust5-ai-assistant-enhanced.zip";
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(command);
+            setBackupNotice("Apply command copied: " + command);
+        } catch (error) {
+            setBackupNotice("Copy failed. Run: " + command);
+        }
+    };
+
+    const rollbackGuidance = () => {
+        setBackupNotice("Rollback runs on the machine that owns the build: `trust5 update rollback` (or the Windows Companion → Update → Rollback). The extension itself cannot replace its own running code.");
     };
 
     const runScout = () => {
@@ -513,11 +575,12 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                     <button type="button" className={activeSettingsSection === "advanced" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("advanced")}>Advanced · Swarm &amp; Data</button>
                     <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Provider scout &amp; free</button>
+                    <button type="button" className={activeSettingsSection === "update" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("update")}>Update</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "scout" ? "Provider scout & free" : activeSettingsSection === "voice" ? "Voice & Memory" : "Advanced · Swarm & Data"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "scout" ? "Scan your saved profiles for local/free options, check credential presence, and add a free or local model without guessing." : activeSettingsSection === "voice" ? "Configure spoken responses, live voice, saved memory and response generation." : "Configure swarm defaults, export/restore backups, discover local model servers and view AI usage."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "scout" ? "Provider scout & free" : activeSettingsSection === "update" ? "Update" : activeSettingsSection === "voice" ? "Voice & Memory" : "Advanced · Swarm & Data"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "scout" ? "Scan your saved profiles for local/free options, check credential presence, and add a free or local model without guessing." : activeSettingsSection === "update" ? "Check GitHub releases for a new version. Downloads are SHA256-verified when a published checksum is available; the local Trust5 engine installs, backs up, health-checks and can roll back the build." : activeSettingsSection === "voice" ? "Configure spoken responses, live voice, saved memory and response generation." : "Configure swarm defaults, export/restore backups, discover local model servers and view AI usage."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser Agent currently requires Anthropic computer-use support and will use the selected Anthropic profile. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -735,6 +798,34 @@ export default function Options() {
                     </table>}
                     {!dbStatus && <p className="trust5-footnote">No version check yet. Missing stores/indexes are ensured during an upgrade; the registry is covered by unit tests.</p>}
                     <p className="trust5-footnote">A version check opens each local database (creating an empty database only if it does not exist yet); the app applies its schema and indexes when it next opens it at the target version.</p>
+                </section>
+                </>}
+                {activeSettingsSection === "update" && <>
+                <section className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Trust5 Update</h2><p>Check GitHub releases for a new version. Downloads are SHA256-verified when a published checksum is available. The local Trust5 engine (dev CLI or Windows Companion) installs the build, backs up the current version, health-checks it, and rolls back automatically on failure. Chrome extensions cannot replace their own running code, so this page downloads and verifies the package.</p></div></div>
+                    <div className="trust5-grid">
+                        <div><label>Release channel</label><select value={updateSettings.channel || "stable"} onChange={(e) => { updateClient.setChannel(e.target.value).then(() => loadUpdateSettings()); }}><option value="stable">Stable</option><option value="beta">Beta</option></select></div>
+                        <div style={{ alignSelf: "end" }}><button type="button" className="secondary" onClick={checkForUpdates} disabled={updateChecking}>{updateChecking ? "Checking…" : "Check for updates"}</button></div>
+                    </div>
+                    {updateChecking && <p className="trust5-progress">Contacting GitHub release feed…</p>}
+                    {updateResult && updateResult.error && <p role="alert" className="trust5-swarm-error">Update check failed: {updateResult.error}</p>}
+                    {updateResult && !updateResult.error && updateResult.updateAvailable !== undefined && <>
+                        <p className="trust5-progress" role="status">Current version: <strong>{updateResult.currentVersion || updateClient.CURRENT_VERSION}</strong>{updateResult.latestVersion ? ` · latest on ${updateResult.channel || "stable"} channel: <strong>v${updateResult.latestVersion}</strong>` : ""}</p>
+                        {updateResult.updateAvailable ? <>
+                            <p className="trust5-progress" role="status">An update is available.</p>
+                            <div className="trust5-inline">
+                                <button type="button" className="secondary" onClick={downloadUpdate} disabled={updateApplying || !updateResult.downloadUrl}>{updateApplying ? "Downloading & verifying…" : "Download & verify ZIP"}</button>
+                                <button type="button" className="secondary" onClick={copyApplyCommand}>Copy apply command</button>
+                            </div>
+                            {updateResult.downloaded && <p className="trust5-progress" role="status">Downloaded {updateResult.verified ? "and SHA256-verified" : " (no published checksum was available to verify against)"}. SHA256: <code>{updateResult.sha256 || "—"}</code></p>}
+                            {!updateResult.downloaded && updateResult.error && <p role="alert" className="trust5-swarm-error">Download failed: {updateResult.error}</p>}
+                            <p className="trust5-footnote">The downloaded ZIP is installed by the local Trust5 engine, which backs up the current build, installs the new version, health-checks it, and rolls back automatically on failure. Run: <code>trust5 update apply ~/Downloads/trust5-ai-assistant-enhanced.zip</code> (Windows: <code>trust5 update apply "%USERPROFILE%\Downloads\trust5-ai-assistant-enhanced.zip"</code>). If no checksum was published, compare the SHA256 above with the checksum published with the release before installing.</p>
+                        </> : <p className="trust5-footnote">You are up to date on the {updateSettings.channel || "stable"} channel.</p>}
+                    </>}
+                    {!updateResult && <p className="trust5-footnote">No update check yet. Click Check for updates to scan the release feed.</p>}
+                    {updateSettings.state === "error" && updateSettings.error && <p role="alert" className="trust5-swarm-error">Update error: {updateSettings.error}</p>}
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={rollbackGuidance}>How rollback works</button></div>
+                    {updateSettings.lastChecked && <p className="trust5-footnote">Last checked: {new Date(updateSettings.lastChecked).toLocaleString()}.</p>}
                 </section>
                 </>}
                 <div className="trust5-savebar"><span role="status">{status}</span><button type="button" onClick={save} disabled={busy}>{busy ? "Please wait…" : "Save settings"}</button></div>
