@@ -11,7 +11,7 @@ function responseContent(message) {
     return content;
 }
 
-function buildResponsesRequest({ model, messages, maxTokens, temperature, stream = false, tools = [] }) {
+function buildResponsesRequest({ model, messages, maxTokens, temperature, stream = false, tools = [], toolChoice = "auto" }) {
     const system = messages.find((message) => message.role === "system")?.content || "";
     const input = [];
     for (const message of messages) {
@@ -44,7 +44,7 @@ function buildResponsesRequest({ model, messages, maxTokens, temperature, stream
             type: "function", name: tool.function.name,
             description: tool.function.description || "",
             parameters: tool.function.parameters || { type: "object", properties: {} },
-        })), tool_choice: "auto" } : {}),
+        })), tool_choice: toolChoice } : {}),
     };
 }
 
