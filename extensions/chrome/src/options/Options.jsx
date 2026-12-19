@@ -367,7 +367,7 @@ export default function Options() {
             baseUrl,
             keyName,
             providerLabel: String(entry.name).slice(0, 100),
-            requiresKey: local || provider === "ollama" ? false : true,
+            requiresKey: local || provider === "ollama" ? false : provider === "openai-compatible" ? true : profile.requiresKey,
         };
         setModelProfiles((current) => [...current, nextProfile]);
         update("activeModelProfileId", id);
