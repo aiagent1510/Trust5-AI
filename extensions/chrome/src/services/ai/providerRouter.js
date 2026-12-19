@@ -72,16 +72,16 @@ function activeProfileIdForProvider(settings, provider) {
     return active?.provider === provider ? active.id : null;
 }
 
-async function apiKey(provider, profileId = null) {
+async function apiKey(keyName, profileId = null, profileProvider = keyName) {
     try {
         if (profileId) {
-            const profileValue = await getCompanionSecret("profile_" + provider + "_" + profileId);
+            const profileValue = await getCompanionSecret("profile_" + profileProvider + "_" + profileId);
             if (profileValue !== null && profileValue !== undefined) return profileValue;
         }
-        const protectedValue = await getCompanionSecret(provider);
+        const protectedValue = await getCompanionSecret(keyName);
         if (protectedValue !== null && protectedValue !== undefined) return protectedValue;
     } catch (error) {
-        const legacyValue = await storageManager.getValue(KEYS, provider);
+        const legacyValue = await storageManager.getValue(KEYS, keyName);
         if (legacyValue) return legacyValue;
         throw new Error("Trust5 could not unlock the Windows DPAPI credential vault. Start the Windows Companion and check its pairing, then retry. " + error.message);
     }
@@ -205,7 +205,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
     }
 
     const keyName = apiKeyNameForProvider(selected.provider);
-    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName, selected.id) : "") || "").trim();
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName, selected.id, selected.provider) : "") || "").trim();
     const authRequired = providerRequiresApiKey(selected.provider);
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
@@ -362,7 +362,7 @@ export async function chatCompletion(messages, overrides = {}) {
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const key = keyName ? await apiKey(keyName, activeProfileIdForProvider(settings, provider)) : "";
+        const key = keyName ? await apiKey(keyName, activeProfileIdForProvider(settings, provider), provider) : "";
         if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
@@ -377,7 +377,7 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "anthropic") {
-        const key = await apiKey("anthropic", activeProfileIdForProvider(settings, provider));
+        const key = await apiKey("anthropic", activeProfileIdForProvider(settings, provider), provider);
         if (!key) throw new Error("Add your Anthropic API key in Trust5 settings.");
         const model = overrides.model || settings.anthropicModel;
         const system = history.find((m) => m.role === "system")?.content || systemPrompt;
@@ -401,7 +401,7 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "gemini") {
-        const key = await apiKey("gemini", activeProfileIdForProvider(settings, provider));
+        const key = await apiKey("gemini", activeProfileIdForProvider(settings, provider), provider);
         if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
         const model = overrides.model || settings.geminiModel;
         const contents = history.filter((m) => m.role !== "system").map(imagesForGemini);
