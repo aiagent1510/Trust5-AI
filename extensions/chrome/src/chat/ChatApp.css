@@ -71,3 +71,6 @@
 .trust5-update-banner button{flex:0 0 auto;border:0;border-radius:8px;padding:8px 11px;background:#f28a2e;color:#171717;font-weight:700;cursor:pointer;font-size:12px}
 .trust5-update-banner button.trust5-update-check{background:transparent;color:inherit;border:1px solid currentColor}
 @media(max-width:420px){.trust5-update-banner{align-items:flex-start;flex-direction:column}}
+
+.options-button-container .trust5-update-check{margin-right:10px;border:1px solid rgba(245,132,35,.55);border-radius:8px;padding:6px 9px;background:rgba(245,132,35,.10);color:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.options-button-container .trust5-update-check:hover{background:rgba(245,132,35,.18)}
