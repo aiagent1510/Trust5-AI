@@ -360,7 +360,7 @@ export default function Options() {
             ? String(entry.baseUrl || profile.baseUrl).replace(/\/v1\/?$/i, "")
             : provider === "anthropic" ? profile.baseUrl : String(entry.baseUrl || profile.baseUrl);
         const keyName = provider === "openai-compatible"
-            ? (catalogId === "google" ? "gemini" : local ? "" : "openai_compatible")
+            ? (entry.protocol === "openai-compatible" ? "openai_compatible" : catalogId === "google" ? "gemini" : local ? "" : "openai_compatible")
             : profile.keyName;
         const nextProfile = {
             ...profile,
