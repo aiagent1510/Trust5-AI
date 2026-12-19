@@ -65,8 +65,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
-import { handleReminderAlarm, restoreScheduledReminders } from "../services/work/reminderScheduler.js";
+import reminderScheduler from "../services/work/reminderScheduler.cjs";
 import sitePermissions from "./agent/sitePermissions.cjs";
+const { handleReminderAlarm, restoreScheduledReminders } = reminderScheduler;
 
 // Init agent listeners
 setupAgentMessageListeners();
