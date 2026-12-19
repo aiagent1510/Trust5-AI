@@ -1,11 +1,13 @@
 "use strict";
 function normalizeAllowedDomain(value) {
     const raw = String(value || "").trim().toLowerCase();
-    if (!raw || raw.length > 253 || /[\s/@?#]/.test(raw)) return "";
-    let hostname;
-    try { hostname = new URL(raw.includes("://") ? raw : "https://" + raw).hostname.toLowerCase(); }
+    if (!raw || raw.length > 253 || /\s/.test(raw)) return "";
+    let parsed;
+    try { parsed = new URL(raw.includes("://") ? raw : "https://" + raw); }
     catch (_) { return ""; }
-    hostname = hostname.replace(/^www\./, "").replace(/\.$/, "");
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password ||
+        parsed.search || parsed.hash || parsed.port || (parsed.pathname !== "/" && parsed.pathname !== "")) return "";
+    let hostname = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
     if (!hostname || hostname.includes(":") || hostname === "localhost" || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return "";
     return hostname;
 }
