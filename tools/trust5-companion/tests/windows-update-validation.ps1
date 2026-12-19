@@ -87,8 +87,7 @@ try {
  if(-not (Test-Path $openssl)){throw 'OpenSSL is required for the local HTTPS update test.'}
  & $openssl req -x509 -newkey rsa:2048 -nodes -keyout $keyFile -out $certFile -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' 2>$null | Out-Null
  if($LASTEXITCODE -ne 0 -or -not (Test-Path $certFile)){throw 'Could not create the test HTTPS certificate.'}
- & certutil -addstore -user Root $certFile | Out-Null
- if($LASTEXITCODE -ne 0){throw 'Could not trust the test HTTPS certificate.'}
+ Import-Certificate -FilePath $certFile -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
 
  $portFile=Join-Path $root 'file-port.txt'
  $fileServerJs=Join-Path $root 'file-server.cjs'
