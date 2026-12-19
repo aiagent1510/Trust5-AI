@@ -1,6 +1,11 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const defaultStore = require("./store");
+const os = require("node:os");
+const path = require("node:path");
+const fs = require("node:fs");
+const updateManager = require("./updateManager");
+const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
 
@@ -75,11 +80,11 @@ function createServer(options = {}) {
                 return send(res, 200, {
                     ok: true,
                     service: "trust5-companion",
-                    version: "0.1.0",
+                    version: CURRENT_VERSION,
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "self-update"],
                 }, origin);
             }
 
@@ -93,6 +98,30 @@ function createServer(options = {}) {
             }
             if (req.method === "POST" && req.url === "/v1/stop-all") {
                 return send(res, 200, { paused: await store.stopAll() }, origin);
+            }
+            if (req.method === "GET" && req.url === "/v1/system/scan") {
+                const cpus = os.cpus();
+                const report = { scannedAt: new Date().toISOString(), computer: os.hostname(), platform: process.platform, release: os.release(), architecture: os.arch(), uptimeSeconds: Math.floor(os.uptime()), cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, loadAverage: os.loadavg() }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem(), usedBytes: os.totalmem() - os.freemem() }, node: process.version, companion: { version: CURRENT_VERSION, pid: process.pid }, networkInterfaces: Object.entries(os.networkInterfaces()).flatMap(([name, entries]) => (entries || []).filter((entry) => !entry.internal).map((entry) => ({ name, family: entry.family, address: entry.address, netmask: entry.netmask }))) };
+                return send(res,  200, { report }, origin);
+            }
+            if (req.method === "GET" && req.url === "/v1/updates/status") {
+                const statusFile = path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "update-status.json");
+                try { return send(res, 200, { status: JSON.parse(fs.readFileSync(statusFile, "utf8")) }, origin); }
+                catch (error) { if (error.code === "ENOENT") return send(res, 200, { status: { state: "idle", message: "No update has been run." } }, origin); throw error; }
+            }
+            if (req.method === "GET" && req.url === "/v1/updates/check") {
+                const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
+                return send(res, 200, await updateManager.checkForUpdate({ currentVersion: CURRENT_VERSION, channel }), origin);
+            }
+            if (req.method === "POST" && req.url === "/v1/updates/install") {
+                if (process.platform !== "win32") return send(res, 501, { error: "windows_only" }, origin);
+                const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
+                const result = await updateManager.checkForUpdate({ currentVersion: CURRENT_VERSION, channel });
+                if (!result.updateAvailable) return send(res, 409, { error: "no_update_available" }, origin);
+                const installRoot = process.env.TRUST5_INSTALL_ROOT || path.resolve(__dirname, "..");
+                const scriptPath = path.resolve(__dirname, "..", "Update-Trust5.ps1");
+                const started = updateManager.startInstaller(result.update, installRoot, scriptPath);
+                return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
             }
 
             const match = String(req.url || "").match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
