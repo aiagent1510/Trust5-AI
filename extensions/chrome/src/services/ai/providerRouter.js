@@ -63,8 +63,14 @@ async function preference(key) {
 }
 
 async function apiKey(provider) {
-    const protectedValue = await getCompanionSecret(provider);
-    if (protectedValue !== null && protectedValue !== undefined) return protectedValue;
+    try {
+        const protectedValue = await getCompanionSecret(provider);
+        if (protectedValue !== null && protectedValue !== undefined) return protectedValue;
+    } catch (error) {
+        const legacyValue = await storageManager.getValue(KEYS, provider);
+        if (legacyValue) return legacyValue;
+        throw new Error("Trust5 could not unlock the Windows DPAPI credential vault. Start the Windows Companion and check its pairing, then retry. " + error.message);
+    }
     return storageManager.getValue(KEYS, provider);
 }
 
