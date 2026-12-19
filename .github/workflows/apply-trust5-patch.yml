@@ -1,0 +1,33 @@
+name: Apply Trust5 complete platform patch
+
+on:
+  push:
+    branches:
+      - trust5/complete-platform-gaps
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: ${{ !contains(github.event.head_commit.message, 'Apply Trust5 complete platform') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply tested patch and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .trust5-bootstrap/patch.b64.0 .trust5-bootstrap/patch.b64.1 .trust5-bootstrap/patch.b64.2 | base64 -d | gzip -d > /tmp/trust5.patch
+          test -s /tmp/trust5.patch
+          git apply --check /tmp/trust5.patch
+          git apply /tmp/trust5.patch
+          git rm -r .trust5-bootstrap
+          git rm .github/workflows/apply-trust5-patch.yml
+          git config user.name "Trust5 Builder"
+          git config user.email "trust5@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply Trust5 complete platform gaps"
+          git push origin HEAD:trust5/complete-platform-gaps
