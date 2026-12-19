@@ -215,11 +215,13 @@ const ChatApp = () => {
             setCompanionUpdateStatus(update?.updateAvailable
                 ? "Windows Companion " + update.latestVersion + " is ready to install."
                 : "Windows Companion is up to date (version " + (update?.currentVersion || "unknown") + ").");
-        }).catch(() => {
+        }).catch((error) => {
             // An unpaired or offline Companion must not block Chrome extension updates.
             setCompanionUpdateAvailable(false);
             setCompanionUpdateVersion("");
-            setCompanionUpdateStatus("");
+            setCompanionUpdateStatus(error?.message === "not_found"
+                ? "This Companion version needs one manual upgrade to 1.0.1 before automatic updates are available."
+                : "");
         });
     };
 

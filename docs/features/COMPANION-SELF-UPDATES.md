@@ -11,8 +11,8 @@ The updater waits for the running Companion process to exit, stages and validate
 
 1. Bump tools/trust5-companion/package.json to the next MAJOR.MINOR.PATCH version.
 2. Commit and push the change to main.
-3. Create and push a matching tag, for example v1.0.1.
-4. The Windows release workflow runs Companion tests, verifies that the tag matches the package version, builds trust5-windows-companion.zip, generates SHA256SUMS.txt, and publishes both assets to a GitHub Release.
+3. Open GitHub Actions → Trust5 Windows Companion release → Run workflow on the main branch, and enter the matching version (for this bootstrap release: 1.0.1). The workflow creates the matching tag/release on main. Alternatively, push a matching tag such as v1.0.1.
+4. The Windows release workflow runs Companion tests, verifies that the release version matches the package version, builds trust5-windows-companion.zip, generates SHA256SUMS.txt, and publishes both assets to a GitHub Release.
 
 The updater accepts only stable semantic-version releases from this repository and exact asset paths for the two expected filenames. SHA-256 protects the downloaded package against corruption or mismatched assets; it is not a publisher signature. GitHub HTTPS and repository release permissions remain part of the trust boundary.
 
