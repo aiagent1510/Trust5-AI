@@ -3,6 +3,8 @@ import voiceUtils from "./voiceUtils.cjs";
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum as C } from "../storage/enums";
 import { getCompanionSecret } from "../work/companionClient";
+import modelProfileUtils from "../ai/modelProfiles.cjs";
+const { modelProfileSecretName } = modelProfileUtils;
 
 const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = voiceUtils;
 
@@ -98,7 +100,7 @@ async function readSpeechKey(settings, keyName) {
         : null;
     try {
         if (activeProfile?.id) {
-            const profileValue = await getCompanionSecret("profile_" + keyName + "_" + activeProfile.id);
+            const profileValue = await getCompanionSecret(modelProfileSecretName(keyName, activeProfile.id));
             if (typeof profileValue === "string" && profileValue.trim()) return profileValue.trim();
         }
         const protectedValue = await getCompanionSecret(keyName);
