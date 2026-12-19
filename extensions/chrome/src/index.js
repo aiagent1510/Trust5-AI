@@ -33,9 +33,17 @@ function initializeSidebar() {
  */
 function initializeContentScript() {
     console.log("[Index] In main page, injecting copilotManager");
+    globalThis.__TRUST5_CONTENT_ACTIVE__ = true;
 
     const copilotManager = new CopilotManager();
     copilotManager.init();
+    const handleSiteAccessRevoked = (message) => {
+        if (message?.type !== "TRUST5_SITE_ACCESS_REVOKED") return;
+        copilotManager.cleanup?.();
+        delete globalThis.__TRUST5_CONTENT_ACTIVE__;
+        chrome.runtime.onMessage.removeListener(handleSiteAccessRevoked);
+    };
+    chrome.runtime.onMessage.addListener(handleSiteAccessRevoked);
 }
 
 // index.js main logic
