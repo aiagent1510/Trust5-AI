@@ -1,12 +1,12 @@
 "use strict";
 function normalizeAllowedDomain(value) {
     const raw = String(value || "").trim().toLowerCase();
-    if (!raw || raw.length > 253 || /[\\s/@?#]/.test(raw)) return "";
+    if (!raw || raw.length > 253 || /[\s/@?#]/.test(raw)) return "";
     let hostname;
     try { hostname = new URL(raw.includes("://") ? raw : "https://" + raw).hostname.toLowerCase(); }
     catch (_) { return ""; }
-    hostname = hostname.replace(/^www\\./, "").replace(/\\.$/, "");
-    if (!hostname || hostname.includes(":") || hostname === "localhost" || /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(hostname)) return "";
+    hostname = hostname.replace(/^www\./, "").replace(/\.$/, "");
+    if (!hostname || hostname.includes(":") || hostname === "localhost" || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return "";
     return hostname;
 }
 function isAllowedSite(targetUrl, allowedSites = []) {
