@@ -136,7 +136,7 @@ function createSystemScanner(options = {}) {
             .map((entry) => ({ name: String(name).slice(0, 60), family: entry.family, address: entry.address })));
         const [runtimes, installedApps, gpu, disks, aiServices, storageInventory] = await Promise.all([
             detectRuntimes(), detectInstalledApps(), detectGpu(), detectDisks(), detectLocalAiServices(),
-            Promise.resolve().then(() => scanStorageImpl()).catch(() => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null }))
+            Promise.resolve().then(() => scanStorageImpl()).catch(() => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null, eventHealth: null, gpuTelemetry: [] }))
         ]);
         const gpuInventory = storageInventory.available && storageInventory.gpus?.length
             ? storageInventory.gpus.map((item) => ({
@@ -158,6 +158,8 @@ function createSystemScanner(options = {}) {
                 physicalDisks: storageInventory.physicalDisks || [],
                 storageDevices: storageInventory.storageDevices || [],
                 battery: storageInventory.battery || null,
+                eventHealth: storageInventory.eventHealth || null,
+                gpuTelemetry: Array.isArray(storageInventory.gpuTelemetry) ? storageInventory.gpuTelemetry : [],
                 storageInventoryAvailable: Boolean(storageInventory.available)
             },
             runtimes,
