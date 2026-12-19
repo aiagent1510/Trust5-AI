@@ -1,41 +1,43 @@
 {
-    "manifest_version": 3,
-    "name": "Trust5 AI Assistant",
-    "description": "Your private AI assistant with local and online model support",
-    "version": "0.1.3",
-    "options_ui": {
-        "page": "dist/options.html",
-        "open_in_tab": true
-    },
-    "action": {
-        "default_title": "Open Trust5"
-    },
-    "content_scripts": [
-        {
-            "js": [
-                "dist/main.bundle.js"
-            ],
-            "matches": [
-                "<all_urls>"
-            ]
-        }
-    ],
-    "background": {
-        "service_worker": "dist/background.bundle.js",
-        "type": "module"
-    },
-    "host_permissions": [
+  "manifest_version": 3,
+  "name": "Trust5 AI Assistant",
+  "description": "Your private AI assistant with local and online model support",
+  "version": "0.1.3",
+  "options_ui": {
+    "page": "dist/options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Open Trust5"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "dist/main.bundle.js"
+      ],
+      "matches": [
         "<all_urls>"
-    ],
-    "permissions": [
-        "storage",
-        "sidePanel",
-        "debugger",
-        "activeTab",
-        "tabs",
-        "scripting"
-    ],
-    "side_panel": {
-        "default_path": "dist/sidebar.html"
+      ]
     }
+  ],
+  "background": {
+    "service_worker": "dist/background.bundle.js",
+    "type": "module"
+  },
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "debugger",
+    "activeTab",
+    "tabs",
+    "scripting",
+    "alarms",
+    "notifications"
+  ],
+  "side_panel": {
+    "default_path": "dist/sidebar.html"
+  }
 }
