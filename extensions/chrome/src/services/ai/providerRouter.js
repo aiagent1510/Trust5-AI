@@ -4,6 +4,7 @@ import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
 import modelIntelligence from "./modelIntelligence.cjs";
+import openAiResponses from "./openAiResponses.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -16,6 +17,18 @@ const {
 } = imagePayloadUtils;
 
 const { classifyFailoverError } = providerUtils;
+const { buildResponsesRequest, extractResponsesText, extractResponsesToolCalls, parseResponsesEvent } = openAiResponses;
+
+
+function getOpenAiApiMode(settings, provider) {
+    const profiles = Array.isArray(settings?.modelProfiles) ? settings.modelProfiles : [];
+    const active = profiles.find((profile) => profile?.id === settings?.activeModelProfileId && profile.provider === provider);
+    const candidate = active || profiles.find((profile) => profile?.provider === provider);
+    const mode = candidate?.apiMode || (active ? settings?.apiMode : null);
+    if (mode === "responses") return "responses";
+    if (mode === "chat-completions") return "chat-completions";
+    return provider === "openai" ? "responses" : "chat-completions";
+}
 
 const PREF = StorageCategoryEnum.Preferences;
 const KEYS = StorageCategoryEnum.ApiKeys;
