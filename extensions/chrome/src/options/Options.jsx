@@ -14,6 +14,7 @@ import { listMemories, importMemories } from "../services/memory/memoryStore";
 import { exportProjectData, importProjectData } from "../services/projects/projectStore";
 import { exportKnowledgeBase, importKnowledgeBase } from "../services/files/knowledgeBase";
 import { requestOriginAccess } from "../services/work/sitePermissionClient";
+import { describeOllamaEndpoint } from "../services/ai/ollamaEndpoint.cjs";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
@@ -576,6 +577,7 @@ export default function Options() {
     };
 
     const activeProfile = modelProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
+    const ollamaEndpointInfo = activeProfile?.provider === "ollama" ? describeOllamaEndpoint(activeProfile.baseUrl || getModelProfileDefaults("ollama").baseUrl) : null;
     const activeTestStatus = activeProfile ? profileTestStates[activeProfile.id] : "";
     const keyFieldMap = new Map(keyFields.map((field) => [field.key, field]));
     for (const profile of modelProfiles) {
@@ -647,6 +649,7 @@ export default function Options() {
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
                             <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
                             <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
+                            {ollamaEndpointInfo && <p className="trust5-footnote"><strong>{ollamaEndpointInfo.label}</strong> · {ollamaEndpointInfo.hint}</p>
                         </>}
                         {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
                         <div className="trust5-inline">
