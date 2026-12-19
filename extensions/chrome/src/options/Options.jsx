@@ -14,7 +14,7 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
-import { requestWebsiteAccess, requestOriginAccess } from "../services/work/sitePermissionClient";
+import { requestWebsiteAccess, requestOriginAccess, hasOriginAccess } from "../services/work/sitePermissionClient";
 
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
@@ -331,7 +331,9 @@ export default function Options() {
         setCompanionStatus("Checking local Windows Companion…");
         try {
             const token = (draftKeys.companion_token || keys.companion_token || "").trim();
-            const result = await testCompanionConnection(settings.companionBaseUrl || DEFAULT_COMPANION_URL, token);
+            const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+            await requestOriginAccess(companionUrl);
+            const result = await testCompanionConnection(companionUrl, token);
             setCompanionStatus("Connected · " + result.taskCount + " task(s) · " + (result.health.version || "Companion"));
         } catch (error) {
             setCompanionStatus("Not connected · " + error.message);
@@ -342,7 +344,9 @@ export default function Options() {
         setBusy(true);
         try {
             const token = (draftKeys.companion_token || keys.companion_token || "").trim();
-            const result = await stopAllCompanionTasks(settings.companionBaseUrl || DEFAULT_COMPANION_URL, token);
+            const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+            await requestOriginAccess(companionUrl);
+            const result = await stopAllCompanionTasks(companionUrl, token);
             setCompanionStatus("Stop-all sent · " + result.paused + " task(s) paused.");
         } catch (error) {
             setCompanionStatus("Stop-all failed · " + error.message);
@@ -352,7 +356,9 @@ export default function Options() {
     const companionRequest = async (endpoint, method = "GET", payload = null) => {
         const token = (draftKeys.companion_token || keys.companion_token || "").trim();
         if (!token) throw new Error("Add your Companion pairing token under Privacy & keys first.");
-        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+        const companionUrl = settings.companionBaseUrl || DEFAULT_COMPANION_URL;
+        if (!(await hasOriginAccess(companionUrl))) throw new Error("Chrome access to the local Companion is not granted. Click Test connection first.");
+        const base = String(companionUrl).replace(/\/$/, "");
         const response = await fetch(base + endpoint, { method, headers: { Authorization: "Bearer " + token, ...(payload ? { "Content-Type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
@@ -1388,7 +1394,7 @@ export default function Options() {
                 <section id="companion" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair Trust5 with the local Windows service. Connection checks and Stop All are explicit actions.</p></div></div>
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
-                    <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
+                    <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Test connection will request Chrome permission for this local endpoint. Pairing token is managed under Privacy & keys.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button><button type="button" className="secondary" onClick={discoverAgentEngines} disabled={busy}>Discover agent engines</button><button type="button" onClick={runSelfDiagnostics} disabled={busy}>Run self-diagnostics</button></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{diagnosticStatus}</p>
                     {agentAdapters.length > 0 && <div className="trust5-feature-list"><strong>Agent adapter catalogue</strong>{agentAdapters.map((agent) => <div className="trust5-feature-row" key={agent.id}><div><strong>{agent.name}</strong><p>{agent.protocol} · {agent.license || "Trust5 native"} · {agent.capabilities.join(", ")}</p></div><a href={agent.repository || "#"} target="_blank" rel="noreferrer">{agent.repository ? "Source" : "Built in"}</a></div>)}</div>}
