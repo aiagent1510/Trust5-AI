@@ -4,7 +4,7 @@
 // that a provider account or selected model enables each feature.
 const PROVIDER_CAPABILITIES = Object.freeze({
     ollama: { family: "ollama", protocol: "Ollama /api/chat", models: "Ollama /api/tags", auth: "none", streaming: true, images: "adapter payload; model-dependent", tools: false },
-    lmstudio: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "optional", streaming: true, images: "adapter payload; model-dependent", tools: true },
+    "lm-studio": { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "optional", streaming: true, images: "adapter payload; model-dependent", tools: true },
     openai: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     "openai-compatible": { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "optional", streaming: true, images: "adapter payload; model-dependent", tools: true },
     zai: { family: "openai-compatible", protocol: "OpenAI-compatible Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
@@ -25,7 +25,9 @@ const PROVIDER_CAPABILITIES = Object.freeze({
 });
 
 function getProviderCapabilities(provider) {
-    const record = PROVIDER_CAPABILITIES[String(provider || "")];
+    const raw = String(provider || "").toLowerCase();
+    const canonical = ["lmstudio", "lm_studio", "lm studio"].includes(raw) ? "lm-studio" : raw;
+    const record = PROVIDER_CAPABILITIES[canonical];
     return record ? { ...record } : null;
 }
 function getProvidersByFamily(family) {
