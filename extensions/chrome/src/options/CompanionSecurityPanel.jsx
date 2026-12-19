@@ -125,6 +125,7 @@ export default function CompanionSecurityPanel() {
         if (!approved) return;
         setPlannerStatus(""); setDispatchingTaskId(task.id);
         try {
+            await requestOriginAccess(DEFAULT_URL);
             const result = await dispatchPlannedDesktopAction(task, confirmedPlanPayload(plan.actions));
             if (!result.paired) {
                 setPlannerStatus("Pair the Windows Companion before running this action.");
