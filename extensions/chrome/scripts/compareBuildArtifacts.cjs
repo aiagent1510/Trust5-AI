@@ -43,7 +43,11 @@ if (require.main === module) {
         } else if (!report.identical) {
             if (report.fileDifferences.length) {
                 console.error("Differing unpacked build files:");
-                for (const item of report.fileDifferences.slice(0, 100)) console.error("- " + item.file + " " + JSON.stringify(item.sha256ByPlatform));
+                for (const item of report.fileDifferences.slice(0, 100)) {
+                    const detail = JSON.stringify(item.sha256ByPlatform);
+                    console.error("- " + item.file + " " + detail);
+                    if (process.env.GITHUB_ACTIONS === "true") console.log(`::error title=Cross-platform payload mismatch::${item.file} ${detail}`);
+                }
                 if (report.fileDifferences.length > 100) console.error("... " + (report.fileDifferences.length - 100) + " further differences");
             } else console.error("Unpacked output comparison unavailable; platform build ZIPs differ.");
             console.error("Clean Linux and Windows extension ZIPs differ; investigate before claiming cross-platform reproducibility.");
