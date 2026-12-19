@@ -351,12 +351,12 @@ function createServer(options = {}) {
                     await agUiClient.runAgUiAgent({
                         endpoint: connection.endpoint, token: agentToken, input: body.input, signal: controller.signal,
                         fetchImpl: options.fetch,
-                        onEvent: (event) => { if (!res.destroyed && !res.writableEnded) res.write("data: " + JSON.stringify(event) + "\\n\\n"); },
+                        onEvent: (event) => { if (!res.destroyed && !res.writableEnded) res.write("data: " + JSON.stringify(event) + "\n\n"); },
                     });
                     if (!res.writableEnded) res.end();
                 } catch (error) {
                     if (!res.writableEnded && !res.destroyed) {
-                        res.write("event: error\\ndata: " + JSON.stringify({ type: "RUN_ERROR", message: error.message || "Agent run failed." }) + "\\n\\n");
+                        res.write("event: error\ndata: " + JSON.stringify({ type: "RUN_ERROR", message: error.message || "Agent run failed." }) + "\n\n");
                         res.end();
                     }
                 }
