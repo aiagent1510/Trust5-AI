@@ -138,6 +138,13 @@ function createSystemScanner(options = {}) {
             detectRuntimes(), detectInstalledApps(), detectGpu(), detectDisks(), detectLocalAiServices(),
             Promise.resolve().then(() => scanStorageImpl()).catch(() => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null }))
         ]);
+        const gpuInventory = storageInventory.available && storageInventory.gpus?.length
+            ? storageInventory.gpus.map((item) => ({
+                ...gpu.find((existing) => existing.name === item.name),
+                ...item,
+                memoryBytes: gpu.find((existing) => existing.name === item.name)?.memoryBytes ?? null
+            }))
+            : gpu;
         return {
             schemaVersion: 1,
             scannedAt: new Date().toISOString(),
@@ -145,7 +152,7 @@ function createSystemScanner(options = {}) {
             hardware: {
                 cpu: { model: os.cpus()?.[0]?.model || "Unknown", logicalCores: os.cpus()?.length || 0 },
                 memory: { totalBytes: os.totalmem(), freeBytes: os.freemem() },
-                gpu: storageInventory.available && storageInventory.gpus?.length ? storageInventory.gpus : gpu,
+                gpu: gpuInventory,
                 disks,
                 volumes: storageInventory.volumes || [],
                 physicalDisks: storageInventory.physicalDisks || [],
