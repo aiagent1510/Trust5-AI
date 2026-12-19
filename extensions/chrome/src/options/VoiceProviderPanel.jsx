@@ -3,6 +3,8 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import voiceProviderCatalog from "../services/voice/voiceProviderCatalog.cjs";
 import { requestOriginAccess } from "../services/work/sitePermissionClient";
+import { getProviderSettings } from "../services/ai/providerRouter";
+import { speak as speakVoice } from "../services/voice/voiceManager";
 import "./Options.css";
 
 const { VOICE_PROVIDERS, searchVoiceCatalog, getVoiceProvider } = voiceProviderCatalog;
@@ -21,6 +23,7 @@ export default function VoiceProviderPanel() {
     const [savedKeys, setSavedKeys] = useState({});
     const [voiceSearch, setVoiceSearch] = useState("");
     const [accessBusy, setAccessBusy] = useState(false);
+    const [testVoiceBusy, setTestVoiceBusy] = useState(false);
     const [status, setStatus] = useState("");
 
     useEffect(() => {
@@ -120,6 +123,34 @@ export default function VoiceProviderPanel() {
         } catch (error) { setStatus("Could not save the ElevenLabs Voice ID: " + error.message); }
     };
 
+
+    const testVoice = async () => {
+        setTestVoiceBusy(true);
+        try {
+            if (selectedProvider.id !== "browser") await requestOriginAccess(selectedProvider.baseUrl);
+            const settings = await getProviderSettings();
+            const played = await speakVoice("Hello. This is a short Trust5 voice test. How does this voice sound?", {
+                enabled: true,
+                voiceProvider: selectedProvider.id,
+                voiceModelId: currentModelId,
+                voiceName: settings.voiceName,
+                rate: settings.voiceRate,
+                volume: settings.voiceVolume,
+                openAiVoice,
+                openAiTtsModel,
+                elevenLabsVoiceId,
+                elevenLabsModel,
+                modelProfiles: settings.modelProfiles,
+                activeModelProfileId: settings.activeModelProfileId,
+            });
+            setStatus(played ? "Speech test completed." : "The selected speech engine did not play audio.");
+        } catch (error) {
+            setStatus("Speech test failed: " + (error?.message || error));
+        } finally {
+            setTestVoiceBusy(false);
+        }
+    };
+
     const grantVoiceAccess = async () => {
         if (!["openai", "elevenlabs"].includes(selectedProvider.id)) return;
         setAccessBusy(true);
@@ -161,6 +192,11 @@ export default function VoiceProviderPanel() {
                     <div><strong>{provider.label}</strong><small>{provider.free} · {provider.protocol}</small><p>{provider.notes}</p></div>
                     <div>{provider.keyUrl && <a href={provider.keyUrl} target="_blank" rel="noreferrer">Provider</a>} {provider.docsUrl && <a href={provider.docsUrl} target="_blank" rel="noreferrer">Docs</a>}</div>
                 </article>)}
+            </div>}
+
+            {SUPPORTED_TTS_PROVIDERS.has(selectedProvider.id) && <div className="trust5-inline">
+                <button type="button" className="secondary" onClick={testVoice} disabled={testVoiceBusy}>{testVoiceBusy ? "Testing voice…" : "Test selected voice"}</button>
+                <small>Cloud tests send a short sample and may use provider credits.</small>
             </div>}
             {selectedProvider.id === "browser" && <p className="trust5-footnote">Browser speech is free, local to Chrome and needs no API key or network permission.</p>}
             {selectedProvider.id === "openai" && <>
