@@ -6,6 +6,7 @@ const path = require("node:path");
 const { execFile: execFileDefault } = require("node:child_process");
 const { promisify } = require("node:util");
 const execFilePromise = promisify(execFileDefault);
+const { scanStorage } = require("./systemInventory");
 
 const KNOWN_COMMANDS = [
     ["node", "Node.js"], ["npm", "npm"], ["python", "Python"], ["python3", "Python 3"],
