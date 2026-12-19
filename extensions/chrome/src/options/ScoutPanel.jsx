@@ -164,6 +164,7 @@ export default function ScoutPanel({ onAddProvider = () => {}, hasActiveModel = 
     };
 
     const addLiveProvider = async (provider) => {
+        const endpointCheck = endpointChecks[provider.id];
         await addProvider({
             id: provider.id,
             name: provider.name,
@@ -171,6 +172,7 @@ export default function ScoutPanel({ onAddProvider = () => {}, hasActiveModel = 
             model: provider.models?.[0] || "custom-model",
             models: provider.models || [],
             protocol: "openai-compatible",
+            requiresKey: endpointCheck?.status === "online" ? false : true,
             tags: [],
             keyUrl: provider.signupUrl,
         });
