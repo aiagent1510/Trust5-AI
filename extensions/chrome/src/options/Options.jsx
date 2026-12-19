@@ -14,6 +14,7 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { requestCurrentTabSiteAccess } from "../services/work/sitePermissionClient";
 
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
@@ -136,6 +137,7 @@ export default function Options() {
     const [historyQuery, setHistoryQuery] = useState("");
     const [historyResults, setHistoryResults] = useState([]);
     const [siteDraft, setSiteDraft] = useState("");
+    const [siteAccessStatus, setSiteAccessStatus] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [modelProfiles, setModelProfiles] = useState([]);
     const [activeProfileId, setActiveProfileId] = useState("");
@@ -908,6 +910,19 @@ export default function Options() {
         catch (error) { setStatus("Could not remove prompt: " + error.message); }
     };
 
+    const grantCurrentSiteAccess = async () => {
+        setBusy(true);
+        setSiteAccessStatus("Requesting Chrome permission for the active website…");
+        try {
+            const result = await requestCurrentTabSiteAccess();
+            setSiteAccessStatus("Chrome granted access to " + result.host + ". Trust5 has injected its page controls into the active tab.");
+        } catch (error) {
+            setSiteAccessStatus("Site access not granted · " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const addAllowedSite = () => {
         const raw = siteDraft.trim();
         if (!raw) return;
@@ -1237,9 +1252,11 @@ export default function Options() {
                 </section>
                 <section id="site-permissions" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Site permissions</h2><p>Choose where the browser agent may interact. Page reading and clicks remain subject to the existing per-action approval rules.</p></div></div>
-                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website</label>
+                    <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website after I grant Chrome access</label>
                     <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode === "allowlist"} onChange={() => update("sitePermissionMode", "allowlist")} /> Only work on websites I allow</label>
-                    <p className="trust5-footnote">This allowlist blocks Browser Agent actions on unlisted domains and includes subdomains. It is an application-level safeguard, not a Chrome permission boundary: the current extension still requests broad site access for its existing browser controller. You can further restrict Trust5 in Chrome's extension site-access controls, but some browser features may then stop working.</p>
+                    <p className="trust5-footnote">Chrome site access is now optional and requested one origin at a time. Use the button below while the website you want to use is the active tab. Chrome match patterns do not distinguish ports, so a grant covers that host on all ports. The optional allowlist adds a second Trust5-level restriction.</p>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={grantCurrentSiteAccess} disabled={busy}>＋ Grant access to active website</button></div>
+                    {siteAccessStatus && <p className="trust5-footnote" role="status">{siteAccessStatus}</p>}
                     <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
                     <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
                 </section>
