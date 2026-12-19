@@ -6,7 +6,7 @@ import { getGoal, setGoal } from "../services/goal/goalStore";
 import { listMemories, addMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
 import { listMcpTools, validateMcpUrl } from "../services/work/mcpClient";
-import { listConnectors, addConnector, removeConnector, checkConnector } from "../services/connectors/connectorStore";
+import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
 import growthInsights from "../services/work/growthInsights.cjs";
 import chatHistory from "../services/work/chatHistory.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
@@ -33,6 +33,9 @@ function readUserData(key, fallback) {
 function writeUserData(key, value) {
     return storageManager.setValue(C.UserData, key, value);
 }
+function readSecretData(key, fallback) {
+    return storageManager.getValue(C.ApiKeys, key).then((value) => value ?? fallback);
+}
 
 export default function PlatformWorkspacePanel() {
     const [section, setSection] = useState("projects");
@@ -57,6 +60,7 @@ export default function PlatformWorkspacePanel() {
     const [reminderTitle, setReminderTitle] = useState("");
     const [reminderWhen, setReminderWhen] = useState("");
     const [mcpServers, setMcpServers] = useState([]);
+    const [mcpTokens, setMcpTokens] = useState({});
     const [mcpName, setMcpName] = useState("");
     const [mcpUrl, setMcpUrl] = useState("");
     const [mcpToken, setMcpToken] = useState("");
@@ -75,15 +79,15 @@ export default function PlatformWorkspacePanel() {
     const [capabilityProvider, setCapabilityProvider] = useState("openai");
 
     const refresh = async () => {
-        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows] = await Promise.all([
+        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap] = await Promise.all([
             listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
             listScheduledReminders().catch(() => []), readUserData("userAgents", []), readUserData("userSkills", []),
-            readUserData("userWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []),
+            readUserData("userWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}),
         ]);
         setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
         setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
         setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
-        setConnectors(Array.isArray(connectorRows) ? connectorRows : []);
+        setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {});
     };
 
     useEffect(() => { refresh().catch((error) => setStatus(error.message)); }, []);
@@ -138,12 +142,17 @@ export default function PlatformWorkspacePanel() {
     const addMcpServer = () => run("Adding MCP server", async () => {
         const url = validateMcpUrl(mcpUrl);
         if (!mcpName.trim()) throw new Error("Enter a server name.");
-        const next = [...mcpServers.filter((item) => item.url !== url), { id: crypto.randomUUID(), name: mcpName.trim(), url, token: mcpToken.trim() }];
-        await writeUserData("mcpServers", next); setMcpServers(next); setMcpName(""); setMcpUrl(""); setMcpToken("");
+        const id = crypto.randomUUID();
+        const next = [...mcpServers.filter((item) => item.url !== url), { id, name: mcpName.trim(), url }];
+        const nextTokens = { ...mcpTokens };
+        if (mcpToken.trim()) nextTokens[id] = mcpToken.trim();
+        await writeUserData("mcpServers", next);
+        await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+        setMcpServers(next); setMcpTokens(nextTokens); setMcpName(""); setMcpUrl(""); setMcpToken("");
     });
     const discoverMcpTools = async (server) => {
         setBusy(true); setStatus("Connecting to " + server.name + "…");
-        try { const result = await listMcpTools(server); setMcpResults((current) => ({ ...current, [server.id]: result.tools || result })); setStatus("MCP tools loaded for " + server.name + "."); }
+        try { const result = await listMcpTools({ ...server, token: mcpTokens[server.id] || "" }); setMcpResults((current) => ({ ...current, [server.id]: result.tools || result })); setStatus("MCP tools loaded for " + server.name + "."); }
         catch (error) { setStatus("MCP discovery failed: " + error.message); }
         finally { setBusy(false); }
     };
@@ -172,7 +181,6 @@ export default function PlatformWorkspacePanel() {
         finally { setBusy(false); }
     };
     const deleteOldChats = () => {
-        const keys = getChatKeysOlderThan(Object.fromEntries([]), Number(retentionDays));
         chrome.storage.local.get(null, (storage) => {
             const targets = getChatKeysOlderThan(storage, Number(retentionDays));
             if (!targets.length) { setStatus("No conversations are older than " + retentionDays + " days."); return; }
@@ -210,7 +218,7 @@ export default function PlatformWorkspacePanel() {
 
         {section === "reminders" && <section className="trust5-platform-card"><h3>Scheduled reminders</h3><p>Reminders are scheduled locally by Chrome alarms. They do not run external actions by themselves.</p><div className="trust5-platform-form"><label>Reminder title<input value={reminderTitle} onChange={(e) => setReminderTitle(e.target.value)} placeholder="Review the project plan" /></label><label>When<input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></label><button onClick={createReminder} disabled={busy}>Schedule reminder</button></div><div className="trust5-platform-list">{reminders.map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{new Date(item.when).toLocaleString()} · {item.repeat || "once"}</small></div><button className="danger" onClick={() => run("Deleting reminder", () => deleteScheduledReminder(item.id))}>Delete</button></article>)}{!reminders.length && <p className="empty">No reminders scheduled.</p>}</div></section>}
 
-        {section === "mcp" && <section className="trust5-platform-card"><h3>MCP tool servers</h3><p>Register an MCP server and inspect its advertised tools. Trust5 does not execute tools during discovery; tool calls must be explicitly approved in a conversation.</p><div className="trust5-platform-form"><label>Server name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="My MCP server" /></label><label>HTTPS server URL<input value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://example.com/mcp" /></label><label>Bearer token (optional)<input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Token is stored in this Chrome profile" /></label><button onClick={addMcpServer} disabled={busy}>Add MCP server</button></div><div className="trust5-platform-list">{mcpServers.map((server) => <article key={server.id}><div><strong>{server.name}</strong><small>{server.url}</small>{(mcpResults[server.id] || []).map((tool) => <small key={tool.name}>• {tool.name} — {tool.description || "No description"}</small>)}</div><div className="actions"><button className="secondary" onClick={() => discoverMcpTools(server)} disabled={busy}>Discover tools</button><button className="danger" onClick={() => run("Removing MCP server", async () => { const next = mcpServers.filter((x) => x.id !== server.id); await writeUserData("mcpServers", next); setMcpServers(next); })}>Remove</button></div></article>)}{!mcpServers.length && <p className="empty">No MCP servers configured.</p>}</div></section>}
+        {section === "mcp" && <section className="trust5-platform-card"><h3>MCP tool servers</h3><p>Register an MCP server and inspect its advertised tools. Trust5 does not execute tools during discovery; tool calls must be explicitly approved in a conversation.</p><div className="trust5-platform-form"><label>Server name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="My MCP server" /></label><label>HTTPS server URL<input value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://example.com/mcp" /></label><label>Bearer token (optional)<input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored in encrypted API-key storage" /></label><button onClick={addMcpServer} disabled={busy}>Add MCP server</button></div><div className="trust5-platform-list">{mcpServers.map((server) => <article key={server.id}><div><strong>{server.name}</strong><small>{server.url}</small>{(mcpResults[server.id] || []).map((tool) => <small key={tool.name}>• {tool.name} — {tool.description || "No description"}</small>)}</div><div className="actions"><button className="secondary" onClick={() => discoverMcpTools(server)} disabled={busy}>Discover tools</button><button className="danger" onClick={() => run("Removing MCP server", async () => { const next = mcpServers.filter((x) => x.id !== server.id); const tokens = { ...mcpTokens }; delete tokens[server.id]; await writeUserData("mcpServers", next); await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokens); setMcpServers(next); setMcpTokens(tokens); })}>Remove</button></div></article>)}{!mcpServers.length && <p className="empty">No MCP servers configured.</p>}</div></section>}
 
         {section === "discovery" && <section className="trust5-platform-grid">
             <div className="trust5-platform-card"><h3>OpenAPI provider discovery</h3><p>Inspect an OpenAPI 3 JSON specification and identify supported OpenAI-compatible endpoints. This does not save or activate the provider automatically.</p><label>Specification URL<input value={apiSpecUrl} onChange={(e) => setApiSpecUrl(e.target.value)} placeholder="https://provider.example/openapi.json" /></label><button onClick={discoverOpenApi} disabled={busy || !apiSpecUrl.trim()}>Analyse API specification</button>{apiResult && <pre className="trust5-platform-result">{JSON.stringify(apiResult, null, 2)}</pre>}</div>
@@ -222,6 +230,6 @@ export default function PlatformWorkspacePanel() {
 
         {section === "growth" && <section className="trust5-platform-card"><h3>Growth journal</h3><p>Private local summary based on your saved Trust5 conversation metadata. No conversation text is uploaded.</p>{growth ? <div className="trust5-growth-stats"><div><strong>{growth.sessionCount}</strong><small>Conversations</small></div><div><strong>{growth.userMessageCount}</strong><small>Your messages</small></div><div><strong>{growth.activeDayCount}</strong><small>Active days / year</small></div><div><strong>{growth.streakDays}</strong><small>Current streak</small></div></div> : <p className="empty">Open this section to calculate your local activity summary.</p>}</section>}
 
-        {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector({ name: connectorName.trim(), url: connectorUrl.trim() }); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", () => checkConnector(item.id))}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
+        {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector(connectorName.trim(), connectorUrl.trim()); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", () => checkAndMarkConnector(item.id))}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
     </div>;
 }
