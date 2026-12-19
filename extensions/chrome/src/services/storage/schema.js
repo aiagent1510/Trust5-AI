@@ -96,6 +96,7 @@ export const STORAGE_SCHEMA = {
         liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
         companionBaseUrl: { description: "Local Windows Companion address", defaultValue: "http://127.0.0.1:43127", sensitive: false },
+        updateChannel: { description: "Trust5 release channel (stable or beta)", defaultValue: "stable", sensitive: false },
         memoryEnabled: { description: "Include explicitly saved local memories in assistant answers", defaultValue: false, sensitive: false },
         agentMaxSteps: {
             description: "Maximum browser-agent steps per task (runaway-task safety limit)",

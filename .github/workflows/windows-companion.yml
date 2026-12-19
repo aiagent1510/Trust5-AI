@@ -1,0 +1,27 @@
+name: Trust5 Windows Companion
+on:
+  push:
+    branches: [trust5/platform-next, trust5/updates-companion-scan]
+    paths: ['tools/trust5-companion/**', '.github/workflows/windows-companion.yml']
+  pull_request:
+    paths: ['tools/trust5-companion/**', '.github/workflows/windows-companion.yml']
+  workflow_dispatch:
+jobs:
+  companion:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Run Companion tests
+        working-directory: tools/trust5-companion
+        run: npm test -- --test-reporter=spec
+      - name: Parse and validate PowerShell updater
+        shell: pwsh
+        run: ./tools/trust5-companion/tests/windows-update-validation.ps1
+      - name: Test successful update and forced mid-install rollback
+        shell: pwsh
+        run: ./tools/trust5-companion/tests/windows-update-transaction.ps1
+      - name: Test real Windows scheduled-task update and rollback
+        shell: pwsh
+        run: ./tools/trust5-companion/tests/windows-update-scheduled-task.ps1

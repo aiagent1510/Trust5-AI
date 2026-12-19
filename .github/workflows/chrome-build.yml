@@ -2,7 +2,7 @@ name: Chrome extension build
 
 on:
   push:
-    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next"]
+    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next", "trust5/updates-companion-scan"]
   pull_request:
     branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next"]
   workflow_dispatch:
