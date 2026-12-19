@@ -56,3 +56,17 @@
 @media (max-width: 360px) {
     .intro-prompt-suggestions { grid-template-columns: 1fr; }
 }
+
+.chat-app .intro-title h1 { color:#f4f7fa; font-size:25px; letter-spacing:-.7px; }
+.chat-app .intro-title > p { color:#9eacba; font-size:13px; }
+.chat-app .intro-prompt-card {
+  padding:12px 13px; border:1px solid #34485b; border-radius:12px;
+  background:rgba(25,39,53,.92); color:#e8eef4;
+  box-shadow:0 6px 18px rgba(0,0,0,.12); transition:transform .15s,border-color .15s,background .15s;
+}
+.chat-app .intro-prompt-card:hover {
+  transform:translateY(-1px); border-color:#b86b3e; background:#223345;
+}
+.chat-app .intro-prompt-card strong { color:#f5f7fa; font-size:12px; }
+.chat-app .intro-prompt-card span { color:#9eacba; font-size:11px; }
+.chat-app .intro-prompt-card:focus-visible { outline:2px solid #f28a4a; outline-offset:3px; }
