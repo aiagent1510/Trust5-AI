@@ -18,6 +18,7 @@ import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/kn
 import { searchMemories } from "../services/memory/memoryStore";
 import chatRequestUtils from "../services/ai/chatRequestUtils.cjs";
 import chatHistoryUtils from "../services/storage/chatHistoryUtils.cjs";
+import { checkPairedCompanionUpdate, applyPairedCompanionUpdate } from "../services/work/companionClient";
 
 const { shouldAcceptChatMessage } = chatRequestUtils;
 const { normalizeChatHistory } = chatHistoryUtils;
@@ -29,6 +30,9 @@ const ChatApp = () => {
     const [trust5UpdateAvailable, setTrust5UpdateAvailable] = useState(false);
     const [trust5UpdateVersion, setTrust5UpdateVersion] = useState("");
     const [trust5UpdateStatus, setTrust5UpdateStatus] = useState("");
+    const [companionUpdateAvailable, setCompanionUpdateAvailable] = useState(false);
+    const [companionUpdateVersion, setCompanionUpdateVersion] = useState("");
+    const [companionUpdateStatus, setCompanionUpdateStatus] = useState("");
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -198,22 +202,48 @@ const ChatApp = () => {
                 setTrust5UpdateVersion(result.version || "");
                 setTrust5UpdateStatus("Chrome found an update" + (result.version ? " (version " + result.version + ")" : "") + " and is preparing it. The restart button will appear when the download is ready.");
             } else if (result?.status === "no_update") {
-                setTrust5UpdateStatus("Trust5 is up to date.");
+                setTrust5UpdateStatus("Chrome extension is up to date.");
             } else if (result?.status === "throttled") {
                 setTrust5UpdateStatus("Chrome recently checked for updates. Try again later.");
             } else {
-                setTrust5UpdateStatus(result?.message || "Chrome manages updates for this Trust5 installation.");
+                setTrust5UpdateStatus(result?.message || "Chrome manages extension updates for this Trust5 installation.");
             }
+        });
+        checkPairedCompanionUpdate().then((update) => {
+            setCompanionUpdateAvailable(!!update?.updateAvailable);
+            setCompanionUpdateVersion(update?.latestVersion || "");
+            setCompanionUpdateStatus(update?.updateAvailable
+                ? "Windows Companion " + update.latestVersion + " is ready to install."
+                : "Windows Companion is up to date (version " + (update?.currentVersion || "unknown") + ").");
+        }).catch(() => {
+            // An unpaired or offline Companion must not block Chrome extension updates.
+            setCompanionUpdateAvailable(false);
+            setCompanionUpdateVersion("");
+            setCompanionUpdateStatus("");
         });
     };
 
-    const applyTrust5Update = () => {
-        setTrust5UpdateStatus("Restarting Trust5 to finish the update…");
-        chrome.runtime.sendMessage({ type: "TRUST5_APPLY_UPDATE" }, (result) => {
-            if (chrome.runtime.lastError || result?.status !== "restarting") {
-                setTrust5UpdateStatus(result?.message || chrome.runtime.lastError?.message || "The update is not ready yet.");
+    const applyTrust5Update = async () => {
+        if (companionUpdateAvailable) {
+            setCompanionUpdateStatus("Downloading and verifying the Windows Companion update…");
+            try {
+                const result = await applyPairedCompanionUpdate();
+                if (result?.accepted) {
+                    setCompanionUpdateAvailable(false);
+                    setCompanionUpdateStatus("Windows Companion update " + result.targetVersion + " is installing. Trust5 will reconnect when the service restarts.");
+                }
+            } catch (error) {
+                setCompanionUpdateStatus("Windows Companion update failed: " + error.message);
             }
-        });
+        }
+        if (trust5UpdateAvailable) {
+            setTrust5UpdateStatus("Restarting Trust5 to finish the Chrome extension update…");
+            chrome.runtime.sendMessage({ type: "TRUST5_APPLY_UPDATE" }, (result) => {
+                if (chrome.runtime.lastError || result?.status !== "restarting") {
+                    setTrust5UpdateStatus(result?.message || chrome.runtime.lastError?.message || "The Chrome update is not ready yet.");
+                }
+            });
+        }
     };
 
     useEffect(() => {
@@ -574,13 +604,13 @@ const ChatApp = () => {
                 </div>
             </div>
 
-            {(trust5UpdateAvailable || trust5UpdateStatus) && (
+            {(trust5UpdateAvailable || trust5UpdateStatus || companionUpdateAvailable || companionUpdateStatus) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
                     <div className="trust5-update-copy">
-                        <strong>{trust5UpdateAvailable ? "Trust5 update ready" : "Trust5 updates"}</strong>
-                        <span>{trust5UpdateStatus || (trust5UpdateVersion ? "Version " + trust5UpdateVersion + " is ready." : "A new version is ready.")}</span>
+                        <strong>{trust5UpdateAvailable || companionUpdateAvailable ? "Trust5 update ready" : "Trust5 updates"}</strong>
+                        <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || (trust5UpdateVersion || companionUpdateVersion ? "New version available." : "Check for updates.")}</span>
                     </div>
-                    {trust5UpdateAvailable ? (
+                    {trust5UpdateAvailable || companionUpdateAvailable ? (
                         <button type="button" onClick={applyTrust5Update}>Update &amp; restart</button>
                     ) : (
                         <button type="button" className="trust5-update-check" onClick={checkTrust5Updates}>Check now</button>
