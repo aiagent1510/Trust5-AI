@@ -267,7 +267,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
 export async function testModelProfile(profile, apiKeyOverride = "") {
     const selected = normalizeModelProfile(profile);
     const keyName = apiKeyNameForProvider(selected.provider);
-    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName, selected.id) : "") || "").trim();
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName, selected.id, selected.provider) : "") || "").trim();
     const prompt = "Reply with exactly: TRUST5_OK";
     let reply = "";
 
@@ -545,7 +545,7 @@ async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const hasKey = keyName ? Boolean(await apiKey(keyName, activeProfileIdForProvider(settings, provider))) : false;
+        const hasKey = keyName ? Boolean(await apiKey(keyName, activeProfileIdForProvider(settings, provider), provider)) : false;
         if (providerRequiresApiKey(provider) && !hasKey) return false;
         if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
@@ -564,13 +564,13 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         body = { model: settings.model, messages: history.map(imagesForOllama), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const key = keyName ? await apiKey(keyName, activeProfileIdForProvider(settings, provider)) : "";
+        const key = keyName ? await apiKey(keyName, activeProfileIdForProvider(settings, provider), provider) : "";
         if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
         url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
         body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
-        const key = await apiKey("anthropic", activeProfileIdForProvider(settings, provider));
+        const key = await apiKey("anthropic", activeProfileIdForProvider(settings, provider), provider);
         if (!key) throw new Error("No Anthropic API key is configured.");
         url = "https://api.anthropic.com/v1/messages";
         headers["x-api-key"] = key;
@@ -582,7 +582,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
             messages: history.filter((m) => m.role !== "system").map(imagesForAnthropic), stream: true,
         };
     } else if (provider === "gemini") {
-        const key = await apiKey("gemini", activeProfileIdForProvider(settings, provider));
+        const key = await apiKey("gemini", activeProfileIdForProvider(settings, provider), provider);
         if (!key) throw new Error("No Gemini API key is configured.");
         const model = settings.geminiModel;
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
