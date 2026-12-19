@@ -240,3 +240,33 @@ export async function scanPairedCompanionSystem() {
     if (!result.scan || result.scan.schemaVersion !== 1) throw new Error("Companion returned an unsupported system scan result.");
     return result.scan;
 }
+
+export async function listCompanionNetworkMachines() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/network/machines");
+    return Array.isArray(result.machines) ? result.machines : [];
+}
+export async function discoverCompanionNetwork(cidr) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/network/discover", { method: "POST", body: JSON.stringify({ cidr }) });
+    return result.discovery;
+}
+export async function addCompanionSshMachine(machine) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/network/machines/ssh", { method: "POST", body: JSON.stringify(machine) });
+    return result.machine;
+}
+export async function addCompanionNetworkMachine(machine) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/network/machines/companion", { method: "POST", body: JSON.stringify(machine) });
+    return result.machine;
+}
+export async function scanCompanionNetworkMachine(id, companionToken = "") {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/network/machines/" + encodeURIComponent(id) + "/scan", { method: "POST", body: JSON.stringify({ companionToken }) });
+}
+export async function removeCompanionNetworkMachine(id) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/network/machines/" + encodeURIComponent(id), { method: "DELETE" });
+    return !!result.removed;
+}

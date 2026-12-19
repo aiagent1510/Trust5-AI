@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import ScoutPanel from "./ScoutPanel";
 import SystemScannerPanel from "./SystemScannerPanel";
+import NetworkScannerPanel from "./NetworkScannerPanel";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
@@ -580,14 +581,16 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "system" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("system")}>System Scanner</button>
+                    <button type="button" className={activeSettingsSection === "network" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("network")}>Network Scanner</button>
                     <button type="button" className={activeSettingsSection === "voice" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("voice")}>Voice & Memory</button>
                     <button type="button" className={activeSettingsSection === "backup" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("backup")}>Backup & Restore</button>
                 </nav>
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : activeSettingsSection === "network" ? "Network Scanner" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : activeSettingsSection === "network" ? "Discover and scan explicitly authorised PCs and laptops using SSH or Trust5 Companion." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "system" && <SystemScannerPanel />}
+                {activeSettingsSection === "network" && <NetworkScannerPanel />}
                 {activeSettingsSection === "scout" && <ScoutPanel onAddProvider={addCatalogProvider} hasActiveModel={!!activeProfile} activeModelName={activeProfile?.name || ""} />}
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
