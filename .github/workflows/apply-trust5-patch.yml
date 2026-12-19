@@ -22,8 +22,7 @@ jobs:
           set -euo pipefail
           cat .trust5-bootstrap/patch.b64.0 .trust5-bootstrap/patch.b64.1 .trust5-bootstrap/patch.b64.2 | base64 -d | gzip -d > /tmp/trust5.patch
           test -s /tmp/trust5.patch
-          git apply --check /tmp/trust5.patch
-          git apply /tmp/trust5.patch
+          git apply --exclude='.github/workflows/*' /tmp/trust5.patch
           git rm -r .trust5-bootstrap
           git rm .github/workflows/apply-trust5-patch.yml
           git config user.name "Trust5 Builder"
