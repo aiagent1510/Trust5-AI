@@ -12,6 +12,7 @@ const secretVaultModule = require("./secretVault");
 const agentAdapters = require("./agentAdapters");
 const recoveryEngineModule = require("./recoveryEngine");
 const recoveryJournalModule = require("./recoveryJournal");
+const projectStoreModule = require("./projectStore");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -40,6 +41,7 @@ function createServer(options = {}) {
     const systemInventory = options.systemInventory || systemInventoryModule;
     const secretVault = options.secretVault || secretVaultModule.createSecretVault();
     const recoveryJournal = options.recoveryJournal || recoveryJournalModule.createRecoveryJournal();
+    const projects = options.projectStore || projectStoreModule.createProjectStore();
     const recoveryEngine = options.recoveryEngine || recoveryEngineModule.createRecoveryEngine({
         checks: [
             { id: "companion-task-store", name: "Companion task store", run: async () => { await store.listTasks(); return { ok: true, detail: "Task store is responding." }; } },
@@ -111,11 +113,30 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault", "agent-adapter-catalog", "diagnostics-and-recovery"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault", "agent-adapter-catalog", "diagnostics-and-recovery", "shared-project-memory"],
                 }, origin);
             }
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
+
+            if (req.method === "GET" && requestPath === "/v1/projects") {
+                return send(res, 200, { projects: projects.list() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/projects") {
+                return send(res, 201, { project: projects.create(await readBody(req)) }, origin);
+            }
+            const projectMatch = requestPath.match(/^\/v1\/projects\/([^/]+)$/);
+            if (projectMatch && req.method === "GET") {
+                const project = projects.get(decodeURIComponent(projectMatch[1]));
+                return project ? send(res, 200, { project }, origin) : send(res, 404, { error: "project_not_found" }, origin);
+            }
+            if (projectMatch && req.method === "POST") {
+                return send(res, 200, { project: projects.update(decodeURIComponent(projectMatch[1]), await readBody(req)) }, origin);
+            }
+            const projectEventMatch = requestPath.match(/^\/v1\/projects\/([^/]+)\/events$/);
+            if (projectEventMatch && req.method === "POST") {
+                return send(res, 201, { event: projects.addEvent(decodeURIComponent(projectEventMatch[1]), await readBody(req)) }, origin);
+            }
 
             if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
                 return send(res, 200, { agents: agentAdapters.listAdapters() }, origin);
