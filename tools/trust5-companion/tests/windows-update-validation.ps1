@@ -149,7 +149,7 @@ server.listen(0,'127.0.0.1',()=>fs.writeFileSync(portFile,String(server.address(
  Set-Installed '0.1.0' $true
  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
  $portUntil=(Get-Date).AddSeconds(10)
- do { $listener=Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue; if(-not $listener){break;};} Start-Sleep -Milliseconds 300 } while((Get-Date)-lt $portUntil)
+ do { $listener=Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue; if(-not $listener){break}; Start-Sleep -Milliseconds 300 } while((Get-Date)-lt $portUntil)
  Start-ScheduledTask -TaskName $taskName
  if(-not (Wait-Health 15)){throw 'Baseline Companion task did not become healthy before rollback test.'}
  $broken=Build-Release '9.9.6' $false 'broken'
