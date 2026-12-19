@@ -375,7 +375,7 @@ export default function Options() {
         check();
         const timer = setInterval(check, 6 * 60 * 60 * 1000);
         return () => { cancelled = true; clearInterval(timer); };
-    }, [keys.companion_token, settings.companionBaseUrl]);
+    }, [keys.companion_token, settings.companionBaseUrl, settings.updateChannel]);
     useEffect(() => {
         if (!(keys.companion_token || "").trim()) return undefined;
         const token = keys.companion_token.trim();
