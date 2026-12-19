@@ -55,6 +55,32 @@ export async function stopAllCompanionTasks(baseUrl, token) {
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
 }
 
+
+export async function listCompanionProjects(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/projects");
+    return Array.isArray(result.projects) ? result.projects : [];
+}
+
+export async function createCompanionProject(baseUrl, token, project) {
+    const result = await request(baseUrl, token, "/v1/projects", { method: "POST", body: JSON.stringify(project) });
+    return result.project || null;
+}
+
+export async function getCompanionProject(baseUrl, token, projectId) {
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId));
+    return result.project || null;
+}
+
+export async function updateCompanionProject(baseUrl, token, projectId, patch) {
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId), { method: "POST", body: JSON.stringify(patch) });
+    return result.project || null;
+}
+
+export async function addCompanionProjectEvent(baseUrl, token, projectId, event) {
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId) + "/events", { method: "POST", body: JSON.stringify(event) });
+    return result.event || null;
+}
+
 export async function listCompanionAgentAdapters(baseUrl, token) {
     const result = await request(baseUrl, token, "/v1/agents/catalog");
     return Array.isArray(result.agents) ? result.agents : [];
