@@ -1,13 +1,22 @@
 
 let trust5UpdateReady = false;
 let trust5UpdateVersion = "";
+let trust5UpdateEventObserved = false;
 
-chrome.storage.local.get(["trust5.updateReady", "trust5.updateVersion"], (stored) => {
-    trust5UpdateReady = stored["trust5.updateReady"] === true;
-    trust5UpdateVersion = stored["trust5.updateVersion"] || "";
+// Wait for persisted readiness before answering a check. This prevents a fast
+// panel-open message racing the asynchronous storage read on service-worker start.
+const trust5UpdateStateReady = new Promise((resolve) => {
+    chrome.storage.local.get(["trust5.updateReady", "trust5.updateVersion"], (stored) => {
+        if (!trust5UpdateEventObserved) {
+            trust5UpdateReady = stored["trust5.updateReady"] === true;
+            trust5UpdateVersion = stored["trust5.updateVersion"] || "";
+        }
+        resolve();
+    });
 });
 
 chrome.runtime.onUpdateAvailable.addListener((details) => {
+    trust5UpdateEventObserved = true;
     trust5UpdateReady = true;
     trust5UpdateVersion = details?.version || "";
     chrome.storage.local.set({ "trust5.updateReady": true, "trust5.updateVersion": trust5UpdateVersion });
@@ -16,25 +25,27 @@ chrome.runtime.onUpdateAvailable.addListener((details) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "TRUST5_CHECK_FOR_UPDATES") {
-        if (trust5UpdateReady) {
-            sendResponse({ status: "update_ready", version: trust5UpdateVersion });
-            return false;
-        }
-        if (typeof chrome.runtime.requestUpdateCheck !== "function") {
-            sendResponse({ status: "unsupported", message: "Chrome manages updates for this installation." });
-            return false;
-        }
-        chrome.runtime.requestUpdateCheck((status, details) => {
-            if (chrome.runtime.lastError) {
-                sendResponse({ status: "error", message: chrome.runtime.lastError.message });
+        trust5UpdateStateReady.then(() => {
+            if (trust5UpdateReady) {
+                sendResponse({ status: "update_ready", version: trust5UpdateVersion });
                 return;
             }
-            if (status === "update_available") {
-                sendResponse({ status, version: details?.version || "" });
+            if (typeof chrome.runtime.requestUpdateCheck !== "function") {
+                sendResponse({ status: "unsupported", message: "Chrome manages updates for this installation." });
                 return;
             }
-            sendResponse({ status });
-        });
+            chrome.runtime.requestUpdateCheck((status, details) => {
+                if (chrome.runtime.lastError) {
+                    sendResponse({ status: "error", message: chrome.runtime.lastError.message });
+                    return;
+                }
+                if (status === "update_available") {
+                    sendResponse({ status, version: details?.version || "" });
+                    return;
+                }
+                sendResponse({ status });
+            });
+        }).catch(() => sendResponse({ status: "error", message: "Could not read update state." }));
         return true;
     }
     if (message?.type === "TRUST5_APPLY_UPDATE") {
