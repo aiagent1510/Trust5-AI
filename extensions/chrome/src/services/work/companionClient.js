@@ -320,7 +320,7 @@ export async function runCompanionAgUiAgent(endpoint, input, options = {}) {
     const response = await fetch(normalizeBaseUrl(baseUrl) + "/v1/agents/ag-ui/run", {
         method: "POST",
         headers: { Accept: "text/event-stream", Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint, secretName: options.secretName || null, input }),
+        body: JSON.stringify({ endpoint, name: options.name || "External AG-UI agent", secretName: options.secretName || null, input }),
         signal: options.signal,
         cache: "no-store",
     });
