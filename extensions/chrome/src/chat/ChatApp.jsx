@@ -6,6 +6,8 @@ import ActionMessage from "./ActionMessage";
 import Loader from "./Loader";
 import ChatBox from "./ChatBox";
 import "./ChatApp.css";
+
+const { getModelProfileDefaults } = modelProfileUtils;
 import CopilotDoneMessage from "./CopilotDoneMessage";
 import CopilotWaitMessage from "./CopilotWaitMessage";
 import { mapActionToTitle } from "../utils/actionResponseHandler";
@@ -13,6 +15,7 @@ import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
 import { hasOriginAccess, requestCurrentTabSiteAccess } from "../services/work/sitePermissionClient";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import voiceUtils from "../services/voice/voiceUtils.cjs";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
@@ -48,6 +51,7 @@ const ChatApp = () => {
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeModelLabel, setActiveModelLabel] = useState("Loading model…");
+    const [activeProviderEndpoint, setActiveProviderEndpoint] = useState("");
     const messagesEndRef = useRef(null);
     const messagesRef = useRef([]);
     const activeTabIdRef = useRef(null);
@@ -184,7 +188,12 @@ const ChatApp = () => {
                 const model = settings.activeModelName || settings.model ||
                     settings.openaiModel || settings.anthropicModel || settings.geminiModel || "model not selected";
                 const profile = settings.activeModelProfileName;
-                if (!disposed) setActiveModelLabel(profile ? profile + " · " + model : settings.provider + " · " + model);
+                const activeProfile = (settings.modelProfiles || []).find((item) => item.id === settings.activeModelProfileId);
+                const endpoint = activeProfile?.baseUrl || settings.ollamaBaseUrl || settings.openaiBaseUrl || getModelProfileDefaults(settings.provider || activeProfile?.provider || "ollama").baseUrl || "";
+                if (!disposed) {
+                    setActiveModelLabel(profile ? profile + " · " + model : settings.provider + " · " + model);
+                    setActiveProviderEndpoint(endpoint);
+                }
             } catch (error) {
                 if (!disposed) setActiveModelLabel("Model settings unavailable");
                 console.warn("[Trust5] Could not read active model profile:", error);
@@ -591,6 +600,23 @@ const ChatApp = () => {
         setIsOperating(true);
         isOperatingRef.current = true;
 
+        try {
+            if (isAssistantMode && activeProviderEndpoint) {
+                // The send click is the user gesture for the provider's exact API origin.
+                await requestOriginAccess(activeProviderEndpoint);
+            } else if (!isAssistantMode && siteAccessSupported && !siteAccessGranted && activeTabInfo) {
+                await requestCurrentTabSiteAccess(activeTabInfo);
+                setSiteAccessGranted(true);
+                setSiteAccessStatus("Site access enabled");
+            }
+        } catch (error) {
+            const blocked = [...messagesRef.current, { type: "action", content: "Trust5 needs the relevant site permission before it can continue: " + (error?.message || "permission was not granted") }];
+            messagesRef.current = blocked;
+            setMessages(blocked);
+            setIsOperating(false);
+            isOperatingRef.current = false;
+            return;
+        }
         if (isAssistantMode) {
             await sendAssistantRequest(text, history, imageAttachment);
         } else {
