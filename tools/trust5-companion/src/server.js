@@ -14,6 +14,12 @@ const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
 const { createNetworkScanner } = require("./networkScanner");
 const { createUpdateManager } = require("./updateManager");
+const { createSecretVault } = require("./secretVault");
+const { createRecoveryJournal } = require("./recoveryJournal.cjs");
+const { createRecoveryEngine } = require("./recoveryEngine.cjs");
+const { createProjectStore } = require("./projectStore.cjs");
+const agentAdapters = require("./agentAdapters.cjs");
+const agUiClient = require("./agUiClient.cjs");
 const COMPANION_VERSION = require("../package.json").version;
 const HOST = process.env.TRUST5_COMPANION_BIND || "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
@@ -48,7 +54,7 @@ function send(res, status, body, origin = "", extensionId = EXTENSION_ID) {
     const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Origin" };
     if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
         headers["access-control-allow-origin"] = origin;
-        headers["access-control-allow-methods"] = "GET, POST, PUT, OPTIONS";
+        headers["access-control-allow-methods"] = "GET, POST, PUT, DELETE, OPTIONS";
         headers["access-control-allow-headers"] = "Authorization, Content-Type";
     }
     res.writeHead(status, headers);
@@ -116,6 +122,17 @@ function createServer(options = {}) {
     const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
     const networkScanner = options.networkScanner || createNetworkScanner(options.networkScanOptions);
     const updateManager = options.updateManager || createUpdateManager({ installRoot: path.join(__dirname, ".."), fetch: options.fetch });
+    const secretVault = options.secretVault || createSecretVault({ filePath: options.secretVaultFile || path.join(DATA_DIR, "secrets.dpapi") });
+    const recoveryJournal = options.recoveryJournal || createRecoveryJournal({ filePath: options.recoveryJournalFile || path.join(DATA_DIR, "recovery-journal.json") });
+    const projects = options.projectStore || createProjectStore({ filePath: options.projectStoreFile || path.join(DATA_DIR, "projects.dpapi") });
+    const recoveryEngine = options.recoveryEngine || createRecoveryEngine({
+        checks: [
+            { id: "companion-task-store", name: "Companion task store", run: async () => { await store.listTasks(); return { ok: true, detail: "Task store is responding." }; } },
+            { id: "paired-network-inventory", name: "Paired network inventory", run: async () => { await networkScanner.listMachines(); return { ok: true, detail: "Paired network inventory is responding." }; } },
+            { id: "local-system-inventory", name: "Local system inventory", run: async () => { await systemScanner.scan(); return { ok: true, detail: "Read-only system inventory is responding." }; } },
+        ],
+        journal: (event) => recoveryJournal.append(event),
+    });
     const exitOnUpdate = options.exitOnUpdate ?? (require.main === module);
     const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
         if (name === "list_workspaces") {
@@ -160,7 +177,7 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory", "shared-project-memory", "agent-adapter-catalog", "ag-ui-agent-runtime", "dpapi-secret-vault", "diagnostics-and-recovery"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
@@ -292,6 +309,96 @@ function createServer(options = {}) {
                 providerSecret = saved.apiKey || "";
                 return send(res, 200, { restored: true, hasApiKey: !!providerSecret }, origin, extensionId);
             }
+
+            // Shared project history is stored separately from the task queue.
+            if (req.url.split("?")[0] === "/v1/projects" && req.method === "GET") {
+                return send(res, 200, { projects: projects.list() }, origin, extensionId);
+            }
+            if (req.url.split("?")[0] === "/v1/projects" && req.method === "POST") {
+                return send(res, 201, { project: projects.create(await bodyJson(req)) }, origin, extensionId);
+            }
+            const projectEventMatch = /^\/v1\/projects\/([^/]+)\/events$/.exec(req.url.split("?")[0]);
+            if (projectEventMatch && req.method === "POST") {
+                return send(res, 201, { event: projects.addEvent(decodeURIComponent(projectEventMatch[1]), await bodyJson(req)) }, origin, extensionId);
+            }
+            const projectMatch = /^\/v1\/projects\/([^/]+)$/.exec(req.url.split("?")[0]);
+            if (projectMatch && req.method === "GET") {
+                const project = projects.get(decodeURIComponent(projectMatch[1]));
+                return project ? send(res, 200, { project }, origin, extensionId) : send(res, 404, { error: "project_not_found" }, origin, extensionId);
+            }
+            if (projectMatch && req.method === "POST") {
+                return send(res, 200, { project: projects.update(decodeURIComponent(projectMatch[1]), await bodyJson(req)) }, origin, extensionId);
+            }
+
+            if (req.url.split("?")[0] === "/v1/agents/catalog" && req.method === "GET") {
+                return send(res, 200, { agents: agentAdapters.listAdapters() }, origin, extensionId);
+            }
+            if (req.url.split("?")[0] === "/v1/agents/ag-ui/run" && req.method === "POST") {
+                const body = await bodyJson(req, 1024 * 1024);
+                const connection = agentAdapters.validateConnection({
+                    adapter: "openbot-agui", endpoint: body.endpoint, secretName: body.secretName, name: body.name,
+                });
+                const agentToken = connection.secretName ? secretVault.get(connection.secretName) : null;
+                if (connection.secretName && !agentToken) throw codedError("The configured agent credential was not found in the Trust5 vault.", "NOT_FOUND");
+                const controller = new AbortController();
+                res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+                res.writeHead(200, {
+                    "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
+                    "Connection": "keep-alive", "X-Content-Type-Options": "nosniff",
+                    "Access-Control-Allow-Origin": origin || "null", "Vary": "Origin",
+                });
+                try {
+                    await agUiClient.runAgUiAgent({
+                        endpoint: connection.endpoint, token: agentToken, input: body.input, signal: controller.signal,
+                        fetchImpl: options.fetch,
+                        onEvent: (event) => { if (!res.destroyed && !res.writableEnded) res.write("data: " + JSON.stringify(event) + "\\n\\n"); },
+                    });
+                    if (!res.writableEnded) res.end();
+                } catch (error) {
+                    if (!res.writableEnded && !res.destroyed) {
+                        res.write("event: error\\ndata: " + JSON.stringify({ type: "RUN_ERROR", message: error.message || "Agent run failed." }) + "\\n\\n");
+                        res.end();
+                    }
+                }
+                return;
+            }
+
+            if (req.url.split("?")[0] === "/v1/secrets" && req.method === "GET") {
+                return send(res, 200, { names: secretVault.list() }, origin, extensionId);
+            }
+            const secretMatch = /^\/v1\/secrets\/([^/]+)$/.exec(req.url.split("?")[0]);
+            if (secretMatch) {
+                const name = decodeURIComponent(secretMatch[1]);
+                if (req.method === "GET") {
+                    const value = secretVault.get(name);
+                    return value === null ? send(res, 404, { error: "secret_not_found" }, origin, extensionId) : send(res, 200, { name, value }, origin, extensionId);
+                }
+                if (req.method === "PUT") {
+                    const body = await bodyJson(req, 64 * 1024);
+                    if (!Object.prototype.hasOwnProperty.call(body, "value")) throw codedError("Secret value is required.", "VALIDATION_ERROR");
+                    secretVault.set(name, body.value);
+                    return send(res, 200, { saved: true, name }, origin, extensionId);
+                }
+                if (req.method === "DELETE") return send(res, 200, { deleted: secretVault.delete(name), name }, origin, extensionId);
+            }
+
+            if (req.url.split("?")[0] === "/v1/diagnostics/run" && req.method === "POST") {
+                return send(res, 200, { report: await recoveryEngine.runDiagnostics() }, origin, extensionId);
+            }
+            if (req.url.split("?")[0] === "/v1/repairs/plan" && req.method === "POST") {
+                const body = await bodyJson(req);
+                return send(res, 200, { repairs: recoveryEngine.planRepairs(body.reportId) }, origin, extensionId);
+            }
+            const repairMatch = /^\/v1\/repairs\/([a-z0-9_-]+)\/apply$/.exec(req.url.split("?")[0]);
+            if (repairMatch && req.method === "POST") {
+                const body = await bodyJson(req);
+                const result = await recoveryEngine.applyRepair(repairMatch[1], { approved: body.approved === true });
+                return send(res, 200, { operation: result }, origin, extensionId);
+            }
+            if (req.url.split("?")[0] === "/v1/recovery/journal" && req.method === "GET") {
+                return send(res, 200, { events: recoveryJournal.list() }, origin, extensionId);
+            }
+
             if (req.url === "/v1/tasks" && req.method === "GET") return send(res, 200, { tasks: await store.listTasks() }, origin, extensionId);
             if (req.url === "/v1/tasks" && req.method === "POST") {
                 const body = await bodyJson(req);
@@ -389,7 +496,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "UPSTREAM_FAILED" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "APPROVAL_REQUIRED" ? 409 : error.code === "UPSTREAM_FAILED" || error.code === "AGENT_HTTP_ERROR" || error.code === "AG_UI_PROTOCOL_ERROR" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
