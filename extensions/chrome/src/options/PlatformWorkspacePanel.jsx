@@ -78,6 +78,7 @@ export default function PlatformWorkspacePanel() {
     const [grantedOrigins, setGrantedOrigins] = useState([]);
     const [siteUrl, setSiteUrl] = useState("");
     const [sitePermissionStatus, setSitePermissionStatus] = useState("");
+    const [companionBaseUrl, setCompanionBaseUrl] = useState(DEFAULT_COMPANION_URL);
     const [agentCatalog, setAgentCatalog] = useState([]);
     const [agentEndpoint, setAgentEndpoint] = useState("");
     const [agentName, setAgentName] = useState("External AG-UI agent");
@@ -97,16 +98,17 @@ export default function PlatformWorkspacePanel() {
     };
 
     const refresh = async () => {
-        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows] = await Promise.all([
+        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows, companionUrl] = await Promise.all([
             listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
             listScheduledReminders().catch(() => []), readUserData("userAgents", []), readUserData("userSkills", []),
             readUserData("pinnedWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}), listCompanionAgentAdapters().catch(() => []), listCompanionRecoveryJournal().catch(() => []),
+            storageManager.getValue(C.Preferences, "companionBaseUrl").catch(() => DEFAULT_COMPANION_URL),
         ]);
         setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
         await refreshPermissions().catch(() => {});
         setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
         setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
-        setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {}); setAgentCatalog(Array.isArray(agentRowsRemote) ? agentRowsRemote : []); setRecoveryEvents(Array.isArray(journalRows) ? journalRows.slice(-30).reverse() : []);
+        setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {}); setAgentCatalog(Array.isArray(agentRowsRemote) ? agentRowsRemote : []); setRecoveryEvents(Array.isArray(journalRows) ? journalRows.slice(-30).reverse() : []); setCompanionBaseUrl(companionUrl || DEFAULT_COMPANION_URL);
     };
 
     useEffect(() => { refresh().catch((error) => setStatus(error.message)); }, []);
@@ -152,7 +154,7 @@ export default function PlatformWorkspacePanel() {
     const runExternalAgent = () => run("Running external agent", async () => {
         if (!agentEndpoint.trim()) throw new Error("Enter the external agent HTTPS endpoint.");
         if (agentSecretName.trim() && !/^agent_[A-Za-z0-9_-]{1,48}$/.test(agentSecretName.trim())) throw new Error("Secret name must start with agent_ and contain only letters, numbers, underscores or hyphens.");
-        await requestOriginAccess(DEFAULT_COMPANION_URL);
+        await requestOriginAccess(companionBaseUrl || DEFAULT_COMPANION_URL);
         if (agentSecret.trim()) await setCompanionSecret(agentSecretName.trim(), agentSecret.trim());
         const input = { threadId: crypto.randomUUID(), runId: crypto.randomUUID(), messages: [{ id: crypto.randomUUID(), role: "user", content: "Reply with a short greeting and identify your agent runtime." }] };
         const result = await runCompanionAgUiAgent(agentEndpoint.trim(), input, { secretName: agentSecretName.trim() || null, name: agentName.trim() || "External AG-UI agent" });
