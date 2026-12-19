@@ -81,6 +81,52 @@ export async function addCompanionProjectEvent(baseUrl, token, projectId, event)
     return result.event || null;
 }
 
+
+export async function runCompanionAgUiAgent(endpoint, input, options = {}) {
+    const [baseUrl, pairingToken] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
+    ]);
+    if (!pairingToken) throw new Error("Pair Trust5 with the Windows Companion before running an external agent.");
+    const response = await fetch(normalizeBaseUrl(baseUrl || DEFAULT_URL) + "/v1/agents/ag-ui/run", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + pairingToken, "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ endpoint, secretName: options.secretName || "agent_openbot", input }),
+        signal: options.signal,
+    });
+    if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        throw new Error(errorBody.error || ("Companion agent bridge returned HTTP " + response.status));
+    }
+    const reader = response.body?.getReader?.();
+    if (!reader) throw new Error("This browser does not support streaming AG-UI responses.");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const events = [];
+    const emitBlock = (block) => {
+        const data = block.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+        if (!data) return;
+        const event = JSON.parse(data);
+        if (!event || typeof event.type !== "string") throw new Error("The agent returned an invalid AG-UI event.");
+        if (events.length >= 2000) throw new Error("The agent exceeded the 2,000 event limit.");
+        events.push(event);
+        if (typeof options.onEvent === "function") options.onEvent(event);
+    };
+    while (true) {
+        const part = await reader.read();
+        buffer += decoder.decode(part.value || new Uint8Array(), { stream: !part.done });
+        let boundary;
+        while ((boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
+            const delimiter = buffer.slice(boundary).match(/^\r?\n\r?\n/)[0];
+            emitBlock(buffer.slice(0, boundary));
+            buffer = buffer.slice(boundary + delimiter.length);
+        }
+        if (part.done) break;
+    }
+    if (buffer.trim()) emitBlock(buffer);
+    return events;
+}
+
 export async function listCompanionAgentAdapters(baseUrl, token) {
     const result = await request(baseUrl, token, "/v1/agents/catalog");
     return Array.isArray(result.agents) ? result.agents : [];
