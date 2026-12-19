@@ -1,7 +1,7 @@
 name: Trust5 Windows Companion
 on:
   push:
-    branches: [trust5/platform-next, trust5/updates-companion-scan]
+    branches: [main, trust5/platform-next, trust5/updates-companion-scan]
     paths: ['tools/trust5-companion/**', '.github/workflows/windows-companion.yml']
   pull_request:
     paths: ['tools/trust5-companion/**', '.github/workflows/windows-companion.yml']

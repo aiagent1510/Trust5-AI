@@ -30,6 +30,8 @@ jobs:
         run: node --check tools/live-voice-server/server.mjs
       - name: Test Windows Companion queue
         run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: Test release manifest generator
+        run: node --test tools/release/*.test.cjs
       - name: Run regression tests
         working-directory: extensions/chrome
         run: npm test
