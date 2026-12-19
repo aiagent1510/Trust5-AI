@@ -207,10 +207,13 @@ const ChatApp = () => {
                 setTrust5UpdateVersion(result.version || "");
                 setTrust5UpdateStatus("Chrome found an update" + (result.version ? " (version " + result.version + ")" : "") + " and is preparing it. The restart button will appear when the download is ready.");
             } else if (result?.status === "no_update" || result?.status === "throttled") {
-                if (quiet) setTrust5UpdateStatus((current) => current.startsWith("Chrome found an update") ? current : "");
-                else setTrust5UpdateStatus(result.status === "no_update" ? "Chrome extension is up to date." : "Chrome recently checked for updates. Try again later.");
-            } else if (!quiet) {
-                setTrust5UpdateStatus(result?.message || "Chrome manages updates for this Trust5 installation.");
+                // No update means no notification. A previous transient check message
+                // must never leave a stale update panel visible.
+                if (!trust5UpdateAvailable) setTrust5UpdateStatus("");
+            } else if (result?.status === "unsupported" || result?.status === "error") {
+                // Chrome-managed installations may not support a manual check. Keep
+                // this quiet; only a confirmed, downloaded update deserves a banner.
+                if (!trust5UpdateAvailable) setTrust5UpdateStatus("");
             }
         });
         checkPairedCompanionUpdate().then((update) => {
@@ -616,7 +619,6 @@ const ChatApp = () => {
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
             <div className="options-button-container">
-                <button type="button" className="trust5-update-check" onClick={checkTrust5Updates} title="Check for Trust5 updates">Check updates</button>
                 <div
                     className="options-button"
                     onClick={openOptionsPage}
@@ -632,17 +634,13 @@ const ChatApp = () => {
                 </div>
             </div>
 
-            {(trust5UpdateAvailable || trust5UpdateStatus || companionUpdateAvailable || companionUpdateStatus) && (
+            {(trust5UpdateAvailable || companionUpdateAvailable) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
                     <div className="trust5-update-copy">
-                        <strong>{trust5UpdateAvailable || companionUpdateAvailable ? "Trust5 update ready" : "Trust5 updates"}</strong>
-                        <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || (trust5UpdateVersion || companionUpdateVersion ? "New version available." : "Check for updates.")}</span>
+                        <strong>Trust5 update ready</strong>
+                        <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || "A verified update is ready to install."}</span>
                     </div>
-                    {trust5UpdateAvailable || companionUpdateAvailable ? (
-                        <button type="button" onClick={applyTrust5Update}>Update &amp; restart</button>
-                    ) : (
-                        <button type="button" className="trust5-update-check" onClick={checkTrust5Updates}>Check now</button>
-                    )}
+                    <button type="button" onClick={applyTrust5Update}>Update &amp; restart</button>
                 </div>
             )}
             <div className="messages-container">
