@@ -913,7 +913,7 @@ export default function Options() {
         if (!raw) return;
         try {
             const parsed = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw);
-            if (!parsed.hostname || parsed.username || parsed.password || (parsed.pathname !== "/" && parsed.pathname !== "")) throw new Error("Enter a domain only, such as example.com.");
+            if (!parsed.hostname || parsed.username || parsed.password || parsed.port || (parsed.pathname !== "/" && parsed.pathname !== "")) throw new Error("Enter a hostname only, without a port or path, such as example.com.");
             const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
             if (!(settings.allowedSites || []).includes(host)) update("allowedSites", [...(settings.allowedSites || []), host]);
             setSiteDraft("");
