@@ -33,10 +33,11 @@ function verifyChecksum(zip, sums) {
 }
 
 function createUpdateManager(options = {}) {
-    const root = path.resolve(options.installRoot || path.join(__dirname, ".."));
-    const dataRoot = path.resolve(options.dataRoot || process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion"));
-    const fetchImpl = options.fetch || fetch;
     const platform = options.platform || process.platform;
+    const pathApi = platform === "win32" ? path.win32 : path;
+    const root = pathApi.resolve(options.installRoot || path.join(__dirname, ".."));
+    const dataRoot = pathApi.resolve(options.dataRoot || process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion"));
+    const fetchImpl = options.fetch || fetch;
     const currentVersion = options.currentVersion || require(path.join(root, "package.json")).version;
 
     async function fetchLatest() {
@@ -77,7 +78,9 @@ function createUpdateManager(options = {}) {
 
     async function apply() {
         if (platform !== "win32") throw codedError("Companion self-update is currently supported on Windows only.", "UNSUPPORTED");
-        const dataIsInsideInstall = dataRoot === root || dataRoot.startsWith(root + path.sep);
+        const relativeDataPath = pathApi.relative(root, dataRoot);
+        const dataIsInsideInstall = relativeDataPath === "" ||
+            (!relativeDataPath.startsWith(".." + pathApi.sep) && relativeDataPath !== ".." && !pathApi.isAbsolute(relativeDataPath));
         if (dataIsInsideInstall) {
             throw codedError("The configured Trust5 data directory is inside the replaceable application directory. Update stopped to protect user data.", "DATA_DIRECTORY_UNSAFE");
         }
@@ -133,6 +136,15 @@ function buildUpdaterScript({ root, dataRoot, temp, zipPath, version, pid }) {
         "        Start-Sleep -Milliseconds 500",
         "    } while ((Get-Date) -lt $deadline)",
         "    if ($listener) { throw 'Trust5 Companion did not stop cleanly; existing installation was left untouched.' }",
+        "    Add-Type -AssemblyName System.IO.Compression.FileSystem",
+        "    $archive = [IO.Compression.ZipFile]::OpenRead($zip)",
+        "    try {",
+        "        $stageFull = [IO.Path]::GetFullPath($stage).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar",
+        "        foreach ($entry in $archive.Entries) {",
+        "            $target = [IO.Path]::GetFullPath((Join-Path $stage $entry.FullName))",
+        "            if (-not $target.StartsWith($stageFull, [StringComparison]::OrdinalIgnoreCase)) { throw 'Update archive contains an unsafe path.' }",
+        "        }",
+        "    } finally { $archive.Dispose() }",
         "    Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force",
         '    $manifestPath = Join-Path $stage "package.json"',
         "    if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'Update package is missing package.json.' }",
