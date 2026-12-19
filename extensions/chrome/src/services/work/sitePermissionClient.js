@@ -35,13 +35,16 @@ export async function requestWebsiteAccess(value) {
     return { granted: true, originPattern, host: new URL(value).hostname, injectedCount };
 }
 
-export async function requestCurrentTabSiteAccess() {
+export async function requestCurrentTabSiteAccess(tabInput = null) {
     if (!chrome?.permissions?.request || !chrome?.scripting?.executeScript) {
         throw new Error("This Chrome version does not support Trust5's per-site access flow.");
     }
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = tabInput || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
     const request = sitePermissions.permissionForTab(tab);
-    const granted = await chrome.permissions.request({ origins: [request.originPattern] });
+    // Invoke the permission prompt before awaiting anything when a tab is
+    // supplied by the click handler, preserving Chrome's user-gesture context.
+    const permissionRequest = chrome.permissions.request({ origins: [request.originPattern] });
+    const granted = await permissionRequest;
     if (!granted) {
         const error = new Error("Chrome did not grant Trust5 access to " + request.host + ".");
         error.code = "PERMISSION_DENIED";
