@@ -1,0 +1,227 @@
+import React, { useEffect, useMemo, useState } from "react";
+import storageManager from "../services/storage/storageManager";
+import { StorageCategoryEnum as C } from "../services/storage/enums";
+import { createProject, listProjects, updateProject, deleteProject } from "../services/projects/projectStore";
+import { getGoal, setGoal } from "../services/goal/goalStore";
+import { listMemories, addMemory, deleteMemory } from "../services/memory/memoryStore";
+import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
+import { listMcpTools, validateMcpUrl } from "../services/work/mcpClient";
+import { listConnectors, addConnector, removeConnector, checkConnector } from "../services/connectors/connectorStore";
+import growthInsights from "../services/work/growthInsights.cjs";
+import chatHistory from "../services/work/chatHistory.cjs";
+import providerCapabilities from "../services/ai/providerCapabilities.cjs";
+import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
+import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import { requestOriginAccess } from "../services/work/sitePermissionClient";
+import "./PlatformWorkspacePanel.css";
+
+const { buildGrowthSummary } = growthInsights;
+const { summarizeChatHistory, getChatKeysOlderThan } = chatHistory;
+const { PROVIDER_CAPABILITIES, getProviderCapabilities } = providerCapabilities;
+const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
+const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
+
+const SECTIONS = [
+    ["projects", "Projects"], ["memory", "Memory & goals"], ["agents", "Agents & skills"],
+    ["reminders", "Reminders"], ["mcp", "MCP tools"], ["discovery", "API discovery"],
+    ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"],
+];
+
+function readUserData(key, fallback) {
+    return storageManager.getValue(C.UserData, key).then((value) => value ?? fallback);
+}
+function writeUserData(key, value) {
+    return storageManager.setValue(C.UserData, key, value);
+}
+
+export default function PlatformWorkspacePanel() {
+    const [section, setSection] = useState("projects");
+    const [status, setStatus] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [projects, setProjects] = useState([]);
+    const [projectName, setProjectName] = useState("");
+    const [projectInstructions, setProjectInstructions] = useState("");
+    const [goal, setGoalState] = useState("");
+    const [memories, setMemories] = useState([]);
+    const [memoryDraft, setMemoryDraft] = useState("");
+    const [agents, setAgents] = useState([]);
+    const [skills, setSkills] = useState([]);
+    const [workflows, setWorkflows] = useState([]);
+    const [profileName, setProfileName] = useState("");
+    const [profileDescription, setProfileDescription] = useState("");
+    const [skillName, setSkillName] = useState("");
+    const [skillInstructions, setSkillInstructions] = useState("");
+    const [workflowName, setWorkflowName] = useState("");
+    const [workflowInstructions, setWorkflowInstructions] = useState("");
+    const [reminders, setReminders] = useState([]);
+    const [reminderTitle, setReminderTitle] = useState("");
+    const [reminderWhen, setReminderWhen] = useState("");
+    const [mcpServers, setMcpServers] = useState([]);
+    const [mcpName, setMcpName] = useState("");
+    const [mcpUrl, setMcpUrl] = useState("");
+    const [mcpToken, setMcpToken] = useState("");
+    const [mcpResults, setMcpResults] = useState({});
+    const [apiSpecUrl, setApiSpecUrl] = useState("");
+    const [apiResult, setApiResult] = useState(null);
+    const [githubUrl, setGithubUrl] = useState("");
+    const [githubCandidates, setGithubCandidates] = useState([]);
+    const [historyQuery, setHistoryQuery] = useState("");
+    const [historyItems, setHistoryItems] = useState([]);
+    const [retentionDays, setRetentionDays] = useState("90");
+    const [growth, setGrowth] = useState(null);
+    const [connectors, setConnectors] = useState([]);
+    const [connectorName, setConnectorName] = useState("");
+    const [connectorUrl, setConnectorUrl] = useState("");
+    const [capabilityProvider, setCapabilityProvider] = useState("openai");
+
+    const refresh = async () => {
+        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows] = await Promise.all([
+            listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
+            listScheduledReminders().catch(() => []), readUserData("userAgents", []), readUserData("userSkills", []),
+            readUserData("userWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []),
+        ]);
+        setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
+        setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
+        setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
+        setConnectors(Array.isArray(connectorRows) ? connectorRows : []);
+    };
+
+    useEffect(() => { refresh().catch((error) => setStatus(error.message)); }, []);
+    useEffect(() => {
+        if (section !== "history" && section !== "growth") return;
+        chrome.storage.local.get(null, (storage) => {
+            if (chrome.runtime.lastError) { setStatus(chrome.runtime.lastError.message); return; }
+            setHistoryItems(summarizeChatHistory(storage, historyQuery));
+            setGrowth(buildGrowthSummary(storage));
+        });
+    }, [section, historyQuery]);
+
+    const selectedCapability = useMemo(() => getProviderCapabilities(capabilityProvider), [capabilityProvider]);
+
+    const run = async (label, action) => {
+        setBusy(true); setStatus(label + "…");
+        try { const result = await action(); await refresh(); setStatus(label + " completed."); return result; }
+        catch (error) { setStatus(label + " failed: " + (error?.message || String(error))); return null; }
+        finally { setBusy(false); }
+    };
+
+    const createNewProject = () => run("Creating project", async () => {
+        if (!projectName.trim()) throw new Error("Enter a project name.");
+        const project = await createProject(projectName.trim(), projectInstructions.trim());
+        setProjectName(""); setProjectInstructions(""); return project;
+    });
+    const saveGoal = () => run("Saving goal", () => setGoal(goal));
+    const saveMemory = () => run("Saving memory", async () => {
+        if (!memoryDraft.trim()) throw new Error("Enter a memory note.");
+        const result = await addMemory(memoryDraft.trim()); setMemoryDraft(""); return result;
+    });
+    const saveAgent = () => run("Saving assistant profile", async () => {
+        if (!profileName.trim()) throw new Error("Enter a profile name.");
+        const next = [...agents, { id: crypto.randomUUID(), name: profileName.trim(), description: profileDescription.trim() }];
+        await writeUserData("userAgents", next); setAgents(next); setProfileName(""); setProfileDescription("");
+    });
+    const saveSkill = () => run("Saving skill", async () => {
+        if (!skillName.trim() || !skillInstructions.trim()) throw new Error("Enter both a skill name and its instructions.");
+        const next = [...skills, { id: crypto.randomUUID(), name: skillName.trim(), description: skillInstructions.trim(), instructions: skillInstructions.trim() }];
+        await writeUserData("userSkills", next); setSkills(next); setSkillName(""); setSkillInstructions("");
+    });
+    const saveWorkflow = () => run("Saving workflow", async () => {
+        if (!workflowName.trim() || !workflowInstructions.trim()) throw new Error("Enter a workflow name and instructions.");
+        const next = [...workflows, { id: crypto.randomUUID(), name: workflowName.trim(), instructions: workflowInstructions.trim(), updatedAt: new Date().toISOString() }];
+        await writeUserData("userWorkflows", next); setWorkflows(next); setWorkflowName(""); setWorkflowInstructions("");
+    });
+    const createReminder = () => run("Scheduling reminder", async () => {
+        if (!reminderTitle.trim() || !reminderWhen) throw new Error("Enter a title and date/time.");
+        const result = await saveScheduledReminder({ title: reminderTitle, when: new Date(reminderWhen).toISOString() });
+        setReminderTitle(""); setReminderWhen(""); return result;
+    });
+    const addMcpServer = () => run("Adding MCP server", async () => {
+        const url = validateMcpUrl(mcpUrl);
+        if (!mcpName.trim()) throw new Error("Enter a server name.");
+        const next = [...mcpServers.filter((item) => item.url !== url), { id: crypto.randomUUID(), name: mcpName.trim(), url, token: mcpToken.trim() }];
+        await writeUserData("mcpServers", next); setMcpServers(next); setMcpName(""); setMcpUrl(""); setMcpToken("");
+    });
+    const discoverMcpTools = async (server) => {
+        setBusy(true); setStatus("Connecting to " + server.name + "…");
+        try { const result = await listMcpTools(server); setMcpResults((current) => ({ ...current, [server.id]: result.tools || result })); setStatus("MCP tools loaded for " + server.name + "."); }
+        catch (error) { setStatus("MCP discovery failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+    const discoverOpenApi = async () => {
+        setBusy(true); setStatus("Validating API specification…"); setApiResult(null);
+        try {
+            const url = safeHttpUrl(apiSpecUrl);
+            await requestOriginAccess(url.origin);
+            const response = await fetch(url.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+            if (!response.ok) throw new Error("Specification request returned HTTP " + response.status + ".");
+            const raw = await readResponseTextLimited(response);
+            const parsed = discoverOpenAiCompatibleApi(JSON.parse(raw), url.toString());
+            setApiResult(parsed); setStatus("API specification analysed. Review the endpoint before adding it as a provider.");
+        } catch (error) { setStatus("API discovery failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+    const discoverGithubSpec = async () => {
+        setBusy(true); setStatus("Checking public GitHub repository…"); setGithubCandidates([]);
+        try {
+            const repo = parsePublicGitHubRepoUrl(githubUrl);
+            const response = await fetch(repo.apiBase + "/contents", { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(20000) });
+            if (!response.ok) throw new Error("GitHub returned HTTP " + response.status + ".");
+            const candidates = findOpenApiSpecCandidates(await response.json());
+            setGithubCandidates(candidates); setStatus(candidates.length ? "Found candidate API specifications. Open one and review it before connecting." : "No root-level OpenAPI specification found.");
+        } catch (error) { setStatus("GitHub discovery failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+    const deleteOldChats = () => {
+        const keys = getChatKeysOlderThan(Object.fromEntries([]), Number(retentionDays));
+        chrome.storage.local.get(null, (storage) => {
+            const targets = getChatKeysOlderThan(storage, Number(retentionDays));
+            if (!targets.length) { setStatus("No conversations are older than " + retentionDays + " days."); return; }
+            if (!window.confirm("Delete " + targets.length + " conversations older than " + retentionDays + " days? This cannot be undone.")) return;
+            chrome.storage.local.remove(targets, () => {
+                if (chrome.runtime.lastError) setStatus("Could not delete chat history: " + chrome.runtime.lastError.message);
+                else { setStatus("Deleted " + targets.length + " old conversations."); setHistoryItems([]); }
+            });
+        });
+    };
+
+    return <div className="trust5-platform-panel">
+        <div className="trust5-platform-intro"><div><span className="trust5-platform-eyebrow">TRUST5 WORKSPACE</span><h2>Projects, agents and tools</h2><p>Bring the wider Trust5 platform together: persistent projects, saved assistants, memory, scheduled work, MCP connections and local discovery.</p></div><button type="button" className="secondary" onClick={() => refresh().then(() => setStatus("Workspace refreshed."))} disabled={busy}>Refresh workspace</button></div>
+        <nav className="trust5-platform-tabs" aria-label="Workspace sections">{SECTIONS.map(([id, label]) => <button type="button" key={id} className={section === id ? "active" : ""} onClick={() => setSection(id)}>{label}</button>)}</nav>
+        <p className="trust5-platform-status" role="status" aria-live="polite">{status}</p>
+
+        {section === "projects" && <section className="trust5-platform-card">
+            <h3>Project intelligence</h3><p>Keep a project goal, instructions and history together instead of repeating context in every conversation.</p>
+            <div className="trust5-platform-form"><label>Project name<input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="e.g. Trust5 platform rebuild" /></label><label>Project instructions<textarea value={projectInstructions} onChange={(e) => setProjectInstructions(e.target.value)} rows="3" placeholder="Goals, constraints, preferred tools and acceptance criteria" /></label><button onClick={createNewProject} disabled={busy}>Create project</button></div>
+            <div className="trust5-platform-list">{projects.map((project) => <article key={project.id}><div><strong>{project.name}</strong><small>{project.instructions || "No project instructions yet."}</small></div><button className="danger" onClick={() => run("Deleting project", () => deleteProject(project.id))} disabled={busy}>Delete</button></article>)}{!projects.length && <p className="empty">No projects created yet.</p>}</div>
+        </section>}
+
+        {section === "memory" && <section className="trust5-platform-card">
+            <h3>Trust5 Memory and current goal</h3><p>Save explicit notes and a current goal. These stay in your local Trust5 profile.</p>
+            <label>Current assistant goal<textarea rows="3" value={goal} onChange={(e) => setGoalState(e.target.value)} placeholder="What should Trust5 help you achieve?" /></label><button onClick={saveGoal} disabled={busy}>Save goal</button>
+            <div className="trust5-platform-divider" /><label>New memory note<textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="A useful preference, project fact or instruction to retain" /></label><button onClick={saveMemory} disabled={busy}>Save memory</button>
+            <div className="trust5-platform-list">{memories.map((memory) => <article key={memory.id}><div><strong>{memory.title || "Memory note"}</strong><small>{memory.content || memory.text || ""}</small></div><button className="danger" onClick={() => run("Deleting memory", () => deleteMemory(memory.id))} disabled={busy}>Delete</button></article>)}{!memories.length && <p className="empty">No memory notes saved.</p>}</div>
+        </section>}
+
+        {section === "agents" && <section className="trust5-platform-grid">
+            <div className="trust5-platform-card"><h3>Custom assistant profiles</h3><p>Save reusable role descriptions. These guide responses; they do not grant extra permissions.</p><label>Profile name<input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Research analyst" /></label><label>Description<textarea rows="3" value={profileDescription} onChange={(e) => setProfileDescription(e.target.value)} placeholder="What this assistant should specialise in" /></label><button onClick={saveAgent} disabled={busy}>Save profile</button><div className="trust5-platform-list">{agents.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.description}</small></div><button className="danger" onClick={() => run("Removing profile", async () => { const next = agents.filter((x) => x.id !== item.id); await writeUserData("userAgents", next); setAgents(next); })}>Remove</button></article>)}</div></div>
+            <div className="trust5-platform-card"><h3>Reusable assistant skills</h3><p>Store task-specific instructions for use in future conversations.</p><label>Skill name<input value={skillName} onChange={(e) => setSkillName(e.target.value)} placeholder="SEO audit" /></label><label>Skill instructions<textarea rows="4" value={skillInstructions} onChange={(e) => setSkillInstructions(e.target.value)} placeholder="Describe the steps, checks and output expected" /></label><button onClick={saveSkill} disabled={busy}>Save skill</button><div className="trust5-platform-list">{skills.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.description || item.instructions}</small></div><button className="danger" onClick={() => run("Removing skill", async () => { const next = skills.filter((x) => x.id !== item.id); await writeUserData("userSkills", next); setSkills(next); })}>Remove</button></article>)}</div></div>
+            <div className="trust5-platform-card"><h3>Reusable workflows</h3><p>Keep repeatable instructions ready to reuse.</p><label>Workflow name<input value={workflowName} onChange={(e) => setWorkflowName(e.target.value)} placeholder="Weekly site review" /></label><label>Workflow instructions<textarea rows="4" value={workflowInstructions} onChange={(e) => setWorkflowInstructions(e.target.value)} placeholder="Steps, checks and expected deliverables" /></label><button onClick={saveWorkflow} disabled={busy}>Save workflow</button><div className="trust5-platform-list">{workflows.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.instructions}</small></div><button className="danger" onClick={() => run("Removing workflow", async () => { const next = workflows.filter((x) => x.id !== item.id); await writeUserData("userWorkflows", next); setWorkflows(next); })}>Remove</button></article>)}</div></div>
+        </section>}
+
+        {section === "reminders" && <section className="trust5-platform-card"><h3>Scheduled reminders</h3><p>Reminders are scheduled locally by Chrome alarms. They do not run external actions by themselves.</p><div className="trust5-platform-form"><label>Reminder title<input value={reminderTitle} onChange={(e) => setReminderTitle(e.target.value)} placeholder="Review the project plan" /></label><label>When<input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></label><button onClick={createReminder} disabled={busy}>Schedule reminder</button></div><div className="trust5-platform-list">{reminders.map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{new Date(item.when).toLocaleString()} · {item.repeat || "once"}</small></div><button className="danger" onClick={() => run("Deleting reminder", () => deleteScheduledReminder(item.id))}>Delete</button></article>)}{!reminders.length && <p className="empty">No reminders scheduled.</p>}</div></section>}
+
+        {section === "mcp" && <section className="trust5-platform-card"><h3>MCP tool servers</h3><p>Register an MCP server and inspect its advertised tools. Trust5 does not execute tools during discovery; tool calls must be explicitly approved in a conversation.</p><div className="trust5-platform-form"><label>Server name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="My MCP server" /></label><label>HTTPS server URL<input value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://example.com/mcp" /></label><label>Bearer token (optional)<input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Token is stored in this Chrome profile" /></label><button onClick={addMcpServer} disabled={busy}>Add MCP server</button></div><div className="trust5-platform-list">{mcpServers.map((server) => <article key={server.id}><div><strong>{server.name}</strong><small>{server.url}</small>{(mcpResults[server.id] || []).map((tool) => <small key={tool.name}>• {tool.name} — {tool.description || "No description"}</small>)}</div><div className="actions"><button className="secondary" onClick={() => discoverMcpTools(server)} disabled={busy}>Discover tools</button><button className="danger" onClick={() => run("Removing MCP server", async () => { const next = mcpServers.filter((x) => x.id !== server.id); await writeUserData("mcpServers", next); setMcpServers(next); })}>Remove</button></div></article>)}{!mcpServers.length && <p className="empty">No MCP servers configured.</p>}</div></section>}
+
+        {section === "discovery" && <section className="trust5-platform-grid">
+            <div className="trust5-platform-card"><h3>OpenAPI provider discovery</h3><p>Inspect an OpenAPI 3 JSON specification and identify supported OpenAI-compatible endpoints. This does not save or activate the provider automatically.</p><label>Specification URL<input value={apiSpecUrl} onChange={(e) => setApiSpecUrl(e.target.value)} placeholder="https://provider.example/openapi.json" /></label><button onClick={discoverOpenApi} disabled={busy || !apiSpecUrl.trim()}>Analyse API specification</button>{apiResult && <pre className="trust5-platform-result">{JSON.stringify(apiResult, null, 2)}</pre>}</div>
+            <div className="trust5-platform-card"><h3>Public GitHub API discovery</h3><p>Search a public repository root for a checked-in OpenAPI specification. No credentials or repository secrets are collected.</p><label>GitHub repository URL<input value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/owner/repository" /></label><button onClick={discoverGithubSpec} disabled={busy || !githubUrl.trim()}>Find API specifications</button>{githubCandidates.map((item) => <p key={item.path}><a href={item.downloadUrl} target="_blank" rel="noreferrer">{item.path}</a></p>)}</div>
+            <div className="trust5-platform-card"><h3>Provider capability reference</h3><p>Protocol support describes Trust5's adapter, not a guarantee that every model or account supports every capability.</p><label>Provider<select value={capabilityProvider} onChange={(e) => setCapabilityProvider(e.target.value)}>{Object.keys(PROVIDER_CAPABILITIES).map((key) => <option key={key} value={key}>{key}</option>)}</select></label><pre className="trust5-platform-result">{JSON.stringify(selectedCapability, null, 2)}</pre></div>
+        </section>}
+
+        {section === "history" && <section className="trust5-platform-card"><h3>Chat history and retention</h3><p>Search local conversations by their message content. Deletion is permanent and requires confirmation.</p><label>Search conversations<input value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)} placeholder="Search messages…" /></label><div className="trust5-platform-list">{historyItems.map((item) => <article key={item.key}><div><strong>{item.title}</strong><small>{item.messageCount} messages · {item.snippet}</small></div></article>)}{!historyItems.length && <p className="empty">No matching conversations.</p>}</div><div className="trust5-platform-divider" /><label>Retention age in days<input type="number" min="1" max="3650" value={retentionDays} onChange={(e) => setRetentionDays(e.target.value)} /></label><button className="danger" onClick={deleteOldChats} disabled={!Number(retentionDays) || Number(retentionDays) < 1}>Delete conversations older than this</button></section>}
+
+        {section === "growth" && <section className="trust5-platform-card"><h3>Growth journal</h3><p>Private local summary based on your saved Trust5 conversation metadata. No conversation text is uploaded.</p>{growth ? <div className="trust5-growth-stats"><div><strong>{growth.sessionCount}</strong><small>Conversations</small></div><div><strong>{growth.userMessageCount}</strong><small>Your messages</small></div><div><strong>{growth.activeDayCount}</strong><small>Active days / year</small></div><div><strong>{growth.streakDays}</strong><small>Current streak</small></div></div> : <p className="empty">Open this section to calculate your local activity summary.</p>}</section>}
+
+        {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector({ name: connectorName.trim(), url: connectorUrl.trim() }); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", () => checkConnector(item.id))}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
+    </div>;
+}
