@@ -85,6 +85,11 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener((alarm) => {
     handleReminderAlarm(alarm).catch((error) => console.error("[Trust5] Reminder alarm failed:", error));
 });
+chrome.notifications.onClicked.addListener((notificationId) => {
+    if (String(notificationId).startsWith("trust5-reminder-")) {
+        chrome.tabs.create({ url: chrome.runtime.getURL("sidebar.html") });
+    }
+});
 
 
 chrome.action.onClicked.addListener((tab) => {
