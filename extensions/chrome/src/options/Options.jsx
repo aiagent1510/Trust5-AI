@@ -59,6 +59,7 @@ const keyFields = [
             key: definition.keyName,
             label: definition.label + (definition.requiresKey ? " API key" : " API key (optional)"),
         })),
+    { key: "elevenlabs", label: "ElevenLabs speech API key" },
     { key: "companion", label: "Windows Companion pairing token" },
     { key: "live_voice", label: "Live voice server pairing token" },
 ];
