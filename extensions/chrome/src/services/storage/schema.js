@@ -118,7 +118,7 @@ export const STORAGE_SCHEMA = {
         chatRetentionDays: { description: "Optional local chat retention age in days", defaultValue: 0, sensitive: false },
         sitePermissionMode: { description: "Browser site access policy", defaultValue: "ask", sensitive: false },
         allowedSites: { description: "Sites explicitly approved for browser automation", defaultValue: [], sensitive: false },
-        agentMaxSteps: { description: "Maximum planned agent steps per run", defaultValue: 20, sensitive: false },
+        agentMaxSteps: { description: "Maximum planned agent steps per run", defaultValue: 50, sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {
