@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { waitForCompanionUpdate } = require("../src/services/work/companionUpdateWait.cjs");
+const { waitForCompanionUpdate, compareStableVersions } = require("../src/services/work/companionUpdateWait.cjs");
 
 test("Companion update verification survives the service restart gap", async () => {
     const states = [
@@ -31,13 +31,21 @@ test("Companion update verification survives the service restart gap", async () 
     });
 });
 
-test("a later stable release counts as successful installation of the requested version", async () => {
+test("a later stable release also satisfies the requested update", async () => {
     const result = await waitForCompanionUpdate({
         targetVersion: "1.0.3",
         attempts: 1,
         check: async () => ({ currentVersion: "1.0.4", latestVersion: "1.0.4", updateAvailable: false }),
     });
-    assert.equal(result.verified, false);
+    assert.equal(result.verified, true);
+    assert.equal(result.currentVersion, "1.0.4");
+});
+
+test("semantic version comparison is numeric and accepts a v prefix", () => {
+    assert.equal(compareStableVersions("1.10.0", "1.9.9"), 1);
+    assert.equal(compareStableVersions("v1.0.3", "1.0.3"), 0);
+    assert.equal(compareStableVersions("1.0.2", "1.0.3"), -1);
+    assert.equal(compareStableVersions("main", "1.0.3"), null);
 });
 
 test("verification times out explicitly instead of claiming success", async () => {
