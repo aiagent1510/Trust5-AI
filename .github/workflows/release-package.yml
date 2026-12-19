@@ -1,0 +1,46 @@
+name: Trust5 release package
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Build Chrome extension
+        working-directory: extensions/chrome
+        run: |
+          npm ci
+          npm run build
+      - name: Assemble release ZIP with checksum-bound asset name
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/Trust5/tools release/Trust5/extensions/chrome
+          cp -R tools/trust5-companion release/Trust5/tools/
+          cp extensions/chrome/manifest.json release/Trust5/extensions/chrome/
+          cp -R extensions/chrome/dist release/Trust5/extensions/chrome/
+          if [ -d extensions/chrome/images ]; then cp -R extensions/chrome/images release/Trust5/extensions/chrome/; fi
+          cp tools/trust5-companion/UPDATE-AND-SCAN.md release/Trust5/
+          cd release/Trust5
+          zip -qr "../Trust5-Release-\${GITHUB_REF_NAME}.zip" .
+          cd ..
+          SHA="$(sha256sum "Trust5-Release-\${GITHUB_REF_NAME}.zip" | cut -d' ' -f1)"
+          ASSET="Trust5-Release-\${GITHUB_REF_NAME}-\${SHA}.zip"
+          mv "Trust5-Release-\${GITHUB_REF_NAME}.zip" "$ASSET"
+          echo "RELEASE_ASSET=$PWD/$ASSET" >> "$GITHUB_ENV"
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: \${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: \${{ contains(github.ref_name, '-') }}
+          files: \${{ env.RELEASE_ASSET }}
