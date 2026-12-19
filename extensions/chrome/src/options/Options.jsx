@@ -363,7 +363,7 @@ export default function Options() {
         if (!(keys.companion_token || "").trim()) return undefined;
         const token = keys.companion_token.trim();
         let cancelled = false;
-        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\\/$/, "");
+        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
         fetch(base + "/v1/network/hosts", { headers: { Authorization: "Bearer " + token } }).then(r => r.ok ? r.json() : Promise.reject(new Error("Companion unavailable"))).then(data => { if (!cancelled) setPairedHosts(Array.isArray(data.hosts) ? data.hosts : []); }).catch(() => {});
         return () => { cancelled = true; };
     }, [keys.companion_token, settings.companionBaseUrl]);
