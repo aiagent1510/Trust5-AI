@@ -31,16 +31,16 @@ jobs:
           if [ -d extensions/chrome/images ]; then cp -R extensions/chrome/images release/Trust5/extensions/chrome/; fi
           cp tools/trust5-companion/UPDATE-AND-SCAN.md release/Trust5/
           cd release/Trust5
-          zip -qr "../Trust5-Release-\${GITHUB_REF_NAME}.zip" .
+          zip -qr "../Trust5-Release-${GITHUB_REF_NAME}.zip" .
           cd ..
-          SHA="$(sha256sum "Trust5-Release-\${GITHUB_REF_NAME}.zip" | cut -d' ' -f1)"
-          ASSET="Trust5-Release-\${GITHUB_REF_NAME}-\${SHA}.zip"
-          mv "Trust5-Release-\${GITHUB_REF_NAME}.zip" "$ASSET"
+          SHA="$(sha256sum "Trust5-Release-${GITHUB_REF_NAME}.zip" | cut -d' ' -f1)"
+          ASSET="Trust5-Release-${GITHUB_REF_NAME}-${SHA}.zip"
+          mv "Trust5-Release-${GITHUB_REF_NAME}.zip" "$ASSET"
           echo "RELEASE_ASSET=$PWD/$ASSET" >> "$GITHUB_ENV"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
           generate_release_notes: true
-          prerelease: \${{ contains(github.ref_name, '-') }}
-          files: \${{ env.RELEASE_ASSET }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: ${{ env.RELEASE_ASSET }}
