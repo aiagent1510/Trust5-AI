@@ -16,8 +16,7 @@ function runDpapi(mode, value, execute = execFileSync) {
         throw new Error("Windows DPAPI is available only on Windows.");
     }
     const helper = path.resolve(__dirname, "..", "Dpapi-Config.ps1");
-    const payload = Buffer.from(String(value), mode === "protect" ? "utf8" : "base64");
-    const encoded = mode === "protect" ? payload.toString("base64") : String(value);
+    const encoded = mode === "protect" ? Buffer.from(String(value), "utf8").toString("base64") : String(value);
     const output = execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", helper, "-Mode", mode], {
         windowsHide: true, timeout: 8000, encoding: "utf8",
         env: { ...process.env, TRUST5_DPAPI_PAYLOAD: encoded },
