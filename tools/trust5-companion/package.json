@@ -1,6 +1,6 @@
 {
   "name": "trust5-windows-companion",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Local persistent runtime for the Trust5 Chrome extension",
   "main": "src/server.js",
