@@ -55,6 +55,34 @@ export async function stopAllCompanionTasks(baseUrl, token) {
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
 }
 
+export async function listCompanionAgentAdapters(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/agents/catalog");
+    return Array.isArray(result.agents) ? result.agents : [];
+}
+
+export async function runCompanionDiagnostics(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/diagnostics/run", { method: "POST", body: "{}" });
+    return result.report || null;
+}
+
+export async function planCompanionRepairs(baseUrl, token, reportId) {
+    const result = await request(baseUrl, token, "/v1/repairs/plan", { method: "POST", body: JSON.stringify({ reportId }) });
+    return Array.isArray(result.repairs) ? result.repairs : [];
+}
+
+export async function applyCompanionRepair(baseUrl, token, repairId, approved = false) {
+    const result = await request(baseUrl, token, "/v1/repairs/" + encodeURIComponent(repairId) + "/apply", {
+        method: "POST",
+        body: JSON.stringify({ approved: approved === true }),
+    });
+    return result.operation || null;
+}
+
+export async function listCompanionRecoveryJournal(baseUrl, token) {
+    const result = await request(baseUrl, token, "/v1/recovery/journal");
+    return Array.isArray(result.events) ? result.events : [];
+}
+
 export async function getCompanionSecret(name) {
     const [baseUrl, token] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
