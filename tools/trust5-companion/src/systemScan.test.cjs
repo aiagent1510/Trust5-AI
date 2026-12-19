@@ -13,7 +13,8 @@ test("scan returns bounded host inventory without collecting environment secrets
         os: fakeOs(), platform: "linux", env: { HOME: "/home/test", SECRET_TOKEN: "must-not-appear" },
         fs: { access: async () => { throw new Error("missing"); } },
         execFile: async (file, args) => ({ stdout: file === "which" && args[0] === "node" ? "/usr/bin/node" : file === "df" ? "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda 1000 200 800 20% /" : "" }),
-        fetch: async (url) => ({ ok: url.includes("11434"), status: 200, json: async () => ({ models: [{ name: "gemma4:e4b" }] }) })
+        fetch: async (url) => ({ ok: url.includes("11434"), status: 200, json: async () => ({ models: [{ name: "gemma4:e4b" }] }) }),
+        scanStorage: async () => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null })
     });
     const result = await scanner.scan();
     assert.equal(result.machine.hostname, "trust5-test");
@@ -27,7 +28,8 @@ test("scan tolerates unavailable local AI services and missing hardware tools", 
     const scanner = createSystemScanner({
         os: fakeOs(), platform: "linux", env: {}, fs: { access: async () => { throw new Error("missing"); } },
         execFile: async () => { throw new Error("not found"); },
-        fetch: async () => { const error = new Error("offline"); error.code = "ECONNREFUSED"; throw error; }
+        fetch: async () => { const error = new Error("offline"); error.code = "ECONNREFUSED"; throw error; },
+        scanStorage: async () => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null })
     });
     const result = await scanner.scan();
     assert.equal(result.hardware.gpu.length, 0);
@@ -39,9 +41,32 @@ test("scanner only probes fixed loopback model endpoints", async () => {
     const scanner = createSystemScanner({
         os: fakeOs(), platform: "linux", env: {}, fs: { access: async () => { throw new Error("missing"); } },
         execFile: async () => { throw new Error("not found"); },
-        fetch: async (url) => { seen.push(url); return { ok: false, status: 404, json: async () => ({}) }; }
+        fetch: async (url) => { seen.push(url); return { ok: false, status: 404, json: async () => ({}) }; },
+        scanStorage: async () => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null })
     });
     await scanner.scan();
     assert.equal(seen.length, 4);
     assert.ok(seen.every((url) => url.startsWith("http://127.0.0.1:")));
+});
+
+test("scan includes detailed physical storage and battery inventory when available", async () => {
+    const scanner = createSystemScanner({
+        os: fakeOs(), platform: "linux", env: {}, fs: { access: async () => { throw new Error("missing"); } },
+        execFile: async () => { throw new Error("not found"); },
+        fetch: async () => { throw new Error("offline"); },
+        scanStorage: async () => ({
+            available: true,
+            volumes: [{ device: "C:", label: "System", sizeBytes: 1000, freeBytes: 400 }],
+            physicalDisks: [{ model: "Test NVMe", status: "OK", sizeBytes: 1000 }],
+            storageDevices: [{ model: "Test NVMe", healthStatus: "Healthy", temperatureC: 38 }],
+            gpus: [{ name: "Test GPU", driverVersion: "1.0" }],
+            battery: { name: "Test battery", chargePercent: 87, status: 2 }
+        })
+    });
+    const result = await scanner.scan();
+    assert.equal(result.hardware.storageInventoryAvailable, true);
+    assert.equal(result.hardware.storageDevices[0].healthStatus, "Healthy");
+    assert.equal(result.hardware.storageDevices[0].temperatureC, 38);
+    assert.equal(result.hardware.battery.chargePercent, 87);
+    assert.equal(result.hardware.volumes[0].device, "C:");
 });
