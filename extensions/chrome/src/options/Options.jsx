@@ -13,6 +13,7 @@ import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { listMemories, importMemories } from "../services/memory/memoryStore";
 import { exportProjectData, importProjectData } from "../services/projects/projectStore";
 import { exportKnowledgeBase, importKnowledgeBase } from "../services/files/knowledgeBase";
+import { requestOriginAccess } from "../services/work/sitePermissionClient";
 
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
@@ -443,6 +444,8 @@ export default function Options() {
         setProfileTestStates((current) => ({ ...current, [selected.id]: "Starting capability checks…" }));
         try {
             const normalized = normalizeModelProfile(selected);
+            const endpoint = normalized.baseUrl || getModelProfileDefaults(normalized.provider).baseUrl;
+            if (endpoint) await requestOriginAccess(endpoint);
             const keyName = apiKeyNameForProvider(normalized.provider);
             const result = await testModelProfileCapabilities(
                 normalized,
@@ -492,6 +495,8 @@ export default function Options() {
         const controller = new AbortController();
         capabilityTestAbort.current = controller;
         try {
+            const endpoints = [...new Set(modelProfiles.map((profile) => profile.baseUrl || getModelProfileDefaults(profile.provider).baseUrl).filter(Boolean))];
+            for (const endpoint of endpoints) await requestOriginAccess(endpoint);
             const result = await evaluateTrust5Models(modelProfiles, {
                 instruction: rankingTask,
                 preferLocal: true,
@@ -523,6 +528,7 @@ export default function Options() {
         setBusy(true);
         setPullStatus("Starting model download…");
         try {
+            await requestOriginAccess(selected.baseUrl || getModelProfileDefaults("ollama").baseUrl);
             await pullOllamaModel(selected.baseUrl, pullName, (progress) => {
                 const percent = progress.percent === null ? "" : " · " + progress.percent + "%";
                 setPullStatus(progress.status + percent);
@@ -549,6 +555,8 @@ export default function Options() {
         setStatus("Connecting to " + selected.provider + " to retrieve available models…");
         setModels([]);
         try {
+            const endpoint = selected.baseUrl || getModelProfileDefaults(selected.provider).baseUrl;
+            if (endpoint) await requestOriginAccess(endpoint);
             const keyName = profileKeyName(selected);
             const keyOverride = keyName ? (draftKeys[keyName] || "") : "";
             const found = await listProviderModels(selected, keyOverride);
