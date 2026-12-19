@@ -56,10 +56,12 @@ export async function stopAllCompanionTasks(baseUrl, token) {
 }
 
 export async function syncWorkTaskToCompanion(task) {
-    const [baseUrl, token] = await Promise.all([
+    const [baseUrl, primaryToken, legacyToken] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token"),
         storageManager.getValue(C.ApiKeys, "companion"),
     ]);
+    const token = primaryToken || legacyToken;
     if (!token) return { paired: false, synced: false };
     const payload = {
         id: task.id,
@@ -72,10 +74,12 @@ export async function syncWorkTaskToCompanion(task) {
 }
 
 export async function syncCompanionTaskAction(taskId, action) {
-    const [baseUrl, token] = await Promise.all([
+    const [baseUrl, primaryToken, legacyToken] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token"),
         storageManager.getValue(C.ApiKeys, "companion"),
     ]);
+    const token = primaryToken || legacyToken;
     if (!token) return { paired: false };
     await controlCompanionTask(baseUrl || DEFAULT_URL, token, taskId, action);
     return { paired: true };

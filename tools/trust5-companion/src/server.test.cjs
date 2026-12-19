@@ -88,3 +88,48 @@ test("unexpected server failures do not leak internal error messages", async (t)
     assert.equal(response.status, 500);
     assert.deepEqual(await response.json(), { error: "internal_server_error" });
 });
+
+test("desktop action routes require auth and return only allowlisted results", async (t) => {
+    const calls = [];
+    const base = await withServer(t, {
+        desktopActions: {
+            catalog: () => [{ type: "desktop.list_windows", readOnly: true }],
+            execute: async (action) => { calls.push(action); return { type: action.type, windows: [] }; },
+        },
+    });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    assert.equal((await fetch(base + "/v1/desktop/actions")).status, 401);
+    const catalog = await (await fetch(base + "/v1/desktop/actions", { headers })).json();
+    assert.equal(catalog.actions[0].type, "desktop.list_windows");
+    const result = await fetch(base + "/v1/desktop/actions", { method: "POST", headers, body: JSON.stringify({ type: "desktop.list_windows" }) });
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).ok, true);
+    assert.equal(calls[0].type, "desktop.list_windows");
+    const blocked = await withServer(t, {
+        desktopActions: {
+            catalog: () => [],
+            execute: async () => { const error = new Error("Desktop actions are available only on Windows."); error.code = "WINDOWS_ONLY"; throw error; },
+        },
+    });
+    const unavailable = await fetch(blocked + "/v1/desktop/actions", { method: "POST", headers, body: "{}" });
+    assert.equal(unavailable.status, 501);
+});
+
+test("DPAPI secret vault routes store, list, reveal and delete named secrets", async (t) => {
+    const data = new Map();
+    const secretVault = {
+        list: async () => [...data.keys()].sort(),
+        get: async (name) => data.has(name) ? data.get(name) : null,
+        set: async (name, value) => { data.set(name, value); return { name, stored: true }; },
+        remove: async (name) => ({ name, removed: data.delete(name) }),
+    };
+    const base = await withServer(t, { secretVault });
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    assert.equal((await fetch(base + "/v1/secrets/provider.openai")).status, 401);
+    assert.equal((await fetch(base + "/v1/secrets/provider.openai", { method: "PUT", headers, body: JSON.stringify({ value: "sk-test" }) })).status, 200);
+    assert.deepEqual(await (await fetch(base + "/v1/secrets", { headers })).json(), { secrets: ["provider.openai"] });
+    assert.deepEqual(await (await fetch(base + "/v1/secrets/provider.openai", { headers })).json(), { name: "provider.openai", value: "sk-test" });
+    const removed = await fetch(base + "/v1/secrets/provider.openai", { method: "DELETE", headers });
+    assert.equal((await removed.json()).removed, true);
+    assert.equal((await fetch(base + "/v1/secrets/provider.openai", { headers })).status, 404);
+});

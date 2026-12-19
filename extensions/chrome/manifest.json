@@ -8,31 +8,27 @@
         "open_in_tab": true
     },
     "action": {
-        "default_title": "Open Trust5"
+        "default_title": "Open Trust5",
+        "default_icon": "images/icon128.png"
     },
-    "content_scripts": [
-        {
-            "js": [
-                "dist/main.bundle.js"
-            ],
-            "matches": [
-                "<all_urls>"
-            ]
-        }
-    ],
+    "icons": {
+        "128": "images/icon128.png"
+    },
     "background": {
         "service_worker": "dist/background.bundle.js",
         "type": "module"
     },
-    "host_permissions": [
-        "<all_urls>"
+    "optional_host_permissions": [
+        "http://*/*",
+        "https://*/*"
     ],
     "permissions": [
         "storage",
         "sidePanel",
         "debugger",
         "activeTab",
-        "tabs"
+        "tabs",
+        "scripting"
     ],
     "side_panel": {
         "default_path": "dist/sidebar.html"
