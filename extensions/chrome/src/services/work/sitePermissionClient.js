@@ -28,7 +28,7 @@ export async function requestWebsiteAccess(value) {
             func: () => Boolean(globalThis.__TRUST5_CONTENT_ACTIVE__),
         });
         if (!existing?.[0]?.result) {
-            await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/main.bundle.js"] });
+            await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["main.bundle.js"] });
             injectedCount += 1;
         }
     }
@@ -57,7 +57,7 @@ export async function requestCurrentTabSiteAccess(tabInput = null) {
     if (!existing?.[0]?.result) {
         await chrome.scripting.executeScript({
             target: { tabId: request.tabId },
-            files: ["dist/main.bundle.js"],
+            files: ["main.bundle.js"],
         });
     }
     return { tabId: request.tabId, host: request.host, originPattern: request.originPattern, granted: true };
