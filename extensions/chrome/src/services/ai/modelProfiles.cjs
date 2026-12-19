@@ -4,7 +4,7 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", baseUrl: "", keyName: "anthropic", requiresKey: true, protocol: "anthropic" },
     gemini: { label: "Google Gemini", model: "gemini-3.8-flash", baseUrl: "", keyName: "gemini", requiresKey: true, protocol: "gemini" },
     "openai-compatible": { label: "Custom OpenAI-compatible", model: "custom-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
-    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
+    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
     ovhcloud: { label: "OVHcloud AI Endpoints · Kepler", model: "qwen3-vl-30b-a3b", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", keyName: "ovhcloud", requiresKey: false, protocol: "openai-compatible" },
     openrouter: { label: "OpenRouter", model: "openrouter/auto", baseUrl: "https://openrouter.ai/api/v1", keyName: "openrouter", requiresKey: true, protocol: "openai-compatible" },
     deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", keyName: "deepseek", requiresKey: true, protocol: "openai-compatible" },
