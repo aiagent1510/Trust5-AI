@@ -70,6 +70,7 @@ export default function VoiceProviderPanel() {
             : [selectedProvider, ...supported];
     }, [filteredProviders, selectedProvider]);
     const selectedKeySaved = selectedProvider.keyName ? !!savedKeys[selectedProvider.keyName] : false;
+    const catalogOnlyProviders = filteredProviders.filter((provider) => !SUPPORTED_TTS_PROVIDERS.has(provider.id));
 
     const chooseProviderModel = async (value) => {
         const separator = String(value || "").indexOf("::");
@@ -153,6 +154,14 @@ export default function VoiceProviderPanel() {
                 {selectedProvider.pricingUrl && " · "}
                 {selectedProvider.pricingUrl && <a href={selectedProvider.pricingUrl} target="_blank" rel="noreferrer">Pricing</a>}
             </p>
+
+            {catalogOnlyProviders.length > 0 && <div className="trust5-voice-catalog-only">
+                <h3>Research catalogue · not yet active for playback</h3>
+                {catalogOnlyProviders.slice(0, 12).map((provider) => <article key={provider.id}>
+                    <div><strong>{provider.label}</strong><small>{provider.free} · {provider.protocol}</small><p>{provider.notes}</p></div>
+                    <div>{provider.keyUrl && <a href={provider.keyUrl} target="_blank" rel="noreferrer">Provider</a>} {provider.docsUrl && <a href={provider.docsUrl} target="_blank" rel="noreferrer">Docs</a>}</div>
+                </article>)}
+            </div>}
             {selectedProvider.id === "browser" && <p className="trust5-footnote">Browser speech is free, local to Chrome and needs no API key or network permission.</p>}
             {selectedProvider.id === "openai" && <>
                 <div className="trust5-provider-key-block">
