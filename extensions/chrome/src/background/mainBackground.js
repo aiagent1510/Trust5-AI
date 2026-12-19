@@ -66,6 +66,7 @@ import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
 import { handleReminderAlarm, restoreScheduledReminders } from "../services/work/reminderScheduler.js";
+import sitePermissions from "./agent/sitePermissions.cjs";
 
 // Init agent listeners
 setupAgentMessageListeners();
@@ -84,8 +85,55 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     handleReminderAlarm(alarm).catch((error) => console.error("[Trust5] Reminder alarm failed:", error));
 });
 
+
 chrome.action.onClicked.addListener((tab) => {
     chrome.sidePanel.open({ tabId: tab.id });
+});
+
+// Inject page controls only after the user has granted the exact site origin.
+// The extension no longer has permanent access to every website.
+async function injectPageControlsWhenGranted(tabId, url) {
+    const pattern = sitePermissions.getOriginPattern(url);
+    if (!pattern) return;
+    const granted = await chrome.permissions.contains({ origins: [pattern] });
+    if (!granted) return;
+    const existing = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => Boolean(globalThis.__TRUST5_CONTENT_ACTIVE__),
+    });
+    if (!existing?.[0]?.result) {
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/main.bundle.js"] });
+    }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.status === "complete" && tab?.url) {
+        injectPageControlsWhenGranted(tabId, tab.url).catch((error) => {
+            if (!/Cannot access contents|missing host permission|Cannot access a chrome/i.test(error?.message || "")) {
+                console.warn("[Trust5] Could not inject page controls:", error);
+            }
+        });
+    }
+});
+
+chrome.permissions.onRemoved.addListener(async (removed) => {
+    const patterns = Array.isArray(removed?.origins) ? removed.origins : [];
+    if (!patterns.length) return;
+    try {
+        const tabs = await chrome.tabs.query({});
+        const affected = tabs.filter((tab) => {
+            const pattern = sitePermissions.getOriginPattern(tab.url);
+            return pattern && patterns.includes(pattern);
+        });
+        if (affected.some((tab) => tab.id === state.activeTabId)) {
+            await cleanupDebuggerHandler(true);
+        }
+        for (const tab of affected) {
+            try { await chrome.tabs.sendMessage(tab.id, { type: "TRUST5_SITE_ACCESS_REVOKED" }); } catch (_) {}
+        }
+    } catch (error) {
+        console.warn("[Trust5] Could not clean up revoked site access:", error);
+    }
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
