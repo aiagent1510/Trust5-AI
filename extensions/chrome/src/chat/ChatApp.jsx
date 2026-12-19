@@ -176,8 +176,21 @@ const ChatApp = () => {
                 setSiteAccessStatus("Site access was revoked in Chrome.");
             }
         };
+        const onPermissionsAdded = () => {
+            hasOriginAccess(url).then((granted) => {
+                if (!disposed) {
+                    setSiteAccessGranted(Boolean(granted));
+                    setSiteAccessStatus(granted ? "Site access enabled" : "");
+                }
+            }).catch(() => {});
+        };
         chrome.runtime.onMessage.addListener(onMessage);
-        return () => { disposed = true; chrome.runtime.onMessage.removeListener(onMessage); };
+        chrome.permissions.onAdded.addListener(onPermissionsAdded);
+        return () => {
+            disposed = true;
+            chrome.runtime.onMessage.removeListener(onMessage);
+            chrome.permissions.onAdded.removeListener(onPermissionsAdded);
+        };
     }, [activeTabInfo?.url]);
 
     useEffect(() => {
