@@ -113,7 +113,9 @@ export default function CompanionSecurityPanel() {
         if (!plan?.actions?.length) return;
         const label = describePlan(plan.actions);
         const count = plan.actions.length;
-        const approved = window.confirm("Run this allowlisted plan on this Windows PC now?\n\n" + label + "\n\nOnly these " + count + " action(s) will run, in order. They stop at the first failure. You can pause or stop tasks in the Companion.");
+        const approved = count === 1
+            ? window.confirm("Run this allowlisted action on this Windows PC now?\n\n" + label + "\n\nOnly this action will run. You can pause or stop tasks in the Companion.")
+            : window.confirm("Run this allowlisted plan on this Windows PC now?\n\n" + label + "\n\nOnly these " + count + " actions will run, in order. They stop at the first failure. You can pause or stop tasks in the Companion.");
         if (!approved) return;
         setPlannerStatus(""); setDispatchingTaskId(task.id);
         try {
@@ -123,7 +125,7 @@ export default function CompanionSecurityPanel() {
                 return;
             }
             setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; });
-            setPlannerStatus("Plan approved and sent to Windows Companion: " + label + ". Open the Companion task list to see the result.");
+            setPlannerStatus((count === 1 ? "Action" : "Plan") + " approved and sent to Windows Companion: " + label + ". Open the Companion task list to see the result.");
             await refreshWorkTasks();
         } catch (error) {
             setPlannerStatus("Could not send the action: " + (error.message || String(error)));
@@ -193,7 +195,7 @@ export default function CompanionSecurityPanel() {
             {status && <p className="trust5-progress" role="status">{status}</p>}
             {windows.length > 0 && <div className="trust5-feature-list">{windows.map((item) => <div className="trust5-feature-row" key={item.pid}><div><strong>{item.title || item.process}</strong><small>{item.process} · PID {item.pid}</small></div><button type="button" className="secondary" onClick={() => runDesktopAction({ type: "desktop.focus_window", pid: item.pid }, "Bring " + (item.title || item.process) + " to the front?")} disabled={busy}>Focus</button></div>)}</div>}
             <div className="trust5-feature-row">
-                <div><strong>Work task desktop actions</strong><p>Queued work tasks stay text-only until you plan and confirm one allowlisted desktop action for them. Nothing runs from the model reply alone.</p></div>
+                <div><strong>Work task desktop actions</strong><p>Queued work tasks stay text-only until you plan and confirm 1 to 3 allowlisted desktop actions for them. Nothing runs from the model reply alone.</p></div>
                 <button type="button" className="secondary" onClick={refreshWorkTasks}>Refresh tasks</button>
             </div>
             {queuedTasks.length === 0 ? <p className="trust5-footnote">No queued work tasks. Add one from Work mode in the side panel.</p> : <div style={{ display: "grid", gap: 8, maxHeight: 280, overflow: "auto", marginBottom: 12 }}>{queuedTasks.map((task) => {
