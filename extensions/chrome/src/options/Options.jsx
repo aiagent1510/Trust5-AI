@@ -222,6 +222,7 @@ export default function Options() {
     };
 
     const backupProfile = async () => {
+        await requestOriginAccess(settings.companionBaseUrl || DEFAULT_COMPANION_URL);
         if (!(await save())) return;
         setBusy(true);
         setProfileBackupStatus("Encrypting and saving your Trust5 settings on this PC…");
