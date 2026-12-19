@@ -63,3 +63,11 @@
 .chat-initialized .messages-container {
     padding-top: 48px;
 }
+
+.trust5-update-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 12px 0;padding:12px 14px;border:1px solid rgba(245,132,35,.42);border-radius:12px;background:rgba(245,132,35,.10);color:inherit;z-index:2}
+.trust5-update-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.trust5-update-copy strong{font-size:13px}
+.trust5-update-copy span{font-size:11px;opacity:.78;line-height:1.4}
+.trust5-update-banner button{flex:0 0 auto;border:0;border-radius:8px;padding:8px 11px;background:#f28a2e;color:#171717;font-weight:700;cursor:pointer;font-size:12px}
+.trust5-update-banner button.trust5-update-check{background:transparent;color:inherit;border:1px solid currentColor}
+@media(max-width:420px){.trust5-update-banner{align-items:flex-start;flex-direction:column}}
