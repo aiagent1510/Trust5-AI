@@ -65,8 +65,19 @@ async function preference(key) {
     return value === undefined || value === null || value === "" ? DEFAULTS[key] : value;
 }
 
-async function apiKey(provider) {
+function activeProfileIdForProvider(settings, provider) {
+    const active = Array.isArray(settings?.modelProfiles)
+        ? settings.modelProfiles.find((profile) => profile?.id === settings.activeModelProfileId)
+        : null;
+    return active?.provider === provider ? active.id : null;
+}
+
+async function apiKey(provider, profileId = null) {
     try {
+        if (profileId) {
+            const profileValue = await getCompanionSecret("profile_" + profileId);
+            if (profileValue !== null && profileValue !== undefined) return profileValue;
+        }
         const protectedValue = await getCompanionSecret(provider);
         if (protectedValue !== null && protectedValue !== undefined) return protectedValue;
     } catch (error) {
@@ -194,7 +205,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
     }
 
     const keyName = apiKeyNameForProvider(selected.provider);
-    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName, selected.id) : "") || "").trim();
     const authRequired = providerRequiresApiKey(selected.provider);
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
@@ -351,7 +362,7 @@ export async function chatCompletion(messages, overrides = {}) {
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const key = keyName ? await apiKey(keyName) : "";
+        const key = keyName ? await apiKey(keyName, activeProfileIdForProvider(settings, provider)) : "";
         if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
@@ -366,7 +377,7 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "anthropic") {
-        const key = await apiKey("anthropic");
+        const key = await apiKey("anthropic", activeProfileIdForProvider(settings, provider));
         if (!key) throw new Error("Add your Anthropic API key in Trust5 settings.");
         const model = overrides.model || settings.anthropicModel;
         const system = history.find((m) => m.role === "system")?.content || systemPrompt;
@@ -390,7 +401,7 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "gemini") {
-        const key = await apiKey("gemini");
+        const key = await apiKey("gemini", activeProfileIdForProvider(settings, provider));
         if (!key) throw new Error("Add your Gemini API key in Trust5 settings.");
         const model = overrides.model || settings.geminiModel;
         const contents = history.filter((m) => m.role !== "system").map(imagesForGemini);
@@ -534,7 +545,7 @@ async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
         const keyName = apiKeyNameForProvider(provider);
-        const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
+        const hasKey = keyName ? Boolean(await apiKey(keyName, activeProfileIdForProvider(settings, provider))) : false;
         if (providerRequiresApiKey(provider) && !hasKey) return false;
         if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
