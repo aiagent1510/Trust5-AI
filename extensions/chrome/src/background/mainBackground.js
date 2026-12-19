@@ -3,6 +3,9 @@ import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
 import cdpHealthUtils from "../utils/cdpHealthUtils.cjs";
 import { originPatternForUrl } from "../services/security/sitePermissionsUtils.cjs";
+import { setupExtensionUpdater } from "./updateService.js";
+
+setupExtensionUpdater();
 
 const { isRuntimeEvaluationHealthy } = cdpHealthUtils;
 const injectedTabs = new Map();
