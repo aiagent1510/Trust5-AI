@@ -647,7 +647,7 @@ const ChatApp = () => {
                         <strong>Trust5 update ready</strong>
                         <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || "A verified update is ready to install."}</span>
                     </div>
-                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{isUpdateApplying ? "Starting update…" : "Update &amp; restart"}</button>
+                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{isUpdateApplying ? "Starting update…" : "Update & restart"}</button>
                 </div>
             )}
             <div className="messages-container">
