@@ -23,6 +23,9 @@ import { searchMemories } from "../services/memory/memoryStore";
 import chatRequestUtils from "../services/ai/chatRequestUtils.cjs";
 import chatHistoryUtils from "../services/storage/chatHistoryUtils.cjs";
 import { checkPairedCompanionUpdate, applyPairedCompanionUpdate } from "../services/work/companionClient";
+import companionUpdateWaitUtils from "../services/work/companionUpdateWait.cjs";
+
+const { waitForCompanionUpdate } = companionUpdateWaitUtils;
 
 const { shouldAcceptChatMessage } = chatRequestUtils;
 const { normalizeChatHistory } = chatHistoryUtils;
@@ -38,6 +41,8 @@ const ChatApp = () => {
     const [companionBootstrapRequired, setCompanionBootstrapRequired] = useState(false);
     const [companionUpdateVersion, setCompanionUpdateVersion] = useState("");
     const [companionUpdateStatus, setCompanionUpdateStatus] = useState("");
+    const [companionUpdateInstalling, setCompanionUpdateInstalling] = useState(false);
+    const [companionUpdateNeedsCheck, setCompanionUpdateNeedsCheck] = useState(false);
     const [isUpdateApplying, setIsUpdateApplying] = useState(false);
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
@@ -304,6 +309,8 @@ const ChatApp = () => {
         });
         checkPairedCompanionUpdate().then((update) => {
             setCompanionBootstrapRequired(false);
+            setCompanionUpdateInstalling(false);
+            setCompanionUpdateNeedsCheck(false);
             setCompanionUpdateAvailable(!!update?.updateAvailable);
             setCompanionUpdateVersion(update?.latestVersion || "");
             setCompanionUpdateStatus(update?.updateAvailable
@@ -313,6 +320,8 @@ const ChatApp = () => {
             // An unpaired or offline Companion must not block Chrome extension updates.
             const needsBootstrap = error?.message === "not_found";
             setCompanionBootstrapRequired(needsBootstrap);
+            setCompanionUpdateInstalling(false);
+            setCompanionUpdateNeedsCheck(false);
             setCompanionUpdateAvailable(false);
             setCompanionUpdateVersion("");
             setCompanionUpdateStatus(needsBootstrap
@@ -348,19 +357,66 @@ const ChatApp = () => {
             chrome.tabs.create({ url: "https://github.com/aiagent1510/Trust5-AI/releases/tag/v1.0.1" });
             return;
         }
-        if (isUpdateApplying) return;
+        if (isUpdateApplying || companionUpdateInstalling) return;
         setIsUpdateApplying(true);
         try {
+            // A previous apply may have been accepted even if the Companion did not
+            // come back before the verification window expired. Check its real state
+            // before offering another installation attempt.
+            if (companionUpdateNeedsCheck) {
+                setCompanionUpdateStatus("Checking the Windows Companion update status…");
+                try {
+                    const update = await checkPairedCompanionUpdate();
+                    setCompanionUpdateNeedsCheck(false);
+                    setCompanionUpdateAvailable(!!update?.updateAvailable);
+                    setCompanionUpdateVersion(update?.latestVersion || "");
+                    setCompanionUpdateStatus(update?.updateAvailable
+                        ? "Windows Companion " + (update.currentVersion || "installed version") + " is responding. Version " + update.latestVersion + " is still available."
+                        : "");
+                } catch (error) {
+                    setCompanionUpdateStatus("Could not confirm the Companion update status: " + error.message);
+                    return;
+                }
+                // A status check must not silently turn into a second installation.
+                return;
+            }
+
             if (companionUpdateAvailable) {
                 setCompanionUpdateStatus("Downloading and verifying the Windows Companion update…");
                 try {
                     const result = await applyPairedCompanionUpdate();
                     if (result?.accepted) {
                         setCompanionUpdateAvailable(false);
-                        setCompanionUpdateStatus("Windows Companion update " + result.targetVersion + " is installing. Trust5 will reconnect when the service restarts.");
+                        setCompanionUpdateInstalling(true);
+                        setCompanionUpdateStatus("Installing Windows Companion " + result.targetVersion + "… waiting for the service to restart and pass its health check.");
+                        const verification = await waitForCompanionUpdate({
+                            check: checkPairedCompanionUpdate,
+                            targetVersion: result.targetVersion,
+                            attempts: 30,
+                            intervalMs: 2000,
+                        });
+                        setCompanionUpdateInstalling(false);
+                        if (verification.verified) {
+                            if (verification.updateAvailable) {
+                                setCompanionUpdateAvailable(true);
+                                setCompanionUpdateVersion(verification.latestVersion || "");
+                                setCompanionUpdateStatus("Windows Companion " + verification.currentVersion + " is running. A newer version (" + verification.latestVersion + ") is available.");
+                            } else {
+                                setCompanionUpdateStatus("");
+                            }
+                        } else {
+                            setCompanionUpdateNeedsCheck(true);
+                            setCompanionUpdateStatus("The updater accepted the package, but Trust5 could not yet verify the new Companion version. Check status before trying again.");
+                        }
+                    } else if (result?.updateAvailable === false) {
+                        setCompanionUpdateAvailable(false);
+                        setCompanionUpdateStatus("");
+                    } else {
+                        throw new Error("The Companion did not confirm that the update was started.");
                     }
                 } catch (error) {
-                    setCompanionUpdateStatus("Windows Companion update failed: " + error.message);
+                    setCompanionUpdateNeedsCheck(true);
+                    setCompanionUpdateStatus("Windows Companion update failed: " + error.message + ". Check status before retrying.");
                 }
             }
             if (trust5UpdateAvailable) {
@@ -757,13 +813,13 @@ const ChatApp = () => {
                 </div>
             </header>
 
-            {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired) && (
+            {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired || companionUpdateInstalling || companionUpdateNeedsCheck) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
                     <div className="trust5-update-copy">
-                        <strong>{companionBootstrapRequired ? "One-time Companion setup required" : "Trust5 update ready"}</strong>
+                        <strong>{companionBootstrapRequired ? "One-time Companion setup required" : companionUpdateInstalling ? "Installing Trust5 update" : companionUpdateNeedsCheck ? "Companion update needs verification" : "Trust5 update ready"}</strong>
                         <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || "A verified update is ready to install."}</span>
                     </div>
-                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{companionBootstrapRequired ? "Open setup download" : isUpdateApplying ? "Starting update…" : "Update & restart"}</button>
+                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying || companionUpdateInstalling}>{companionBootstrapRequired ? "Open setup download" : companionUpdateInstalling ? "Installing…" : companionUpdateNeedsCheck ? "Check status" : isUpdateApplying ? "Starting update…" : "Update & restart"}</button>
                 </div>
             )}
             <div className="messages-container">
