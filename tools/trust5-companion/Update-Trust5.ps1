@@ -1,0 +1,70 @@
+[CmdletBinding()]
+param(
+ [Parameter(Mandatory=$true)][ValidatePattern('^https://')][string]$PackageUrl,
+ [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedSha256,
+ [Parameter(Mandatory=$true)][ValidateScript({[IO.Path]::IsPathRooted($_)})][string]$InstallRoot
+)
+$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'
+$parent=Split-Path -Parent $InstallRoot
+$stage=Join-Path $parent ('.trust5-stage-'+[guid]::NewGuid().ToString('N'))
+$backup=Join-Path $parent ('.trust5-backup-'+[guid]::NewGuid().ToString('N'))
+$extensionRoot=Join-Path $env:LOCALAPPDATA 'Trust5\Chrome-Extension'
+$extensionBackup=Join-Path $parent ('.trust5-extension-backup-'+[guid]::NewGuid().ToString('N'))
+$statusDir=Join-Path $env:LOCALAPPDATA 'Trust5'; $statusFile=Join-Path $statusDir 'update-status.json'
+$taskName='Trust5 Windows Companion'; $hadBackup=$false; $hadExtensionBackup=$false; $taskWasRunning=$false
+function Set-UpdateStatus([string]$State,[string]$Message) {
+ New-Item -ItemType Directory -Path $statusDir -Force | Out-Null
+ @{state=$State;message=$Message;updatedAt=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content -Path $statusFile -Encoding UTF8
+}
+function Wait-PortClosed([int]$Port,[int]$Seconds=20) {
+ $until=(Get-Date).AddSeconds($Seconds)
+ do { $listener=Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue; if(-not $listener){return}; Start-Sleep -Milliseconds 400 } while((Get-Date)-lt $until)
+ throw "Trust5 Companion did not release port $Port."
+}
+function Wait-Health([int]$Seconds=25) {
+ $until=(Get-Date).AddSeconds($Seconds)
+ do { try { $h=Invoke-RestMethod 'http://127.0.0.1:43127/v1/health' -TimeoutSec 2; if($h.ok -and $h.service -eq 'trust5-companion'){return $true} } catch {}; Start-Sleep -Milliseconds 500 } while((Get-Date)-lt $until)
+ return $false
+}
+try {
+ Set-UpdateStatus 'downloading' 'Downloading Trust5 update.'
+ New-Item -ItemType Directory -Path $stage -Force | Out-Null
+ $zip=Join-Path $stage 'release.zip'; Invoke-WebRequest -Uri $PackageUrl -OutFile $zip -UseBasicParsing
+ if((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ExpectedSha256.ToUpperInvariant()){throw 'SHA-256 verification failed; installed files were not changed.'}
+ Set-UpdateStatus 'verifying' 'Checking release archive.'
+ $payload=Join-Path $stage 'payload'; Expand-Archive $zip $payload -Force
+ $server=Get-ChildItem $payload -Filter 'server.js' -Recurse | Where-Object {$_.FullName -match '[\\/]src[\\/]server\.js$'} | Select-Object -First 1
+ $manifest=Get-ChildItem $payload -Filter 'manifest.json' -Recurse | Select-Object -First 1
+ if(-not $server -or -not $manifest){throw 'Release is missing Companion server or extension manifest.'}
+ $companionSource=Split-Path -Parent (Split-Path -Parent $server.FullName); $extensionSource=Split-Path -Parent $manifest.FullName
+ $manifestData=Get-Content $manifest.FullName -Raw | ConvertFrom-Json
+ if(-not $manifestData.version){throw 'Extension manifest version is missing.'}
+ $task=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+ if(-not $task){throw 'Companion scheduled task is not installed. Run install-startup.ps1 first.'}
+ $taskWasRunning=(Get-ScheduledTaskInfo -TaskName $taskName).State -eq 'Running'
+ if(-not $taskWasRunning){throw 'Companion is not running. Start its scheduled task before updating.'}
+ Stop-ScheduledTask -TaskName $taskName; Wait-PortClosed 43127
+ Set-UpdateStatus 'installing' 'Backing up and replacing Trust5 files.'
+ if(Test-Path $InstallRoot){Move-Item $InstallRoot $backup; $hadBackup=$true}
+ if(Test-Path $extensionRoot){Move-Item $extensionRoot $extensionBackup; $hadExtensionBackup=$true}
+ New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
+ New-Item -ItemType Directory -Path $extensionRoot -Force | Out-Null
+ Copy-Item (Join-Path $companionSource '*') $InstallRoot -Recurse -Force
+ Copy-Item (Join-Path $extensionSource '*') $extensionRoot -Recurse -Force
+ if(-not (Test-Path (Join-Path $InstallRoot 'src\server.js'))){throw 'Companion post-install validation failed.'}
+ $installed=Get-Content (Join-Path $extensionRoot 'manifest.json') -Raw | ConvertFrom-Json
+ if($installed.version -ne $manifestData.version){throw 'Installed extension version does not match release.'}
+ Start-ScheduledTask -TaskName $taskName
+ if(-not (Wait-Health)){throw 'Updated Companion failed its health check.'}
+ Set-UpdateStatus 'complete' ('Updated successfully; Companion health check passed. Reload unpacked Chrome extension if Chrome has not reloaded it. Extension '+$installed.version+'.')
+ if($hadBackup){Remove-Item $backup -Recurse -Force}; if($hadExtensionBackup){Remove-Item $extensionBackup -Recurse -Force}
+} catch {
+ Set-UpdateStatus 'rolling-back' $_.Exception.Message
+ if(Test-Path $InstallRoot){Remove-Item $InstallRoot -Recurse -Force}
+ if($hadBackup -and (Test-Path $backup)){Move-Item $backup $InstallRoot}
+ if(Test-Path $extensionRoot){Remove-Item $extensionRoot -Recurse -Force}
+ if($hadExtensionBackup -and (Test-Path $extensionBackup)){Move-Item $extensionBackup $extensionRoot}
+ if($taskWasRunning){Start-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue; [void](Wait-Health 15)}
+ Set-UpdateStatus 'failed' ('Previous files restored where available. '+$_.Exception.Message)
+ throw
+} finally { if(Test-Path $stage){Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue} }
