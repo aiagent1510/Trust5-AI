@@ -5,7 +5,7 @@ Chrome Web Store distribution is the supported path for silent Chrome extension 
 ## One-time Chrome Web Store setup
 
 1. Register a Chrome Web Store developer account.
-2. Upload the first Trust5 `Trust5-Chrome-vX.Y.Z.zip` package manually in the Chrome Web Store Developer Dashboard. Set the listing, privacy policy, screenshots and permission justifications.
+2. Upload the first Trust5 `Trust5-Chrome-vX.Y.Z.zip` package manually in the Chrome Web Store Developer Dashboard. Set the listing, privacy policy, screenshots and permission justifications. The ready texts are in `store/LISTING.md`, the policy is `store/PRIVACY.md`, and the step-by-step order is `store/SUBMIT-CHECKLIST.md`.
 3. Copy the 32-character extension ID from the dashboard.
 4. In Google Cloud Console, enable the **Chrome Web Store API** and create OAuth client credentials.
 5. Create a refresh token for the Chrome Web Store scope (`https://www.googleapis.com/auth/chromewebstore`). Keep the client secret and refresh token private.
@@ -50,6 +50,14 @@ The script never prints the client secret or refresh token. It uses only the Chr
 - `scripting`: injects the page controller and reads the current page when the user chooses **Add current webpage**.
 - `debugger`: required for the browser agent to read pages and act through Chrome DevTools Protocol. It is a broad permission and is always shown in Chrome. Users who do not want browser control can leave the browser agent off.
 - `tabs`: finds the active tab and keeps each conversation tied to its tab.
+- `alarms`: runs the periodic update check and reminder checks.
+- `downloads`: saves a verified update package to Downloads when the user updates an unpacked install.
+
+## First run and shortcuts
+
+- On a fresh install, Trust5 opens its settings page so the user can add a model. Updates never open settings.
+- The toolbar icon opens the side panel. The keyboard shortcut Alt+Shift+T opens it too, through the manifest `_execute_action` command.
+- `minimum_chrome_version` is 116, because `chrome.sidePanel.open` needs Chrome 116.
 
 ## Important notes
 

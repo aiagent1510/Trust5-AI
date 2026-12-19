@@ -4,6 +4,9 @@ import { setupAgentMessageListeners } from "./agent/communication/agentListeners
 import cdpHealthUtils from "../utils/cdpHealthUtils.cjs";
 import { originPatternForUrl } from "../services/security/sitePermissionsUtils.cjs";
 import { setupExtensionUpdater } from "./updateService.js";
+import installOnboarding from "../utils/installOnboarding.cjs";
+
+const { shouldOpenSettingsOnInstall } = installOnboarding;
 
 setupExtensionUpdater();
 
@@ -47,13 +50,29 @@ function persistPanelOpen(isOpen) {
 // Init agent listeners
 setupAgentMessageListeners();
 
-chrome.runtime.onInstalled.addListener(() => {
-    console.log("Sidekick installed.");
+chrome.runtime.onInstalled.addListener((details) => {
     persistPanelOpen(false);
+    if (shouldOpenSettingsOnInstall(details)) {
+        // First run after a store install: open settings so the user can pick a
+        // model. Updates never open the settings page.
+        try {
+            chrome.runtime.openOptionsPage();
+        } catch (error) {
+            console.warn("[Background] Could not open settings on install:", error);
+        }
+    }
 });
 
 chrome.action.onClicked.addListener((tab) => {
-    chrome.sidePanel.open({ tabId: tab.id });
+    if (!tab || tab.id === undefined) return;
+    try {
+        const opened = chrome.sidePanel.open({ tabId: tab.id });
+        if (opened && typeof opened.catch === "function") {
+            opened.catch((error) => console.warn("[Background] Could not open the side panel:", error));
+        }
+    } catch (error) {
+        console.warn("[Background] Could not open the side panel:", error);
+    }
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {

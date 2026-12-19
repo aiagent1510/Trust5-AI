@@ -1,8 +1,10 @@
 {
     "manifest_version": 3,
     "name": "Trust5 AI Assistant",
+    "short_name": "Trust5",
     "description": "Your private AI assistant with local and online model support",
-    "version": "0.1.0",
+    "version": "0.2.0",
+    "minimum_chrome_version": "116",
     "options_ui": {
         "page": "dist/options.html",
         "open_in_tab": true
@@ -17,6 +19,15 @@
     "background": {
         "service_worker": "dist/background.bundle.js",
         "type": "module"
+    },
+    "commands": {
+        "_execute_action": {
+            "suggested_key": {
+                "default": "Alt+Shift+T",
+                "mac": "Alt+Shift+T"
+            },
+            "description": "Open Trust5"
+        }
     },
     "optional_host_permissions": [
         "http://*/*",
