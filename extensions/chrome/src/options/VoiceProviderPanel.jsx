@@ -205,7 +205,7 @@ export default function VoiceProviderPanel() {
                     <select id="trust5-openai-tts-voice" value={openAiVoice} onChange={(event) => saveOpenAiVoice(event.target.value)}>
                         {OPENAI_VOICES.map((voice) => <option key={voice} value={voice}>{voice}</option>)}
                     </select>
-                    <p className="trust5-footnote">{selectedKeySaved ? "OpenAI API key found in Trust5 API keys." : "Add an OpenAI API key under API keys to enable cloud speech."} Audio generation is billed separately from chat.</p>
+                    <p className="trust5-footnote">{selectedKeySaved ? "OpenAI API key found in local Trust5 storage." : "Add an OpenAI API key under API keys, or protect it in the Windows Companion vault."} Audio generation is billed separately from chat.</p>
                 </div>
                 <button type="button" className="secondary" onClick={grantVoiceAccess} disabled={accessBusy}>{accessBusy ? "Requesting…" : "Grant OpenAI speech access"}</button>
             </>}
@@ -214,7 +214,7 @@ export default function VoiceProviderPanel() {
                     <label htmlFor="trust5-elevenlabs-voice-id">ElevenLabs Voice ID</label>
                     <input id="trust5-elevenlabs-voice-id" value={elevenLabsVoiceDraft} onChange={(event) => setElevenLabsVoiceDraft(event.target.value)} placeholder="Paste a Voice ID from your ElevenLabs account" />
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={saveElevenLabsVoiceId} disabled={!elevenLabsVoiceDraft.trim()}>Save Voice ID</button></div>
-                    <p className="trust5-footnote">{selectedKeySaved ? "ElevenLabs API key found in Trust5 API keys." : "Add an ElevenLabs API key under API keys to enable cloud speech."} Model: {elevenLabsModel}. Check your ElevenLabs plan and usage limits.</p>
+                    <p className="trust5-footnote">{selectedKeySaved ? "ElevenLabs API key found in local Trust5 storage." : "Add an ElevenLabs API key under API keys, or protect it in the Windows Companion vault."} Model: {elevenLabsModel}. Check your ElevenLabs plan and usage limits.</p>
                 </div>
                 <button type="button" className="secondary" onClick={grantVoiceAccess} disabled={accessBusy}>{accessBusy ? "Requesting…" : "Grant ElevenLabs speech access"}</button>
             </>}
