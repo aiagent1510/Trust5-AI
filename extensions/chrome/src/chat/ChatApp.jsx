@@ -31,6 +31,7 @@ const ChatApp = () => {
     const [trust5UpdateVersion, setTrust5UpdateVersion] = useState("");
     const [trust5UpdateStatus, setTrust5UpdateStatus] = useState("");
     const [companionUpdateAvailable, setCompanionUpdateAvailable] = useState(false);
+    const [companionBootstrapRequired, setCompanionBootstrapRequired] = useState(false);
     const [companionUpdateVersion, setCompanionUpdateVersion] = useState("");
     const [companionUpdateStatus, setCompanionUpdateStatus] = useState("");
     const [isUpdateApplying, setIsUpdateApplying] = useState(false);
@@ -218,6 +219,7 @@ const ChatApp = () => {
             }
         });
         checkPairedCompanionUpdate().then((update) => {
+            setCompanionBootstrapRequired(false);
             setCompanionUpdateAvailable(!!update?.updateAvailable);
             setCompanionUpdateVersion(update?.latestVersion || "");
             setCompanionUpdateStatus(update?.updateAvailable
@@ -225,10 +227,12 @@ const ChatApp = () => {
                 : "");
         }).catch((error) => {
             // An unpaired or offline Companion must not block Chrome extension updates.
+            const needsBootstrap = error?.message === "not_found";
+            setCompanionBootstrapRequired(needsBootstrap);
             setCompanionUpdateAvailable(false);
             setCompanionUpdateVersion("");
-            setCompanionUpdateStatus(error?.message === "not_found"
-                ? "This Companion version needs one manual upgrade to 1.0.1 before automatic updates are available."
+            setCompanionUpdateStatus(needsBootstrap
+                ? "One-time setup required: download Companion 1.0.1, extract it, and run upgrade-companion.ps1. This enables future one-click updates without replacing your data."
                 : "");
         });
     };
@@ -256,6 +260,10 @@ const ChatApp = () => {
     }, []);
 
     const applyTrust5Update = async () => {
+        if (companionBootstrapRequired) {
+            chrome.tabs.create({ url: "https://github.com/aiagent1510/Trust5-AI/releases/tag/v1.0.1" });
+            return;
+        }
         if (isUpdateApplying) return;
         setIsUpdateApplying(true);
         try {
@@ -641,13 +649,13 @@ const ChatApp = () => {
                 </div>
             </div>
 
-            {(trust5UpdateAvailable || companionUpdateAvailable) && (
+            {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
                     <div className="trust5-update-copy">
-                        <strong>Trust5 update ready</strong>
+                        <strong>{companionBootstrapRequired ? "One-time Companion setup required" : "Trust5 update ready"}</strong>
                         <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || "A verified update is ready to install."}</span>
                     </div>
-                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{isUpdateApplying ? "Starting update…" : "Update & restart"}</button>
+                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{companionBootstrapRequired ? "Open setup download" : isUpdateApplying ? "Starting update…" : "Update & restart"}</button>
                 </div>
             )}
             <div className="messages-container">
