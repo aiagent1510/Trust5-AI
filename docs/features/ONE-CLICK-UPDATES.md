@@ -21,3 +21,17 @@ The Companion is a separate Windows process and cannot be replaced by reloading 
 - Publish the extension through the configured Chrome distribution channel.
 - Publish Companion packages and signed manifests separately once its Windows updater is implemented.
 - Preserve user data in `%USERPROFILE%\\.trust5-companion`; never replace or delete the data directory during an update.
+
+## Optional automatic Chrome Web Store publishing
+
+The main-branch build now packages the extension ZIP and can upload/publish it through Chrome Web Store API v2. To enable it, add these GitHub Actions repository secrets after the first extension listing has been created in the Chrome Web Store Developer Dashboard:
+
+- `TRUST5_CWS_PUBLISHER_ID`
+- `TRUST5_CWS_EXTENSION_ID`
+- `TRUST5_CWS_CLIENT_ID`
+- `TRUST5_CWS_CLIENT_SECRET`
+- `TRUST5_CWS_REFRESH_TOKEN`
+
+The workflow refreshes the OAuth access token, uploads the ZIP, waits for upload processing and submits the release for the normal Chrome Web Store review process. It does not bypass Google's review. Until all five secrets are configured, publishing is skipped and the normal CI artifacts are still produced. The first listing and store metadata/privacy declarations must be completed manually in the dashboard. Increment the manifest version for every release.
+
+The workflow uses Chrome Web Store API v2, not the retired v1.1 endpoints. See the [official API publishing guide](https://developer.chrome.com/docs/webstore/using-api) and [API migration guide](https://developer.chrome.com/docs/webstore/api/migration).
