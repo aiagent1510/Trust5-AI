@@ -50,7 +50,6 @@ function normalizeFreeApiDirectory(dataset, options = {}) {
             lastVerified: String(item.last_verified || "").slice(0, 20),
             cardRequired: typeof item.card_required === "boolean" ? item.card_required : null,
             phoneRequired: typeof item.phone_required === "boolean" ? item.phone_required : null,
-            commercialOk: item.commercial_ok ?? null,
             models,
             source: "pacocartones/free-llm-api-hub",
         });
