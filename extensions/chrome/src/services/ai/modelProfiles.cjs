@@ -16,6 +16,8 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     together: { label: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", baseUrl: "https://api.together.xyz/v1", keyName: "together", requiresKey: true, protocol: "openai-compatible" },
     fireworks: { label: "Fireworks AI", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", baseUrl: "https://api.fireworks.ai/inference/v1", keyName: "fireworks", requiresKey: true, protocol: "openai-compatible" },
     cerebras: { label: "Cerebras", model: "llama-3.3-70b", baseUrl: "https://api.cerebras.ai/v1", keyName: "cerebras", requiresKey: true, protocol: "openai-compatible" },
+    perplexity: { label: "Perplexity", model: "sonar", baseUrl: "https://api.perplexity.ai", keyName: "perplexity", requiresKey: true, protocol: "openai-compatible" },
+    arena: { label: "Arena API", model: "arena-auto", baseUrl: "https://api.arena.ai/v1", keyName: "arena", requiresKey: true, protocol: "openai-compatible" },
 });
 
 const PROVIDER_DEFAULTS = Object.freeze(Object.fromEntries(
@@ -48,7 +50,7 @@ function getProviderLabel(provider) {
     return getProviderDefinition(provider).label;
 }
 function isOpenAICompatibleProvider(provider) {
-    return OPENAI_COMPATIBLE_PROVIDERS.includes(provider);
+    return OPENAI_COMPATIBLE_PROVIDERS.includes(normalizeProviderId(provider));
 }
 function providerRequiresApiKey(provider) {
     return getProviderDefinition(provider).requiresKey;
@@ -62,7 +64,7 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
     const defaults = getModelProfileDefaults(provider);
     return {
         id: String(id),
-        name: String(name || (provider === "ollama" ? "Local model" : provider === "lm-studio" ? "Local LM Studio" : "profile model")),
+        name: String(name || (defaults.provider === "ollama" ? "Local model" : defaults.provider === "lm-studio" ? "Local LM Studio" : "profile model")),
         ...defaults,
     };
 }
