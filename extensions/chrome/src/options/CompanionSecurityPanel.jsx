@@ -3,8 +3,8 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { DEFAULT_URL, dispatchPlannedDesktopAction } from "../services/work/companionClient";
 import { listWorkTasks } from "../services/work/workQueue";
-import { planWorkTaskAction, confirmedActionPayload } from "../services/work/workTaskPlanner";
-import { describeAction } from "../services/work/desktopActionPlanner.cjs";
+import { planWorkTaskAction, confirmedPlanPayload } from "../services/work/workTaskPlanner";
+import { describeAction, describePlan } from "../services/work/desktopActionPlanner.cjs";
 import "./Options.css";
 
 const PROVIDER_KEYS = [
@@ -94,13 +94,13 @@ export default function CompanionSecurityPanel() {
         setPlannerStatus(""); setPlanningTaskId(task.id);
         try {
             const plan = await planWorkTaskAction(task.instruction);
-            if (!plan.action) {
+            if (!plan.actions || plan.actions.length === 0) {
                 setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; });
                 setPlannerStatus(plan.summary);
                 return;
             }
             setTaskPlans((current) => ({ ...current, [task.id]: plan }));
-            setPlannerStatus("Proposed action: " + describeAction(plan.action) + ". Review it and confirm before it runs.");
+            setPlannerStatus("Proposed " + (plan.actions.length > 1 ? plan.actions.length + " steps" : "action") + ": " + describePlan(plan.actions) + ". Review and confirm before it runs.");
         } catch (error) {
             setPlannerStatus("Could not plan this task: " + (error.message || String(error)));
         } finally {
@@ -110,19 +110,20 @@ export default function CompanionSecurityPanel() {
 
     const runPlannedTaskAction = async (task) => {
         const plan = taskPlans[task.id];
-        if (!plan?.action) return;
-        const label = describeAction(plan.action);
-        const approved = window.confirm("Run this allowlisted action on this Windows PC now?\n\n" + label + "\n\nOnly this one action will run. You can pause or stop tasks in the Companion.");
+        if (!plan?.actions?.length) return;
+        const label = describePlan(plan.actions);
+        const count = plan.actions.length;
+        const approved = window.confirm("Run this allowlisted plan on this Windows PC now?\n\n" + label + "\n\nOnly these " + count + " action(s) will run, in order. They stop at the first failure. You can pause or stop tasks in the Companion.");
         if (!approved) return;
         setPlannerStatus(""); setDispatchingTaskId(task.id);
         try {
-            const result = await dispatchPlannedDesktopAction(task, confirmedActionPayload(plan.action));
+            const result = await dispatchPlannedDesktopAction(task, confirmedPlanPayload(plan.actions));
             if (!result.paired) {
                 setPlannerStatus("Pair the Windows Companion before running this action.");
                 return;
             }
             setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; });
-            setPlannerStatus("Action approved and sent to Windows Companion: " + label + ". Open the Companion task list to see the result.");
+            setPlannerStatus("Plan approved and sent to Windows Companion: " + label + ". Open the Companion task list to see the result.");
             await refreshWorkTasks();
         } catch (error) {
             setPlannerStatus("Could not send the action: " + (error.message || String(error)));
@@ -199,7 +200,7 @@ export default function CompanionSecurityPanel() {
                 const plan = taskPlans[task.id];
                 return <div key={task.id} style={{ border: "1px solid #dce9de", borderRadius: 10, padding: 10 }}>
                     <div><strong style={{ overflowWrap: "anywhere" }}>{task.instruction}</strong><div style={{ fontSize: 11, opacity: 0.75 }}>{task.status} · priority {task.priority}</div></div>
-                    {plan?.action && <div style={{ marginTop: 8, padding: 8, border: "1px solid #dce9de", borderRadius: 8 }}><div><strong>Planned action: {describeAction(plan.action)}</strong></div><div style={{ fontSize: 12 }}>{plan.summary}</div><div className="trust5-inline" style={{ marginTop: 6 }}><button type="button" className="secondary" onClick={() => runPlannedTaskAction(task)} disabled={dispatchingTaskId === task.id}>Run on PC</button><button type="button" className="secondary" onClick={() => setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; })} disabled={dispatchingTaskId === task.id}>Discard</button></div></div>}
+                    {plan?.actions?.length > 0 && <div style={{ marginTop: 8, padding: 8, border: "1px solid #dce9de", borderRadius: 8 }}><div><strong>{plan.actions.length > 1 ? "Planned steps (" + plan.actions.length + ")" : "Planned action"}</strong></div><ol style={{ margin: "4px 0 0 18px", padding: 0, fontSize: 12 }}>{plan.actions.map((step, index) => <li key={index}>{describeAction(step)}</li>)}</ol><div style={{ fontSize: 12, marginTop: 4 }}>{plan.summary}</div><div className="trust5-inline" style={{ marginTop: 6 }}><button type="button" className="secondary" onClick={() => runPlannedTaskAction(task)} disabled={dispatchingTaskId === task.id}>Run on PC</button><button type="button" className="secondary" onClick={() => setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; })} disabled={dispatchingTaskId === task.id}>Discard</button></div></div>}
                     <div className="trust5-inline" style={{ marginTop: 8 }}>{task.status === "queued" && <button type="button" className="secondary" onClick={() => planTaskAction(task)} disabled={!!planningTaskId || !!dispatchingTaskId}>{planningTaskId === task.id ? "Planning…" : "Plan action"}</button>}</div>
                 </div>;
             })}</div>}

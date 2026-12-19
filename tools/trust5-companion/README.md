@@ -28,7 +28,7 @@ Invoke-RestMethod http://127.0.0.1:43127/v1/tasks -Headers $headers
 - Localhost-only binding and bearer-token authentication.
 - Atomic queue writes and bounded task history.
 - Structured task executor for confirmed desktop actions. Tasks without an action stay queued for a future AI planner.
-- Allowlisted Windows desktop actions: list windows, focus a window by PID, open an approved app, open a named user folder, open an HTTP/HTTPS URL, and lock the PC. No arbitrary shell command is accepted.
+- Allowlisted Windows desktop actions: list windows, focus a window by PID, open an approved app, open a named user folder, open an HTTP/HTTPS URL, and lock the PC. A task can also run an ordered plan of up to 3 allowlisted actions. No arbitrary shell command is accepted.
 - Local audit log of desktop actions at `desktop-actions.log` in the data folder.
 - Read-only PC inventory scan and paired-SSH network scan.
 - Verified self-update with SHA-256, Ed25519 signature, backup, restart, health check and rollback.
@@ -38,7 +38,7 @@ Invoke-RestMethod http://127.0.0.1:43127/v1/tasks -Headers $headers
 ## Important limits
 
 - Desktop control is an allowlist of controlled operations, not full keyboard and mouse automation or screen capture.
-- Free-text work tasks do not execute automatically. In Trust5 settings, **Work task desktop actions**, **Plan action** asks the active model for one allowlisted desktop action. Trust5 validates the reply against the same allowlist, shows it to the user and sends it to `POST /v1/tasks/:id/action` only after explicit confirmation. Multi-step AI planning is still not built.
+- Free-text work tasks do not execute automatically. In Trust5 settings, **Work task desktop actions**, **Plan action** asks the active model for a plan of 1 to 3 allowlisted desktop actions. Trust5 validates every step against the same allowlist, shows all steps to the user and sends the plan to `POST /v1/tasks/:id/action` only after explicit confirmation. The executor runs the steps in order and stops at the first failure. Longer plans and free-form desktop automation are still not built.
 - The DPAPI vault protects provider API keys at rest for the current Windows user. The extension pairing token stays in Chrome as a bootstrap secret.
 - The Chrome extension has no all-site host permission. It asks Chrome for one-site access when the browser agent is used. The `debugger` permission remains required for browser control and is disclosed in `WEBSTORE.md`.
 - The unpacked extension can be staged by the updater, but Chrome Web Store distribution is required for Chrome-managed silent extension updates.

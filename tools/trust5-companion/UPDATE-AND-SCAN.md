@@ -21,7 +21,7 @@ The updater replaces the same stable Companion and Chrome extension folders used
 - `DELETE /v1/secrets/:name`: remove a stored secret.
 - `GET /v1/tasks`: list queued tasks and their results.
 - `POST /v1/tasks`: queue a task. A task with a validated `action` runs through the task executor; text-only tasks stay queued until an action is attached.
-- `POST /v1/tasks/:id/action`: attach one confirmed allowlisted desktop action to a queued or paused task. A task can accept one action, and an action cannot be replaced.
+- `POST /v1/tasks/:id/action`: attach one confirmed allowlisted desktop action, or an ordered plan of 1 to 3 confirmed actions as `{ "steps": [ ... ] }`, to a queued or paused task. A task can accept one action or plan, and it cannot be replaced.
 - `POST /v1/tasks/:id/pause|resume|cancel`: control a task.
 - `POST /v1/stop-all`: pause queued and running tasks.
 - `GET /v1/updates/check?channel=stable|beta`: stable/beta release check.
@@ -47,7 +47,7 @@ The Companion accepts only these action types:
 
 Each run is written to `desktop-actions.log` in the Companion data folder. The API rejects arbitrary shell commands, file URLs and unconfirmed consequential actions. Desktop control is an allowlist, not full keyboard and mouse automation.
 
-In Trust5 settings, **Work task desktop actions** lists queued tasks. **Plan action** asks the active model to propose at most one allowlisted action for a queued task. Trust5 discards unexpected fields, rejects unsupported types and shows the plan before you approve it. **Run on PC** asks for confirmation, adds `confirmed: true` and sends the action to `POST /v1/tasks/:id/action`. The Companion then runs it through the task executor. If no single allowlisted action fits the task, Trust5 explains that and runs nothing.
+In Trust5 settings, **Work task desktop actions** lists queued tasks. **Plan action** asks the active model to propose a plan of 1 to 3 allowlisted actions for a queued task. Trust5 discards unexpected fields, rejects unsupported types and shows every step before you approve it. **Run on PC** asks for confirmation, adds `confirmed: true` to each step and sends the plan to `POST /v1/tasks/:id/action`. The Companion runs the steps in order and stops at the first failure. If no allowlisted plan fits the task, Trust5 explains that and runs nothing.
 
 ## Windows DPAPI secret vault
 
