@@ -4,7 +4,6 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listCompatibleModels, listProviderModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
-const { apiKeyNameForProvider } = modelProfileUtils;
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
@@ -18,6 +17,8 @@ const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders }
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+
+const { apiKeyNameForProvider } = modelProfileUtils;
 
 const defaults = {
     provider: "ollama",
@@ -824,8 +825,12 @@ export default function Options() {
         try {
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
             if (keys.companion_token) {
-                await setCompanionSecret("mcpServerTokens", tokenMap);
-                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                try {
+                    await setCompanionSecret("mcpServerTokens", tokenMap);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+                }
             } else {
                 await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
             }
@@ -847,8 +852,12 @@ export default function Options() {
             const nextTokens = { ...mcpTokens }; delete nextTokens[serverId];
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
             if (keys.companion_token) {
-                await setCompanionSecret("mcpServerTokens", nextTokens);
-                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                try {
+                    await setCompanionSecret("mcpServerTokens", nextTokens);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+                }
             } else {
                 await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
             }
