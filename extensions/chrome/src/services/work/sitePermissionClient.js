@@ -1,5 +1,13 @@
 import sitePermissions from "./agent/sitePermissions.cjs";
 
+export async function requestOriginAccess(value) {
+    const originPattern = sitePermissions.getOriginPattern(value);
+    if (!originPattern) throw new Error("Enter a valid HTTP or HTTPS provider endpoint.");
+    const granted = await chrome.permissions.request({ origins: [originPattern] });
+    if (!granted) throw new Error("Chrome did not grant Trust5 access to " + originPattern + ".");
+    return { granted: true, originPattern };
+}
+
 export async function requestCurrentTabSiteAccess() {
     if (!chrome?.permissions?.request || !chrome?.scripting?.executeScript) {
         throw new Error("This Chrome version does not support Trust5's per-site access flow.");
