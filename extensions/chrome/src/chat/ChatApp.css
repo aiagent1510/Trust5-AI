@@ -219,3 +219,10 @@
   .chat-app .messages-container { padding:14px 12px; }
   .chat-app .input-container.bottom-fixed { padding:0 10px 10px; }
 }
+
+.trust5-chat-header-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.trust5-site-access-trigger{min-height:32px;padding:0 11px;border:1px solid rgba(238,145,91,.55);border-radius:8px;background:rgba(238,145,91,.1);color:#ffb27e;font-size:11px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s}
+.trust5-site-access-trigger:hover:not(:disabled){background:rgba(238,145,91,.2);border-color:#f49a60}
+.trust5-site-access-trigger:disabled{opacity:.55;cursor:wait}
+.trust5-site-access-granted{padding:6px 9px;border:1px solid rgba(238,145,91,.25);border-radius:8px;color:#e9a778;background:rgba(238,145,91,.06);font-size:10px;font-weight:650;white-space:nowrap}
+@media(max-width:430px){.trust5-site-access-granted{display:none}.trust5-site-access-trigger{padding:0 8px;font-size:10px}}
