@@ -47,6 +47,7 @@ function loadConfig(options = {}) {
     // One-way migration: only remove the plaintext source after the DPAPI file is durable.
     const legacy = fs.readFileSync(plainPath, "utf8");
     const validated = validateConfig(JSON.parse(legacy));
+    if (!validated.token) return validated;
     const encrypted = protect(JSON.stringify(validated));
     fs.mkdirSync(path.dirname(securePath), { recursive: true });
     const temp = securePath + ".tmp";
