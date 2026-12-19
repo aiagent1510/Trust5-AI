@@ -13,6 +13,7 @@ const agentAdapters = require("./agentAdapters.cjs");
 const recoveryEngineModule = require("./recoveryEngine.cjs");
 const recoveryJournalModule = require("./recoveryJournal.cjs");
 const projectStoreModule = require("./projectStore.cjs");
+const agUiClient = require("./agUiClient.cjs");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -136,6 +137,57 @@ function createServer(options = {}) {
             const projectEventMatch = requestPath.match(/^\/v1\/projects\/([^/]+)\/events$/);
             if (projectEventMatch && req.method === "POST") {
                 return send(res, 201, { event: projects.addEvent(decodeURIComponent(projectEventMatch[1]), await readBody(req)) }, origin);
+            }
+
+            if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
+                return send(res, 200, { agents: agentAdapters.listAdapters() }, origin);
+            }
+
+            if (req.method === "POST" && requestPath === "/v1/agents/ag-ui/run") {
+                const body = await readBody(req);
+                const connection = agentAdapters.validateConnection({
+                    adapter: "openbot-agui",
+                    endpoint: body.endpoint,
+                    secretName: body.secretName,
+                    name: body.name,
+                });
+                const token = connection.secretName ? secretVault.get(connection.secretName) : null;
+                if (connection.secretName && !token) {
+                    const error = new Error("The configured agent credential was not found in the Trust5 vault.");
+                    error.code = "NOT_FOUND";
+                    throw error;
+                }
+                const controller = new AbortController();
+                res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+                res.writeHead(200, {
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                    "Cache-Control": "no-cache, no-transform",
+                    "Connection": "keep-alive",
+                    "X-Content-Type-Options": "nosniff",
+                    "Access-Control-Allow-Origin": origin || "null",
+                    "Vary": "Origin",
+                });
+                try {
+                    await agUiClient.runAgUiAgent({
+                        endpoint: connection.endpoint,
+                        token,
+                        input: body.input,
+                        signal: controller.signal,
+                        onEvent: (event) => {
+                            if (!res.writableEnded) {
+                                res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
+                            }
+                        },
+                    });
+                    if (!res.writableEnded) res.end();
+                } catch (error) {
+                    if (!res.writableEnded) {
+                        const event = { type: "RUN_ERROR", message: error?.message || "External agent failed.", code: error?.code || "AGENT_ERROR" };
+                        res.write("event: RUN_ERROR\ndata: " + JSON.stringify(event) + "\n\n");
+                        res.end();
+                    }
+                }
+                return;
             }
 
             if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
