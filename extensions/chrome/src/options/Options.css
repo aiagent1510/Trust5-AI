@@ -148,3 +148,12 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
   .trust5-settings-layout { border-radius:0; border-left:0; border-right:0; }
   .trust5-settings-sidebar { border-right:0; border-bottom:1px solid #2d4052; }
 }
+
+.trust5-voice-catalog-only{display:grid;gap:9px;margin-top:14px;padding-top:14px;border-top:1px solid #34485b}
+.trust5-voice-catalog-only h3{margin:0;color:#d5dfe8;font-size:13px}
+.trust5-voice-catalog-only article{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px;border:1px solid #34485b;border-radius:9px;background:#142230}
+.trust5-voice-catalog-only article>div:first-child{display:grid;gap:4px;min-width:0}
+.trust5-voice-catalog-only strong{color:#e9eef3;font-size:12px}
+.trust5-voice-catalog-only small,.trust5-voice-catalog-only p{margin:0;color:#9eacba;font-size:11px;line-height:1.4}
+.trust5-voice-catalog-only a{color:#ffb27e;font-size:11px;text-decoration:none}
+.trust5-voice-catalog-only a:hover{text-decoration:underline}
