@@ -1,8 +1,13 @@
 
 let trust5UpdateReady = false;
 
+chrome.storage.local.get("trust5.updateReady", (stored) => {
+    trust5UpdateReady = stored["trust5.updateReady"] === true;
+});
+
 chrome.runtime.onUpdateAvailable.addListener((details) => {
     trust5UpdateReady = true;
+    chrome.storage.local.set({ "trust5.updateReady": true, "trust5.updateVersion": details?.version || "" });
     chrome.runtime.sendMessage({ type: "TRUST5_UPDATE_AVAILABLE", version: details?.version || "" }).catch(() => {});
 });
 
@@ -34,6 +39,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ status: "not_ready", message: "Chrome has not finished downloading the update yet." });
             return false;
         }
+        chrome.storage.local.remove(["trust5.updateReady", "trust5.updateVersion"]);
         sendResponse({ status: "restarting" });
         setTimeout(() => chrome.runtime.reload(), 150);
         return false;
