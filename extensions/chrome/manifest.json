@@ -28,7 +28,9 @@
         "debugger",
         "activeTab",
         "tabs",
-        "scripting"
+        "scripting",
+        "alarms",
+        "downloads"
     ],
     "side_panel": {
         "default_path": "dist/sidebar.html"
