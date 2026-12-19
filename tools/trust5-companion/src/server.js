@@ -9,6 +9,7 @@ const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
+const { createDesktopActions } = require("./desktopActions");
 const { createProfileVault } = require("./profileVault");
 const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
@@ -118,6 +119,7 @@ function createServer(options = {}) {
     const launchApp = options.launchApp || launchApprovedApp;
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
+    const desktopActions = options.desktopActions || createDesktopActions({ platform: options.platform, runCommand: options.runDesktopCommand, dataDir: DATA_DIR, homedir: options.homedir });
     const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
     const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
     const networkScanner = options.networkScanner || createNetworkScanner(options.networkScanOptions);
@@ -177,7 +179,7 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory", "shared-project-memory", "agent-adapter-catalog", "ag-ui-agent-runtime", "dpapi-secret-vault", "diagnostics-and-recovery"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory", "shared-project-memory", "allowlisted-desktop-action-planner", "agent-adapter-catalog", "ag-ui-agent-runtime", "dpapi-secret-vault", "diagnostics-and-recovery"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
@@ -470,6 +472,13 @@ function createServer(options = {}) {
                 const result = await desktop.perform(body);
                 return send(res, 200, { result }, origin, extensionId);
             }
+            if (req.method === "GET" && req.url.split("?")[0] === "/v1/desktop/actions") {
+                return send(res, 200, { actions: desktopActions.catalog() }, origin, extensionId);
+            }
+            if (req.method === "POST" && req.url.split("?")[0] === "/v1/desktop/actions") {
+                const result = await desktopActions.execute(await bodyJson(req));
+                return send(res, 200, { ok: true, result }, origin, extensionId);
+            }
             if (req.method === "POST" && req.url === "/v1/desktop/launch") {
                 const body = await bodyJson(req);
                 const result = await launchApp(body.app);
@@ -496,7 +505,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "APPROVAL_REQUIRED" ? 409 : error.code === "UPSTREAM_FAILED" || error.code === "AGENT_HTTP_ERROR" || error.code === "AG_UI_PROTOCOL_ERROR" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" || error.code === "WINDOWS_ONLY" ? 501 : error.code === "APPROVAL_REQUIRED" ? 409 : error.code === "UPSTREAM_FAILED" || error.code === "AGENT_HTTP_ERROR" || error.code === "AG_UI_PROTOCOL_ERROR" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
