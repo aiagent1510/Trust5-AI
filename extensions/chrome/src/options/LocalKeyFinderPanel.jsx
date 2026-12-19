@@ -6,6 +6,8 @@ const KEY_PATTERNS = [
     /\bAIza[0-9A-Za-z_-]{30,}\b/g,
     /\bgsk_[A-Za-z0-9_-]{20,}\b/g,
     /\bsk-or-v1-[A-Za-z0-9]{32,}\b/g,
+    /\bxai-[A-Za-z0-9_-]{20,}\b/g,
+    /\bzai-[A-Za-z0-9_-]{20,}\b/g,
     /\bsk-[A-Za-z0-9_-]{24,}\b/g,
 ];
 const ALLOWED_FILE = /\.(env|txt|json|ya?ml|toml|ini|config|conf|properties|js|ts|py|sh|ps1)$/i;
@@ -17,6 +19,8 @@ function identifyProvider(value, context) {
     if (value.startsWith("AIza") || /gemini_api_key|google_api_key|google_generative_ai/.test(text)) return "gemini";
     if (value.startsWith("gsk_") || /groq_api_key|groq/.test(text)) return "groq";
     if (value.startsWith("sk-or-v1-") || /openrouter_api_key|openrouter/.test(text)) return "openrouter";
+    if (value.startsWith("xai-") || /xai_api_key|xai/.test(text)) return "xai";
+    if (value.startsWith("zai-") || /zai_api_key|z\.ai|zhipu/.test(text)) return "zai";
     if (/deepseek_api_key|deepseek/.test(text)) return "deepseek";
     if (/mistral_api_key|mistral/.test(text)) return "mistral";
     if (/together_api_key|together/.test(text)) return "together";
