@@ -376,3 +376,7 @@ export async function deleteCompanionSecret(name) {
     const { baseUrl, token } = await getPairedCompanionCredentials();
     return request(baseUrl, token, "/v1/secrets/" + encodeURIComponent(name), { method: "DELETE" });
 }
+
+export async function dispatchPlannedDesktopAction(action) {
+    return sendCompanionDesktopAction(action);
+}
