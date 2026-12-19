@@ -23,6 +23,7 @@ function createServer(options = {}) {
     const token = options.token ?? process.env.TRUST5_COMPANION_TOKEN ?? "";
     const extensionId = options.extensionId ?? process.env.TRUST5_EXTENSION_ID ?? "";
     const store = options.store || defaultStore;
+    const updates = options.updateManager || updateManager;
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -111,7 +112,7 @@ function createServer(options = {}) {
             }
             if (req.method === "GET" && req.url === "/v1/updates/check") {
                 const channel = process.env.TRUST5_UPDATE_CHANNEL === "beta" ? "beta" : "stable";
-                return send(res, 200, await updateManager.checkForUpdate({ currentVersion: CURRENT_VERSION, channel }), origin);
+                return send(res, 200, await updates.checkForUpdate({ currentVersion: CURRENT_VERSION, channel }), origin);
             }
             if (req.method === "POST" && req.url === "/v1/updates/install") {
                 if (process.platform !== "win32") return send(res, 501, { error: "windows_only" }, origin);
@@ -120,7 +121,7 @@ function createServer(options = {}) {
                 if (!result.updateAvailable) return send(res, 409, { error: "no_update_available" }, origin);
                 const installRoot = process.env.TRUST5_INSTALL_ROOT || path.resolve(__dirname, "..");
                 const scriptPath = path.resolve(__dirname, "..", "Update-Trust5.ps1");
-                const started = updateManager.startInstaller(result.update, installRoot, scriptPath);
+                const started = updates.startInstaller(result.update, installRoot, scriptPath);
                 return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
             }
 
