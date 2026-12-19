@@ -547,11 +547,13 @@ export default function Options() {
 
     const testModelProfile = async (profile) => {
         if (!profile.model?.trim()) { setProfileStatus((current) => ({ ...current, [profile.id]: "Enter or refresh a model before testing this connection." })); return; }
+        if (profile.apiKey?.trim() && !await save()) return;
         setBusy(true);
         setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
         try {
-            const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
+            const savedProfiles = modelProfiles.map(({ apiKey, ...safeProfile }) => safeProfile);
             await storageManager.setValue(C.Preferences, "modelProfiles", savedProfiles);
+            setModelProfiles(savedProfiles);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
             setActiveProfileId(profile.id);
