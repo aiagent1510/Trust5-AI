@@ -147,7 +147,7 @@ export async function getProviderSettings() {
         preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
     ]);
     const settings = {
-        provider,
+        provider: normalizeProviderId(provider),
         model,
         autoFailover,
         fallbackProviders,
