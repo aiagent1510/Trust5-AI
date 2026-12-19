@@ -4,7 +4,7 @@ import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { createProject, listProjects, updateProject, deleteProject } from "../services/projects/projectStore";
 import { getGoal, setGoal } from "../services/goal/goalStore";
 import { listMemories, addMemory, deleteMemory } from "../services/memory/memoryStore";
-import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
+import reminderScheduler from "../services/work/reminderScheduler.cjs";
 import { listMcpTools, validateMcpUrl } from "../services/work/mcpClient";
 import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
 import growthInsights from "../services/work/growthInsights.cjs";
@@ -17,6 +17,7 @@ import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, 
 import "./PlatformWorkspacePanel.css";
 
 const { buildGrowthSummary } = growthInsights;
+const { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } = reminderScheduler;
 const { summarizeChatHistory, getChatKeysOlderThan } = chatHistory;
 const { PROVIDER_CAPABILITIES, getProviderCapabilities } = providerCapabilities;
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
