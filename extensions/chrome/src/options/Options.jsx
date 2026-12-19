@@ -672,6 +672,13 @@ export default function Options() {
                             <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
                             <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
                             {ollamaEndpointInfo && <p className="trust5-footnote"><strong>{ollamaEndpointInfo.label}</strong> · {ollamaEndpointInfo.hint}</p>
+                            {(activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <label className="trust5-model-field">API protocol
+                                <select value={activeProfile.apiMode || (activeProfile.provider === "openai" ? "responses" : "chat-completions")} onChange={(event) => updateModelProfile(activeProfile.id, { apiMode: event.target.value })}>
+                                    <option value="responses">OpenAI Responses API</option>
+                                    <option value="chat-completions">Chat Completions</option>
+                                </select>
+                                <small>Responses API is the default for OpenAI. Use Chat Completions for endpoints that do not support /responses.</small>
+                            </label>}
                         </>}
                         {(activeProfile.provider === "anthropic" || activeProfile.provider === "gemini") && <p className="trust5-footnote">Trust5 uses the official {activeProfile.provider === "gemini" ? "Google Gemini" : "Anthropic"} API endpoint for this profile. The model identifier above is sent as configured.</p>}
                         <div className="trust5-inline">
