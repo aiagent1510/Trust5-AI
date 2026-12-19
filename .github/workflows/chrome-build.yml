@@ -1,4 +1,5 @@
 name: Chrome extension build
+# Product-quality regression gate: provider profiles, vault integration and site-access policy.
 
 on:
   push:
