@@ -46,9 +46,9 @@
 .trust5-platform-intro h2 { color:#f4f7fa; }
 .trust5-platform-intro p,.trust5-platform-card>p { color:#9eacba; }
 .trust5-platform-tabs { border-color:#34485b; background:#111e2a; }
-.trust5-platform-tabs button { color:#aebbc7; }
+.trust5-platform-tabs button { color:#aebbc7 !important; background:transparent !important; border-color:transparent !important; }
 .trust5-platform-tabs button:hover { background:#1d2e3e; color:#fff; }
-.trust5-platform-tabs button.active { border-color:#9d5c37; background:rgba(233,130,69,.12); color:#ffb27e; box-shadow:none; }
+.trust5-platform-tabs button.active { border-color:#9d5c37 !important; background:rgba(233,130,69,.12) !important; color:#ffb27e !important; box-shadow:none; }
 .trust5-platform-status { color:#ffb27e; }
 .trust5-platform-card { border-color:#34485b; background:#172432; box-shadow:0 8px 24px rgba(0,0,0,.12); }
 .trust5-platform-card h3,.trust5-platform-list article strong { color:#f1f5f8; }
