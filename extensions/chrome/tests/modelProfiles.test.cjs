@@ -14,10 +14,10 @@ const {
     providerRequiresApiKey,
 } = require("../src/services/ai/modelProfiles.cjs");
 
-const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
+const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "perplexity", "arena"];
 
 test("provider registry includes core models and ten discoverable OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 17);
+    assert.equal(SUPPORTED_PROVIDERS.length, 19);
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
@@ -35,6 +35,8 @@ test("provider registry includes core models and ten discoverable OpenAI-compati
     assert.equal(apiKeyNameForProvider("ovhcloud"), "ovhcloud");
     assert.equal(getModelProfileDefaults("zai").baseUrl, "https://api.z.ai/api/paas/v4");
     assert.equal(getModelProfileDefaults("opencode").baseUrl, "https://opencode.ai/zen/v1");
+    assert.equal(getModelProfileDefaults("perplexity").baseUrl, "https://api.perplexity.ai");
+    assert.equal(getModelProfileDefaults("arena").model, "arena-auto");
 });
 
 test("all hosted provider keys have a separate storage key and explicit key requirement", () => {
@@ -94,7 +96,7 @@ test("active profile resolution selects the requested ID and ignores missing or 
 });
 
 test("selected provider profiles route their model and endpoint into generic chat settings", () => {
-    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
+    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "perplexity", "arena", "anthropic", "gemini"]) {
         const defaults = getModelProfileDefaults(provider);
         const profile = normalizeModelProfile({ id: provider, name: provider, provider, model: defaults.model, baseUrl: defaults.baseUrl });
         const result = applyModelProfile({ provider: "ollama", model: "old-model" }, profile);
