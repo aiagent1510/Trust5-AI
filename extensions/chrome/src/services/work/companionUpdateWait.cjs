@@ -4,6 +4,21 @@
  * Wait until the paired Companion reports that the expected release is running.
  * Network errors are expected while the updater replaces and restarts the service.
  */
+function compareStableVersions(left, right) {
+    const parse = (value) => {
+        const parts = String(value || "").replace(/^v/, "").split(".");
+        if (parts.length !== 3 || parts.some((part) => !/^[0-9]+$/.test(part))) return null;
+        return parts.map(Number);
+    };
+    const a = parse(left);
+    const b = parse(right);
+    if (!a || !b) return null;
+    for (let index = 0; index < 3; index += 1) {
+        if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
+    }
+    return 0;
+}
+
 async function waitForCompanionUpdate(options = {}) {
     const { check, targetVersion } = options;
     const attempts = Number.isInteger(options.attempts) ? options.attempts : 30;
@@ -25,7 +40,8 @@ async function waitForCompanionUpdate(options = {}) {
         try {
             const status = await check();
             const currentVersion = String(status?.currentVersion || "");
-            if (currentVersion === targetVersion) {
+            const versionComparison = compareStableVersions(currentVersion, targetVersion);
+            if (versionComparison !== null && versionComparison >= 0) {
                 return {
                     verified: true,
                     currentVersion,
@@ -42,4 +58,4 @@ async function waitForCompanionUpdate(options = {}) {
     return { verified: false, targetVersion, attempts, lastError };
 }
 
-module.exports = { waitForCompanionUpdate };
+module.exports = { waitForCompanionUpdate, compareStableVersions };
