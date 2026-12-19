@@ -1,0 +1,132 @@
+name: Trust5 release package
+on:
+  push:
+    branches: [trust5/updates-companion-scan]
+    tags:
+      - 'v*'
+    paths: ['tools/trust5-companion/**', 'extensions/chrome/**', '.github/workflows/release-package.yml']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Stamp release versions from the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-ci.${GITHUB_RUN_NUMBER}"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag must be semantic version vX.Y.Z or vX.Y.Z-prerelease"
+            exit 1
+          fi
+          EXTENSION_VERSION="${VERSION%%-*}"
+          node - "$VERSION" "$EXTENSION_VERSION" <<'NODE'
+          const fs = require('node:fs');
+          const [companionVersion, extensionVersion] = process.argv.slice(2);
+          const pkgPath = 'tools/trust5-companion/package.json';
+          const manifestPath = 'extensions/chrome/manifest.json';
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          pkg.version = companionVersion;
+          manifest.version = extensionVersion;
+          fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + '\n');
+          NODE
+          echo "TRUST5_RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Install Chrome build dependencies
+        working-directory: extensions/chrome
+        run: npm ci
+      - name: Run Companion tests
+        run: npm test --prefix tools/trust5-companion
+      - name: Build Chrome extension
+        working-directory: extensions/chrome
+        run: npm run build
+      - name: Assemble and validate release ZIP
+        shell: bash
+        env:
+          TRUST5_RELEASE_PRIVATE_KEY: ${{ secrets.TRUST5_RELEASE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p release/Trust5/tools release/Trust5/extensions/chrome
+          cp -R tools/trust5-companion release/Trust5/tools/
+          cp extensions/chrome/manifest.json release/Trust5/extensions/chrome/
+          cp -R extensions/chrome/dist release/Trust5/extensions/chrome/
+          if [ -d extensions/chrome/images ]; then cp -R extensions/chrome/images release/Trust5/extensions/chrome/; fi
+          cp tools/trust5-companion/UPDATE-AND-SCAN.md release/Trust5/
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const root = 'release/Trust5';
+          const required = [
+            'tools/trust5-companion/src/server.js',
+            'tools/trust5-companion/Update-Trust5.ps1',
+            'tools/trust5-companion/release-public-key.pem',
+            'tools/trust5-companion/src/verifyPackageSignature.js',
+            'extensions/chrome/manifest.json',
+            'extensions/chrome/dist/background.bundle.js',
+            'extensions/chrome/dist/main.bundle.js',
+            'extensions/chrome/dist/options.bundle.js'
+          ];
+          for (const file of required) {
+            if (!fs.existsSync(root + '/' + file)) throw new Error('Release package missing: ' + file);
+          }
+          const pkg = JSON.parse(fs.readFileSync(root + '/tools/trust5-companion/package.json', 'utf8'));
+          const manifest = JSON.parse(fs.readFileSync(root + '/extensions/chrome/manifest.json', 'utf8'));
+          if (pkg.version !== process.env.TRUST5_RELEASE_VERSION) throw new Error('Companion version does not match release tag.');
+          if (!manifest.version || manifest.version.includes('-')) throw new Error('Chrome extension version must be a numeric version.');
+          if (manifest.background?.service_worker !== 'dist/background.bundle.js') throw new Error('Chrome service worker path is invalid.');
+          if (manifest.options_ui?.page !== 'dist/options.html') throw new Error('Chrome options page path is invalid.');
+          console.log('Release contents and manifest validated for ' + pkg.version);
+          NODE
+          cd release/Trust5
+          zip -qr "../Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" .
+          cd ..
+          VERIFY="$(mktemp -d)"
+          unzip -q "Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" -d "$VERIFY"
+          test -s "$VERIFY/tools/trust5-companion/src/server.js"
+          test -s "$VERIFY/extensions/chrome/manifest.json"
+          test -s "$VERIFY/extensions/chrome/dist/background.bundle.js"
+          rm -rf "$VERIFY"
+          SHA="$(sha256sum "Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" | cut -d' ' -f1)"
+          ASSET="Trust5-Release-v${TRUST5_RELEASE_VERSION}-${SHA}.zip"
+          mv "Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" "$ASSET"
+          echo "RELEASE_ASSET=$PWD/$ASSET" >> "$GITHUB_ENV"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            if [[ -z "${TRUST5_RELEASE_PRIVATE_KEY:-}" ]]; then
+              echo "TRUST5_RELEASE_PRIVATE_KEY secret is required before publishing a signed release."
+              exit 1
+            fi
+            printf '%s' "$TRUST5_RELEASE_PRIVATE_KEY" > trust5-release-private.pem
+            openssl pkeyutl -sign -rawin -inkey trust5-release-private.pem -in "$ASSET" -out "$ASSET.raw.sig"
+            openssl pkeyutl -verify -pubin -inkey "$GITHUB_WORKSPACE/tools/trust5-companion/release-public-key.pem" -rawin -in "$ASSET" -sigfile "$ASSET.raw.sig"
+            base64 -w0 "$ASSET.raw.sig" > "$ASSET.sig"
+            rm -f trust5-release-private.pem "$ASSET.raw.sig"
+            echo "RELEASE_SIGNATURE=$PWD/$ASSET.sig" >> "$GITHUB_ENV"
+          fi
+      - name: Upload CI release package artifact
+        if: startsWith(github.ref, 'refs/heads/')
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-release-package-${{ github.run_number }}
+          path: ${{ env.RELEASE_ASSET }}
+          if-no-files-found: error
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            ${{ env.RELEASE_ASSET }}
+            ${{ env.RELEASE_SIGNATURE }}

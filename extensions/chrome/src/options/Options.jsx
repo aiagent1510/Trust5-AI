@@ -46,7 +46,8 @@ const defaults = {
     memoryEnabled: false,
     growthInsightsEnabled: false,
     chatRetentionDays: 0,
-    companionBaseUrl: "http://127.0.0.1:3216",
+    companionBaseUrl: "http://127.0.0.1:43127",
+    updateChannel: "stable",
     sitePermissionMode: "any",
     allowedSites: []
 };
@@ -177,6 +178,12 @@ export default function Options() {
     const [mcpToolArgs, setMcpToolArgs] = useState({});
     const [mcpToolResults, setMcpToolResults] = useState({});
     const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [companionUpdate, setCompanionUpdate] = useState(null);
+    const [companionUpdateStatus, setCompanionUpdateStatus] = useState("Updates have not been checked yet.");
+    const [pcScanReport, setPcScanReport] = useState(null);
+    const [pairedHosts, setPairedHosts] = useState([]);
+    const [hostAliasDraft, setHostAliasDraft] = useState("");
+    const [networkScanResults, setNetworkScanResults] = useState([]);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -267,6 +274,116 @@ export default function Options() {
             setCompanionStatus("Stop-all failed · " + error.message);
         } finally { setBusy(false); }
     };
+
+    const companionRequest = async (endpoint, method = "GET", payload = null) => {
+        const token = (draftKeys.companion_token || keys.companion_token || "").trim();
+        if (!token) throw new Error("Add your Companion pairing token under Privacy & keys first.");
+        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+        const response = await fetch(base + endpoint, { method, headers: { Authorization: "Bearer " + token, ...(payload ? { "Content-Type": "application/json" } : {}) }, ...(payload ? { body: JSON.stringify(payload) } : {}) });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
+        return body;
+    };
+    const checkCompanionUpdates = async () => {
+        setCompanionUpdateStatus("Checking the Trust5 release feed…");
+        try {
+            const result = await companionRequest("/v1/updates/check?channel=" + encodeURIComponent(settings.updateChannel || "stable"));
+            setCompanionUpdate(result);
+            setCompanionUpdateStatus(result.updateAvailable ? ("Trust5 " + result.update.version + " is available.") : ("Trust5 is up to date (" + result.currentVersion + ")."));
+        } catch (error) { setCompanionUpdateStatus("Update check failed · " + error.message); }
+    };
+    const refreshCompanionUpdateStatus = async () => {
+        try {
+            const result = await companionRequest("/v1/updates/status");
+            const state = result.status || {};
+            setCompanionUpdateStatus((state.state || "unknown") + " · " + (state.message || "No update status available."));
+            return state;
+        } catch (error) { setCompanionUpdateStatus("Update status unavailable · " + error.message); return null; }
+    };
+    const installCompanionUpdate = async () => {
+        setBusy(true); setCompanionUpdateStatus("Starting the verified Trust5 update…");
+        try {
+            const result = await companionRequest("/v1/updates/install?channel=" + encodeURIComponent(settings.updateChannel || "stable"), "POST");
+            setCompanionUpdateStatus("Update " + result.version + " accepted. Trust5 is installing and restarting…");
+            for (let attempt = 0; attempt < 30; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                try {
+                    const state = await companionRequest("/v1/updates/status");
+                    const updateState = state.status || {};
+                    setCompanionUpdateStatus((updateState.state || "running") + " · " + (updateState.message || "Trust5 updater is working."));
+                    if (["complete", "failed"].includes(updateState.state)) break;
+                } catch (_) { setCompanionUpdateStatus("Trust5 Companion is restarting. Waiting for its health endpoint…"); }
+            }
+        } catch (error) { setCompanionUpdateStatus("Update could not start · " + error.message); }
+        finally { setBusy(false); }
+    };
+    const scanLocalPc = async () => {
+        setBusy(true); setCompanionStatus("Scanning this PC / laptop…");
+        try {
+            const result = await companionRequest("/v1/system/scan");
+            setPcScanReport(result.report);
+            setCompanionStatus("PC scan completed · " + result.report.cpu.logicalCores + " logical CPU cores · " + Math.round(result.report.memory.totalBytes / 1073741824) + " GB RAM · " + (result.report.storage?.volumes?.length || 0) + " volumes · " + (result.report.storage?.physicalDisks?.length || 0) + " physical disks · " + (result.report.storage?.storageDevices?.length || 0) + " storage health records · " + (result.report.storage?.gpus?.length || 0) + " GPUs.");
+        } catch (error) { setCompanionStatus("PC scan failed · " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const loadPairedHosts = async () => {
+        try { const result = await companionRequest("/v1/network/hosts"); setPairedHosts(Array.isArray(result.hosts) ? result.hosts : []); }
+        catch (error) { setCompanionStatus("Could not load paired SSH hosts · " + error.message); }
+    };
+    const pairNetworkHost = async () => {
+        const alias = hostAliasDraft.trim();
+        if (!alias) return;
+        setBusy(true); setCompanionStatus("Verifying SSH access and pairing " + alias + "…");
+        try {
+            await companionRequest("/v1/network/hosts", "POST", { alias });
+            setHostAliasDraft("");
+            await loadPairedHosts();
+            setCompanionStatus("SSH host " + alias + " paired successfully. It can now be included in Network Scan.");
+        } catch (error) { setCompanionStatus("Could not pair SSH host · " + error.message); }
+        finally { setBusy(false); }
+    };
+    const scanNetworkHosts = async () => {
+        setBusy(true); setCompanionStatus("Scanning explicitly paired SSH computers…");
+        try {
+            const result = await companionRequest("/v1/network/scan", "POST");
+            setNetworkScanResults(result.hosts || []);
+            const online = (result.hosts || []).filter(host => host.status === "online").length;
+            setCompanionStatus("Network scan completed · " + online + " of " + (result.hosts || []).length + " paired computers online.");
+        } catch (error) { setCompanionStatus("Network scan failed · " + error.message); }
+        finally { setBusy(false); }
+    };
+    const unpairNetworkHost = async (alias) => {
+        setBusy(true);
+        try { await companionRequest("/v1/network/hosts/" + encodeURIComponent(alias), "DELETE"); await loadPairedHosts(); setCompanionStatus(alias + " removed from paired computers."); }
+        catch (error) { setCompanionStatus("Could not unpair host · " + error.message); }
+        finally { setBusy(false); }
+    };
+    useEffect(() => {
+        const token = (keys.companion_token || "").trim();
+        if (!token) return undefined;
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+                const response = await fetch(base + "/v1/updates/check?channel=" + encodeURIComponent(settings.updateChannel || "stable"), { headers: { Authorization: "Bearer " + token } });
+                if (!response.ok) return;
+                const result = await response.json();
+                if (!cancelled) { setCompanionUpdate(result); setCompanionUpdateStatus(result.updateAvailable ? ("Trust5 " + result.update.version + " is available.") : ("Trust5 is up to date (" + result.currentVersion + ").")); }
+            } catch (_) { /* Companion may be offline; manual check remains available. */ }
+        };
+        check();
+        const timer = setInterval(check, 6 * 60 * 60 * 1000);
+        return () => { cancelled = true; clearInterval(timer); };
+    }, [keys.companion_token, settings.companionBaseUrl, settings.updateChannel]);
+    useEffect(() => {
+        if (!(keys.companion_token || "").trim()) return undefined;
+        const token = keys.companion_token.trim();
+        let cancelled = false;
+        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+        fetch(base + "/v1/network/hosts", { headers: { Authorization: "Bearer " + token } }).then(r => r.ok ? r.json() : Promise.reject(new Error("Companion unavailable"))).then(data => { if (!cancelled) setPairedHosts(Array.isArray(data.hosts) ? data.hosts : []); }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [keys.companion_token, settings.companionBaseUrl]);
 
     const updateModelProfile = (id, patch) => setModelProfiles((current) => current.map((profile) => profile.id === id ? { ...profile, ...patch } : profile));
     const selectModelProfile = async (profile) => {
@@ -975,8 +1092,14 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair Trust5 with the local Windows service. Connection checks and Stop All are explicit actions.</p></div></div>
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button></div>
+                    <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><label>Update channel</label><select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases</option></select><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" className="secondary" onClick={refreshCompanionUpdateStatus} disabled={busy}>Update status</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{companionStatus}</p>
+                    {pcScanReport && <div className="trust5-check-results"><div className="trust5-check-result"><span className="trust5-check-ok">✓</span><div><strong>{pcScanReport.computer} · {pcScanReport.platform} {pcScanReport.release}</strong><p>{pcScanReport.cpu.model} · {pcScanReport.cpu.logicalCores} logical cores · {Math.round(pcScanReport.memory.totalBytes / 1073741824)} GB RAM · {Math.round(pcScanReport.memory.freeBytes / 1073741824)} GB free memory · {pcScanReport.storage?.volumes?.length || 0} volumes · {pcScanReport.storage?.physicalDisks?.length || 0} physical disks · {pcScanReport.storage?.storageDevices?.length || 0} health records · {pcScanReport.storage?.gpus?.length || 0} GPUs{pcScanReport.storage?.battery?.chargePercent != null ? " · Battery " + pcScanReport.storage.battery.chargePercent + "%" : ""}</p></div></div><details><summary>Full PC scan report</summary><pre>{JSON.stringify(pcScanReport, null, 2)}</pre></details></div>}
+                    <div className="trust5-feature-row"><div><strong>Paired network computers (SSH)</strong><p>Only computers you explicitly pair using a configured SSH alias are scanned. SSH key authentication and known-host verification are required.</p><input value={hostAliasDraft} onChange={event => setHostAliasDraft(event.target.value)} placeholder="SSH config alias, e.g. desktop" /></div><div className="trust5-inline"><button type="button" className="secondary" onClick={pairNetworkHost} disabled={busy || !hostAliasDraft.trim()}>Pair SSH computer</button><button type="button" onClick={scanNetworkHosts} disabled={busy || !pairedHosts.length}>Network Scan</button></div></div>
+                    <div className="trust5-feature-list">{pairedHosts.map(alias => <div className="trust5-feature-row" key={alias}><strong>{alias}</strong><button type="button" className="danger" onClick={() => unpairNetworkHost(alias)} disabled={busy}>Unpair</button></div>)}{!pairedHosts.length && <p className="trust5-footnote">No SSH computers paired yet.</p>}</div>
+                    {networkScanResults.length > 0 && <div className="trust5-check-results">{networkScanResults.map(host => <div className="trust5-check-result" key={host.alias}><span className={host.status === "online" ? "trust5-check-ok" : "trust5-check-warn"}>{host.status === "online" ? "✓" : "!"}</span><div><strong>{host.alias} · {host.status}</strong><p>{host.computer || host.error || "No additional information returned."}{host.os ? " · " + host.os : ""}{host.cpu ? " · " + host.cpu : ""}</p><details><summary>Full inventory</summary><pre>{JSON.stringify(host, null, 2)}</pre></details></div></div>)}</div>}
+                    <p className="trust5-footnote">Network Scan does not sweep the LAN. It connects only to the SSH aliases you pair here, using strict host-key checking and non-interactive key authentication.</p>
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>

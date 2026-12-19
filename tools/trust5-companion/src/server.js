@@ -1,8 +1,30 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const defaultStore = require("./store");
+const os = require("node:os");
+const path = require("node:path");
+const fs = require("node:fs");
+const updateManager = require("./updateManager");
+const networkScannerModule = require("./networkScanner");
+const systemInventoryModule = require("./systemInventory");
+const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
+
+function loadCompanionConfig(configPath) {
+    const file = configPath || path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "companion-config.json");
+    try {
+        const value = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Trust5 Companion configuration must be a JSON object.");
+        return {
+            token: typeof value.token === "string" && value.token.length >= 32 ? value.token : "",
+            extensionId: typeof value.extensionId === "string" && /^[a-p]{32}$/.test(value.extensionId) ? value.extensionId : "",
+        };
+    } catch (error) {
+        if (error.code === "ENOENT") return {};
+        throw error;
+    }
+}
 
 function authorized(req, token) {
     if (typeof token !== "string" || token.length < 32) return false;
@@ -15,9 +37,13 @@ function authorized(req, token) {
 }
 
 function createServer(options = {}) {
-    const token = options.token ?? process.env.TRUST5_COMPANION_TOKEN ?? "";
-    const extensionId = options.extensionId ?? process.env.TRUST5_EXTENSION_ID ?? "";
+    const localConfig = options.config || loadCompanionConfig(options.configPath);
+    const token = options.token ?? localConfig.token ?? process.env.TRUST5_COMPANION_TOKEN ?? "";
+    const extensionId = options.extensionId ?? localConfig.extensionId ?? process.env.TRUST5_EXTENSION_ID ?? "";
     const store = options.store || defaultStore;
+    const updates = options.updateManager || updateManager;
+    const network = options.networkScanner || networkScannerModule.createNetworkScanner();
+    const systemInventory = options.systemInventory || systemInventoryModule;
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -29,7 +55,7 @@ function createServer(options = {}) {
         };
         if (origin && extensionId && origin === "chrome-extension://" + extensionId) {
             headers["access-control-allow-origin"] = origin;
-            headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+            headers["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
             headers["access-control-allow-headers"] = "Authorization, Content-Type";
         }
         res.writeHead(status, headers);
@@ -60,13 +86,15 @@ function createServer(options = {}) {
 
     return http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
+        const requestPath = String(req.url || "").split("?")[0];
+        const requestedChannel = new URL(req.url || "/", "http://127.0.0.1").searchParams.get("channel") === "beta" ? "beta" : "stable";
         try {
             if (origin && (!extensionId || origin !== "chrome-extension://" + extensionId)) {
                 return send(res, 403, { error: "origin_not_allowed" }, origin);
             }
             if (req.method === "OPTIONS") return send(res, 204, {}, origin);
 
-            if (req.method === "GET" && req.url === "/v1/health") {
+            if (req.method === "GET" && requestPath === "/v1/health") {
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => {
@@ -75,27 +103,66 @@ function createServer(options = {}) {
                 return send(res, 200, {
                     ok: true,
                     service: "trust5-companion",
-                    version: "0.1.0",
+                    version: CURRENT_VERSION,
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update"],
                 }, origin);
             }
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
 
-            if (req.method === "GET" && req.url === "/v1/tasks") {
+            if (req.method === "GET" && requestPath === "/v1/tasks") {
                 return send(res, 200, { tasks: await store.listTasks() }, origin);
             }
-            if (req.method === "POST" && req.url === "/v1/tasks") {
+            if (req.method === "POST" && requestPath === "/v1/tasks") {
                 return send(res, 202, { task: await store.addTask(await readBody(req)) }, origin);
             }
-            if (req.method === "POST" && req.url === "/v1/stop-all") {
+            if (req.method === "POST" && requestPath === "/v1/stop-all") {
                 return send(res, 200, { paused: await store.stopAll() }, origin);
             }
+            if (req.method === "GET" && requestPath === "/v1/system/scan") {
+                const cpus = os.cpus();
+                const storage = await systemInventory.scanStorage();
+                const report = { scannedAt: new Date().toISOString(), computer: os.hostname(), platform: process.platform, release: os.release(), architecture: os.arch(), uptimeSeconds: Math.floor(os.uptime()), cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, loadAverage: os.loadavg() }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem(), usedBytes: os.totalmem() - os.freemem() }, storage, node: process.version, companion: { version: CURRENT_VERSION, pid: process.pid }, networkInterfaces: Object.entries(os.networkInterfaces()).flatMap(([name, entries]) => (entries || []).filter((entry) => !entry.internal).map((entry) => ({ name, family: entry.family, address: entry.address, netmask: entry.netmask }))) };
+                return send(res,  200, { report }, origin);
+            }
+            if (req.method === "GET" && requestPath === "/v1/network/hosts") {
+                return send(res, 200, { hosts: await network.list() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/network/hosts") {
+                const body = await readBody(req);
+                return send(res, 201, await network.pair(body.alias), origin);
+            }
+            const hostMatch = requestPath.match(/^\/v1\/network\/hosts\/([^/]+)$/);
+            if (req.method === "DELETE" && hostMatch) {
+                return send(res, 200, await network.unpair(decodeURIComponent(hostMatch[1])), origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/network/scan") {
+                return send(res, 200, { scannedAt: new Date().toISOString(), hosts: await network.scan() }, origin);
+            }
+            if (req.method === "GET" && requestPath === "/v1/updates/status") {
+                const statusFile = path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "update-status.json");
+                try { return send(res, 200, { status: JSON.parse(fs.readFileSync(statusFile, "utf8")) }, origin); }
+                catch (error) { if (error.code === "ENOENT") return send(res, 200, { status: { state: "idle", message: "No update has been run." } }, origin); throw error; }
+            }
+            if (req.method === "GET" && requestPath === "/v1/updates/check") {
+                const channel = requestedChannel;
+                return send(res, 200, await updates.checkForUpdate({ currentVersion: CURRENT_VERSION, channel }), origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/updates/install") {
+                if (process.platform !== "win32") return send(res, 501, { error: "windows_only" }, origin);
+                const channel = requestedChannel;
+                const result = await updates.checkForUpdate({ currentVersion: CURRENT_VERSION, channel });
+                if (!result.updateAvailable) return send(res, 409, { error: "no_update_available" }, origin);
+                const installRoot = process.env.TRUST5_INSTALL_ROOT || path.resolve(__dirname, "..");
+                const scriptPath = path.resolve(__dirname, "..", "Update-Trust5.ps1");
+                const started = updates.startInstaller(result.update, installRoot, scriptPath);
+                return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
+            }
 
-            const match = String(req.url || "").match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
+            const match = requestPath.match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
             if (req.method === "POST" && match) {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
                 return task
@@ -119,13 +186,15 @@ function createServer(options = {}) {
 if (require.main === module) {
     const port = Number(process.env.TRUST5_COMPANION_PORT || 43127);
     const host = "127.0.0.1";
-    const server = createServer();
+    const localConfig = loadCompanionConfig();
+    const server = createServer({ config: localConfig });
     server.listen(port, host, () => {
-        if (!process.env.TRUST5_COMPANION_TOKEN || process.env.TRUST5_COMPANION_TOKEN.length < 32) {
+        const startupToken = process.env.TRUST5_COMPANION_TOKEN || localConfig.token || "";
+        if (startupToken.length < 32) {
             console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters.");
         }
         console.log("Trust5 Companion listening on http://" + host + ":" + port);
     });
 }
 
-module.exports = { createServer, authorized };
+module.exports = { createServer, authorized, loadCompanionConfig };
