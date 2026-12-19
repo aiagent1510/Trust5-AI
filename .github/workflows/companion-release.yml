@@ -80,9 +80,11 @@ jobs:
         run: node --test tools/trust5-companion/src/*.test.cjs
       - name: Validate updater script syntax
         if: steps.existing.outputs.exists != 'true'
+        env:
+          COMPANION_VERSION: ${{ steps.version.outputs.version }}
         shell: pwsh
         run: |
-          node -e "const fs=require('node:fs'); const {buildUpdaterScript}=require('./tools/trust5-companion/src/updateManager'); fs.writeFileSync('companion-update-check.ps1', buildUpdaterScript({root:'C:\\Trust5\\Companion',dataRoot:'C:\\Users\\Runner\\.trust5-companion',temp:'C:\\Temp\\trust5-update',zipPath:'C:\\Temp\\trust5-update\\bundle.zip',version:'1.0.2',pid:1234}));"
+          node -e "const fs=require('node:fs'); const {buildUpdaterScript}=require('./tools/trust5-companion/src/updateManager'); fs.writeFileSync('companion-update-check.ps1', buildUpdaterScript({root:'C:\\Trust5\\Companion',dataRoot:'C:\\Users\\Runner\\.trust5-companion',temp:'C:\\Temp\\trust5-update',zipPath:'C:\\Temp\\trust5-update\\bundle.zip',version:process.env.COMPANION_VERSION,pid:1234}));"
           $tokens = $null
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/companion-update-check.ps1", [ref]$tokens, [ref]$errors) | Out-Null
