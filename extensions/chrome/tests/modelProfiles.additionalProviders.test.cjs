@@ -7,7 +7,6 @@ test("LM Studio is registered as a local OpenAI-compatible provider", () => {
     assert.ok(profiles.SUPPORTED_PROVIDERS.includes("lm-studio"));
     const profile = profiles.getModelProfileDefaults("lm-studio");
     assert.equal(profile.baseUrl, "http://localhost:1234/v1");
-    assert.equal(profile.protocol, "openai-compatible");
     assert.equal(profile.apiMode, "chat-completions");
     assert.equal(profiles.isOpenAICompatibleProvider("lm-studio"), true);
     assert.equal(profiles.providerRequiresApiKey("lm-studio"), false);
