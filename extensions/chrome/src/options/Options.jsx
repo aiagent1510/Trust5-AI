@@ -352,7 +352,7 @@ export default function Options() {
         }
         const catalogId = String(entry.id).toLowerCase();
         const local = Array.isArray(entry.tags) && entry.tags.includes("local");
-        const directProviders = new Set(["openai", "anthropic", "deepseek", "xai", "mistral", "groq", "openrouter", "together", "fireworks", "cerebras"]);
+        const directProviders = new Set(["openai", "anthropic", "deepseek", "xai", "mistral", "groq", "openrouter", "together", "fireworks", "cerebras", "ovhcloud", "lm-studio"]);
         const provider = entry.protocol === "openai-compatible" ? "openai-compatible" : catalogId === "ollama" ? "ollama" : directProviders.has(catalogId) ? catalogId : "openai-compatible";
         const id = "profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
         const profile = createModelProfile(provider, id, String(entry.name) + " model");
