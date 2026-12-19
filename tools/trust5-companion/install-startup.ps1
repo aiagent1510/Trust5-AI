@@ -6,6 +6,7 @@ $packageRoot = Split-Path -Parent (Split-Path -Parent $sourceRoot)
 $sourceExtension = Join-Path $packageRoot "extensions\chrome"
 $configDir = Join-Path $env:LOCALAPPDATA "Trust5"
 $configPath = Join-Path $configDir "companion-config.json"
+$secureConfigPath = Join-Path $configDir "companion-config.dpapi"
 $installRoot = Join-Path $configDir "Companion"
 $extensionRoot = Join-Path $configDir "Chrome-Extension"
 $node = (Get-Command node.exe -ErrorAction Stop).Source
@@ -88,7 +89,17 @@ if ($ExtensionId -notmatch '^[a-p]{32}$') {
 }
 
 $token = ""
-if (Test-Path $configPath) {
+if (Test-Path $secureConfigPath) {
+    try {
+        $protected = (Get-Content $secureConfigPath -Raw).Trim()
+        $secure = ConvertTo-SecureString -String $protected
+        $plain = [System.Net.NetworkCredential]::new("", $secure).Password
+        $existing = $plain | ConvertFrom-Json
+        if ($existing.token -is [string] -and $existing.token.Length -ge 32) { $token = $existing.token }
+    } catch {
+        throw "Existing DPAPI-protected Trust5 Companion configuration is unreadable. It was not overwritten."
+    }
+} elseif (Test-Path $configPath) {
     try {
         $existing = Get-Content $configPath -Raw | ConvertFrom-Json
         if ($existing.token -is [string] -and $existing.token.Length -ge 32) { $token = $existing.token }
@@ -103,16 +114,21 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
 }
 
-# Store the bearer token and Chrome origin in a current-user-only configuration file.
-$config = @{ schemaVersion = 1; token = $token; extensionId = $ExtensionId }
+# DPAPI CurrentUser encryption binds the pairing secret to this Windows user profile.
+$config = @{ schemaVersion = 2; token = $token; extensionId = $ExtensionId }
 $json = $config | ConvertTo-Json -Compress
-[System.IO.File]::WriteAllText($configPath, $json, [System.Text.UTF8Encoding]::new($false))
-$acl = Get-Acl $configPath
+$secureString = ConvertTo-SecureString -String $json -AsPlainText -Force
+$protectedConfig = ConvertFrom-SecureString -SecureString $secureString
+$tempConfig = $secureConfigPath + ".tmp"
+[System.IO.File]::WriteAllText($tempConfig, $protectedConfig + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+Move-Item -Path $tempConfig -Destination $secureConfigPath -Force
+if (Test-Path $configPath) { Remove-Item $configPath -Force }
+$acl = Get-Acl $secureConfigPath
 $acl.SetAccessRuleProtection($true, $false)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $rule = New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList @($identity, [Security.AccessControl.FileSystemRights]::FullControl, [Security.AccessControl.AccessControlType]::Allow)
 $acl.SetAccessRule($rule)
-Set-Acl -Path $configPath -AclObject $acl
+Set-Acl -Path $secureConfigPath -AclObject $acl
 
 $action = New-ScheduledTaskAction -Execute $node -Argument ('"' + (Join-Path $installRoot "src\server.js") + '"') -WorkingDirectory $installRoot
 $trigger = New-ScheduledTaskTrigger -AtLogOn
