@@ -45,7 +45,9 @@ function loadConfig(options = {}) {
     const unprotect = options.unprotect || ((cipher) => runDpapi("unprotect", cipher, execute));
     if (fs.existsSync(securePath)) {
         const plain = unprotect(fs.readFileSync(securePath, "utf8").trim());
-        return validateConfig(JSON.parse(plain));
+        const validated = validateConfig(JSON.parse(plain));
+        if (fs.existsSync(plainPath)) fs.unlinkSync(plainPath);
+        return validated;
     }
     if (!fs.existsSync(plainPath)) return {};
     // One-way migration: only remove the plaintext source after the DPAPI file is durable.
