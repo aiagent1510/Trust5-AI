@@ -92,6 +92,7 @@ export async function getProviderSettings() {
         openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
         systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
         liveVoiceEnabled, liveVoiceSessionUrl, memoryEnabled,
+        voiceProvider, voiceModelId, openAiVoice, openAiTtsModel, elevenLabsVoiceId, elevenLabsModel,
     ] = await Promise.all([
         preference("provider"), preference("model"), preference("modelProfiles"),
         preference("activeModelProfileId"), preference("autoFailover"),
@@ -104,6 +105,8 @@ export async function getProviderSettings() {
         preference("voiceName"), preference("voiceRate"), preference("voiceVolume"),
         preference("handsFree"), preference("liveVoiceEnabled"),
         preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
+        preference("voiceProvider"), preference("voiceModelId"), preference("openAiVoice"),
+        preference("openAiTtsModel"), preference("elevenLabsVoiceId"), preference("elevenLabsModel"),
     ]);
     const settings = {
         provider,
@@ -130,6 +133,12 @@ export async function getProviderSettings() {
         liveVoiceEnabled,
         liveVoiceSessionUrl,
         memoryEnabled,
+        voiceProvider: voiceProvider || "browser",
+        voiceModelId: voiceModelId || "browser-default",
+        openAiVoice: openAiVoice || "alloy",
+        openAiTtsModel: openAiTtsModel || "gpt-4o-mini-tts",
+        elevenLabsVoiceId: elevenLabsVoiceId || "",
+        elevenLabsModel: elevenLabsModel || "eleven_multilingual_v2",
         activeModelProfileId: activeId,
         modelProfiles: Array.isArray(profiles) ? profiles : [],
     };
