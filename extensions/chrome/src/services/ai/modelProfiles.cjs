@@ -4,7 +4,7 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", baseUrl: "", keyName: "anthropic", requiresKey: true, protocol: "anthropic" },
     gemini: { label: "Google Gemini", model: "gemini-3.8-flash", baseUrl: "", keyName: "gemini", requiresKey: true, protocol: "gemini" },
     "openai-compatible": { label: "Custom OpenAI-compatible", model: "custom-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
-    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
+    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
     ovhcloud: { label: "OVHcloud AI Endpoints · Kepler", model: "qwen3-vl-30b-a3b", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", keyName: "ovhcloud", requiresKey: false, protocol: "openai-compatible" },
     openrouter: { label: "OpenRouter", model: "openrouter/auto", baseUrl: "https://openrouter.ai/api/v1", keyName: "openrouter", requiresKey: true, protocol: "openai-compatible" },
     deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", keyName: "deepseek", requiresKey: true, protocol: "openai-compatible" },
@@ -16,6 +16,8 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     together: { label: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", baseUrl: "https://api.together.xyz/v1", keyName: "together", requiresKey: true, protocol: "openai-compatible" },
     fireworks: { label: "Fireworks AI", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", baseUrl: "https://api.fireworks.ai/inference/v1", keyName: "fireworks", requiresKey: true, protocol: "openai-compatible" },
     cerebras: { label: "Cerebras", model: "llama-3.3-70b", baseUrl: "https://api.cerebras.ai/v1", keyName: "cerebras", requiresKey: true, protocol: "openai-compatible" },
+    perplexity: { label: "Perplexity", model: "sonar", baseUrl: "https://api.perplexity.ai", keyName: "perplexity", requiresKey: true, protocol: "openai-compatible" },
+    arena: { label: "Arena API", model: "arena-auto", baseUrl: "https://api.arena.ai/v1", keyName: "arena", requiresKey: true, protocol: "openai-compatible" },
 });
 
 const PROVIDER_DEFAULTS = Object.freeze(Object.fromEntries(
@@ -48,7 +50,7 @@ function getProviderLabel(provider) {
     return getProviderDefinition(provider).label;
 }
 function isOpenAICompatibleProvider(provider) {
-    return OPENAI_COMPATIBLE_PROVIDERS.includes(provider);
+    return OPENAI_COMPATIBLE_PROVIDERS.includes(normalizeProviderId(provider));
 }
 function providerRequiresApiKey(provider) {
     return getProviderDefinition(provider).requiresKey;
@@ -62,7 +64,7 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
     const defaults = getModelProfileDefaults(provider);
     return {
         id: String(id),
-        name: String(name || (provider === "ollama" ? "Local model" : provider === "lm-studio" ? "Local LM Studio" : "profile model")),
+        name: String(name || (defaults.provider === "ollama" ? "Local model" : defaults.provider === "lm-studio" ? "Local LM Studio" : "profile model")),
         ...defaults,
     };
 }
@@ -117,6 +119,13 @@ function apiKeyNameForProvider(provider) {
     return getProviderDefinition(provider).keyName;
 }
 
+function modelProfileSecretName(provider, id) {
+    const canonical = normalizeProviderId(provider);
+    const profileId = String(id || "").trim();
+    if (!PROVIDER_DEFINITIONS[canonical] || !/^[A-Za-z0-9_-]{1,80}$/.test(profileId)) return "";
+    return "profile_" + canonical + "_" + profileId;
+}
+
 module.exports = {
     PROVIDER_DEFINITIONS,
     PROVIDER_DEFAULTS,
@@ -132,4 +141,5 @@ module.exports = {
     resolveActiveModelProfile,
     applyModelProfile,
     apiKeyNameForProvider,
+    modelProfileSecretName,
 };

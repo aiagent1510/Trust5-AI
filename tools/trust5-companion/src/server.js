@@ -8,6 +8,7 @@ const updateManager = require("./updateManager");
 const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
 const dpapiConfig = require("./dpapiConfig");
+const secretVaultModule = require("./secretVault");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -34,6 +35,7 @@ function createServer(options = {}) {
     const updates = options.updateManager || updateManager;
     const network = options.networkScanner || networkScannerModule.createNetworkScanner();
     const systemInventory = options.systemInventory || systemInventoryModule;
+    const secretVault = options.secretVault || secretVaultModule.createSecretVault();
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -97,11 +99,38 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault"],
                 }, origin);
             }
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
+
+            if (req.method === "GET" && requestPath === "/v1/secrets") {
+                return send(res, 200, { names: secretVault.list() }, origin);
+            }
+            const secretMatch = requestPath.match(/^\/v1\/secrets\/([^/]+)$/);
+            if (secretMatch) {
+                const name = decodeURIComponent(secretMatch[1]);
+                if (req.method === "GET") {
+                    const value = secretVault.get(name);
+                    return value === null
+                        ? send(res, 404, { error: "secret_not_found" }, origin)
+                        : send(res, 200, { name, value }, origin);
+                }
+                if (req.method === "PUT") {
+                    const body = await readBody(req);
+                    if (!Object.prototype.hasOwnProperty.call(body, "value")) {
+                        const error = new Error("Secret value is required.");
+                        error.statusCode = 400;
+                        throw error;
+                    }
+                    secretVault.set(name, body.value);
+                    return send(res, 200, { saved: true, name }, origin);
+                }
+                if (req.method === "DELETE") {
+                    return send(res, 200, { deleted: secretVault.delete(name), name }, origin);
+                }
+            }
 
             if (req.method === "GET" && requestPath === "/v1/tasks") {
                 return send(res, 200, { tasks: await store.listTasks() }, origin);

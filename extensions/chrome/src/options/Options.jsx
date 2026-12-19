@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import { listOllamaModels, listCompatibleModels, listProviderModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
@@ -11,11 +12,14 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
+import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
-import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { testCompanionConnection, stopAllCompanionTasks, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+
+const { apiKeyNameForProvider, modelProfileSecretName } = modelProfileUtils;
 
 const defaults = {
     provider: "ollama",
@@ -54,7 +58,7 @@ const defaults = {
 
 const providerPresets = {
     ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b" },
-    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
+    "lm-studio": { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
     anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219" },
     gemini: { label: "Google Gemini", model: "gemini-2.5-flash" },
@@ -77,7 +81,7 @@ const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPre
 defaults.compatibleEndpoints = compatibleEndpointDefaults;
 const fallbackProviderNames = Object.keys(providerPresets);
 const cloudKeyRequiredProviders = new Set(getKeyRequiredProviders());
-const compatibleProviderNames = new Set(getProvidersByFamily("openai-compatible").filter((provider) => provider !== "lmstudio"));
+const compatibleProviderNames = new Set(getProvidersByFamily("openai-compatible").filter((provider) => provider !== "lm-studio"));
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 const localDateTimeValue = (date) => { const d = new Date(date); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
@@ -201,7 +205,9 @@ export default function Options() {
                 Object.keys(defaults).forEach((key) => {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
+                loaded.provider = loaded.provider === "lmstudio" ? "lm-studio" : loaded.provider;
                 loaded.compatibleEndpoints = { ...compatibleEndpointDefaults, ...(prefs.compatibleEndpoints || {}) };
+                if (loaded.compatibleEndpoints.lmstudio && !loaded.compatibleEndpoints["lm-studio"]) loaded.compatibleEndpoints["lm-studio"] = loaded.compatibleEndpoints.lmstudio;
                 if (loaded.compatibleEndpoints[loaded.provider]) {
                     loaded.openaiBaseUrl = loaded.compatibleEndpoints[loaded.provider].baseUrl || loaded.openaiBaseUrl;
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
@@ -209,12 +215,56 @@ export default function Options() {
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
                 const saved = {};
+                const pairingToken = await storageManager.getValue(C.ApiKeys, "companion_token");
                 for (const field of keyFields) {
-                    saved[field.key] = await storageManager.getValue(C.ApiKeys, field.key);
+                    const localValue = await storageManager.getValue(C.ApiKeys, field.key);
+                    if (field.key === "companion_token") {
+                        saved[field.key] = localValue;
+                        continue;
+                    }
+                    let vaultValue = null;
+                    if (pairingToken) {
+                        try { vaultValue = await getCompanionSecret(field.key); } catch (_) { /* keep legacy value available while Companion is offline */ }
+                    }
+                    if (vaultValue !== null && vaultValue !== undefined) {
+                        saved[field.key] = true;
+                        if (localValue) await storageManager.removeValue(C.ApiKeys, field.key);
+                    } else {
+                        saved[field.key] = localValue;
+                    }
+                }
+                const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
+                const rawProfiles = Array.isArray(storedProfiles) ? storedProfiles.map((profile) => profile?.provider === "lmstudio" ? { ...profile, provider: "lm-studio" } : profile).filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                let profileSecretsMigrated = false;
+                const profiles = [];
+                for (const profile of rawProfiles) {
+                    const { apiKey: legacyProfileKey, ...safeProfile } = profile;
+                    if (typeof legacyProfileKey === "string" && legacyProfileKey.trim()) {
+                        try {
+                            const keyName = apiKeyNameForProvider(profile.provider);
+                            if (keyName) {
+                                if (pairingToken) {
+                                    try {
+                                        await setCompanionSecret(modelProfileSecretName(profile.provider, profile.id), legacyProfileKey.trim());
+                                        saved[modelProfileSecretName(profile.provider, profile.id)] = true;
+                                    } catch (_) {
+                                        await storageManager.setValue(C.ApiKeys, keyName, legacyProfileKey.trim());
+                                        saved[keyName] = legacyProfileKey.trim();
+                                    }
+                                } else {
+                                    await storageManager.setValue(C.ApiKeys, keyName, legacyProfileKey.trim());
+                                    saved[keyName] = legacyProfileKey.trim();
+                                }
+                                profileSecretsMigrated = true;
+                            }
+                        } catch (_) { /* unsupported legacy provider IDs do not block settings recovery */ }
+                    }
+                    profiles.push(safeProfile);
+                }
+                if (profileSecretsMigrated || rawProfiles.some((profile) => Object.prototype.hasOwnProperty.call(profile, "apiKey"))) {
+                    await storageManager.setValue(C.Preferences, "modelProfiles", profiles);
                 }
                 setKeys(saved);
-                const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
-                const profiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
                 const activeId = prefs.activeModelProfileId || "";
                 if (profiles.length) {
                     setModelProfiles(profiles);
@@ -223,7 +273,7 @@ export default function Options() {
                     const provider = loaded.provider;
                     const endpoint = ["ollama"].includes(provider) ? loaded.ollamaBaseUrl : provider === "zai" ? loaded.zaiBaseUrl : loaded.compatibleEndpoints?.[provider]?.baseUrl || loaded.openaiBaseUrl;
                     const model = provider === "ollama" ? loaded.model : provider === "zai" ? loaded.zaiModel : provider === "anthropic" ? loaded.anthropicModel : provider === "gemini" ? loaded.geminiModel : loaded.compatibleEndpoints?.[provider]?.model || loaded.openaiModel;
-                    const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
+                    const keyName = ["openai-compatible", "lm-studio"].includes(provider) ? "openai_compatible" : provider;
                     const migrated = [{ id: crypto.randomUUID(), provider, name: providerPresets[provider]?.label || provider, baseUrl: endpoint || providerPresets[provider]?.baseUrl || "", model: model || "", apiKey: saved[keyName] || "" }];
                     setModelProfiles(migrated);
                     setActiveProfileId(migrated[0].id);
@@ -240,7 +290,17 @@ export default function Options() {
                 setReminders(await listScheduledReminders());
                 const savedMcpServers = await storageManager.getValue(C.UserData, "mcpServers");
                 setMcpServers(Array.isArray(savedMcpServers) ? savedMcpServers : []);
-                setMcpTokens(await storageManager.getValue(C.ApiKeys, "mcpServerTokens"));
+                let savedMcpTokens = await storageManager.getValue(C.ApiKeys, "mcpServerTokens");
+                if (pairingToken) {
+                    try {
+                        const protectedTokens = await getCompanionSecret("mcpServerTokens");
+                        if (protectedTokens && typeof protectedTokens === "object") {
+                            savedMcpTokens = protectedTokens;
+                            await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                        }
+                    } catch (_) { /* preserve legacy MCP credentials while Companion is offline */ }
+                }
+                setMcpTokens(savedMcpTokens || {});
                 const allLocal = await chrome.storage.local.get(null);
                 setHistoryCount(Object.keys(allLocal).filter((key) => key.startsWith("trust5.chat.")).length);
                 setStatus("Settings loaded on this device.");
@@ -403,7 +463,7 @@ export default function Options() {
         const id = crypto.randomUUID();
         const endpoint = provider === "ollama" ? settings.ollamaBaseUrl : provider === "zai" ? settings.zaiBaseUrl : settings.compatibleEndpoints?.[provider]?.baseUrl || preset.baseUrl || "";
         const model = provider === "ollama" ? settings.model : provider === "zai" ? settings.zaiModel : provider === "anthropic" ? settings.anthropicModel : provider === "gemini" ? settings.geminiModel : settings.compatibleEndpoints?.[provider]?.model || preset.model || "";
-        const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
+        const keyName = ["openai-compatible", "lm-studio"].includes(provider) ? "openai_compatible" : provider;
         const profile = { id, provider, name: preset.label, baseUrl: endpoint, model, apiKey: keys[keyName] || "", protocol: "chat-completions" };
         setModelProfiles((current) => [...current, profile]);
         setNewProfileProvider(provider);
@@ -416,9 +476,13 @@ export default function Options() {
         setModelProfiles(remaining);
         setActiveProfileId(nextActive?.id || "");
         try {
-            await storageManager.setValue(C.Preferences, "modelProfiles", remaining);
+            await storageManager.setValue(C.Preferences, "modelProfiles", remaining.map(({ apiKey, ...safeProfile }) => safeProfile));
             await storageManager.setValue(C.Preferences, "activeModelProfileId", nextActive?.id || "");
             if (nextActive) await storageManager.setValue(C.Preferences, "provider", nextActive.provider);
+            if (keys.companion_token) {
+                try { await deleteCompanionSecret(modelProfileSecretName(modelProfiles.find((profile) => profile.id === id)?.provider, id)); } catch (_) { /* leave an unreachable encrypted orphan if Companion is offline */ }
+            }
+            setKeys((current) => { const next = { ...current }; delete next[modelProfileSecretName(modelProfiles.find((profile) => profile.id === id)?.provider, id)]; return next; });
         } catch (error) { setStatus("Could not remove model profile: " + error.message); }
     };
     const discoverGitHubSpecs = async (profile) => {
@@ -487,11 +551,13 @@ export default function Options() {
 
     const testModelProfile = async (profile) => {
         if (!profile.model?.trim()) { setProfileStatus((current) => ({ ...current, [profile.id]: "Enter or refresh a model before testing this connection." })); return; }
+        if (profile.apiKey?.trim() && !await save()) return;
         setBusy(true);
         setProfileStatus((current) => ({ ...current, [profile.id]: "Testing " + (providerPresets[profile.provider]?.label || profile.provider) + " with " + profile.model + "…" }));
         try {
-            const savedProfiles = [...modelProfiles.filter((item) => item.id !== profile.id), profile];
+            const savedProfiles = modelProfiles.map(({ apiKey, ...safeProfile }) => safeProfile);
             await storageManager.setValue(C.Preferences, "modelProfiles", savedProfiles);
+            setModelProfiles(savedProfiles);
             await storageManager.setValue(C.Preferences, "activeModelProfileId", profile.id);
             await storageManager.setValue(C.Preferences, "provider", profile.provider);
             setActiveProfileId(profile.id);
@@ -515,7 +581,7 @@ export default function Options() {
     const refreshProfileModels = async (profile) => {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Checking " + (providerPresets[profile.provider]?.label || profile.provider) + "…" }));
         const candidates = [profile.baseUrl].filter(Boolean);
-        if (["ollama", "lmstudio", "openai-compatible"].includes(profile.provider)) {
+        if (["ollama", "lm-studio", "openai-compatible"].includes(profile.provider)) {
             try {
                 const configured = new URL(profile.baseUrl || (profile.provider === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1"));
                 if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(configured.hostname)) {
@@ -532,7 +598,7 @@ export default function Options() {
             try {
                 const found = profile.provider === "ollama"
                     ? await listOllamaModels(baseUrl)
-                    : await listCompatibleModels(baseUrl, profile.apiKey, providerPresets[profile.provider]?.label || profile.provider);
+                    : await listProviderModels({ ...profile, baseUrl }, profile.apiKey || "");
                 if (!found.length) { failures.push(baseUrl + ": server responded but returned no loaded models"); continue; }
                 setProfileModels((current) => ({ ...current, [profile.id]: found }));
                 updateModelProfile(profile.id, { baseUrl, model: found[0].name });
@@ -563,27 +629,94 @@ export default function Options() {
         setModels([]);
     };
 
-    const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
-    const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || keys[activeApiKeyName] || "";
+    const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lm-studio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", "lm-studio": "openai_compatible" })[settings.provider] : settings.provider;
+    const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || (typeof keys[activeApiKeyName] === "string" ? keys[activeApiKeyName] : "");
     const save = async () => {
         setBusy(true);
         setStatus("Saving securely…");
         try {
             const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
+            const pairingToken = (draftKeys.companion_token || keys.companion_token || "").trim();
+            const saved = { ...keys };
+            let usedLegacyKeyStorage = false;
+            if (draftKeys.companion_token?.trim()) {
+                await storageManager.setValue(C.ApiKeys, "companion_token", pairingToken);
+                saved.companion_token = pairingToken;
+            }
+            const safeProfiles = [];
+            for (const profile of modelProfiles) {
+                const { apiKey: profileKey, ...safeProfile } = profile;
+                if (typeof profileKey === "string" && profileKey.trim()) {
+                    const keyName = apiKeyNameForProvider(profile.provider);
+                    if (keyName) {
+                        if (pairingToken) {
+                            try {
+                                await setCompanionSecret(modelProfileSecretName(profile.provider, profile.id), profileKey.trim());
+                                saved[modelProfileSecretName(profile.provider, profile.id)] = true;
+                            } catch (_) {
+                                await storageManager.setValue(C.ApiKeys, keyName, profileKey.trim());
+                                saved[keyName] = profileKey.trim();
+                                usedLegacyKeyStorage = true;
+                            }
+                        } else {
+                            await storageManager.setValue(C.ApiKeys, keyName, profileKey.trim());
+                            saved[keyName] = profileKey.trim();
+                            usedLegacyKeyStorage = true;
+                        }
+                    }
+                }
+                safeProfiles.push(safeProfile);
+            }
             const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
             setSettings(settingsToSave);
-            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles);
+            setModelProfiles(safeProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", safeProfiles);
             for (const [key, value] of Object.entries(settingsToSave)) {
                 await storageManager.setValue(C.Preferences, key, value);
             }
-            for (const [key, value] of Object.entries(draftKeys)) {
-                if (value.trim()) await storageManager.setValue(C.ApiKeys, key, value.trim());
+            for (const field of keyFields) {
+                const key = field.key;
+                if (key === "companion_token") continue;
+                const draft = String(draftKeys[key] || "").trim();
+                const existingLocal = typeof keys[key] === "string" ? keys[key] : "";
+                const value = draft || existingLocal;
+                if (!value) continue;
+                if (pairingToken) {
+                    try {
+                        await setCompanionSecret(key, value);
+                        await storageManager.removeValue(C.ApiKeys, key);
+                        saved[key] = true;
+                    } catch (_) {
+                        if (draft) await storageManager.setValue(C.ApiKeys, key, value);
+                        saved[key] = value;
+                        usedLegacyKeyStorage = true;
+                    }
+                } else {
+                    if (draft) await storageManager.setValue(C.ApiKeys, key, value);
+                    saved[key] = value;
+                    usedLegacyKeyStorage = true;
+                }
             }
-            const saved = { ...keys };
-            for (const [key, value] of Object.entries(draftKeys)) if (value.trim()) saved[key] = value.trim();
+            for (const [key, value] of Object.entries(draftKeys)) {
+                if (key === "companion_token" && value.trim()) {
+                    await storageManager.setValue(C.ApiKeys, key, value.trim());
+                    saved[key] = value.trim();
+                }
+            }
+            if (pairingToken && Object.keys(mcpTokens || {}).length) {
+                try {
+                    await setCompanionSecret("mcpServerTokens", mcpTokens);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", mcpTokens);
+                    usedLegacyKeyStorage = true;
+                }
+            }
             setKeys(saved);
             setDraftKeys({});
-            setStatus("Saved. Your provider and model settings are ready.");
+            setStatus(usedLegacyKeyStorage
+                ? "Saved. Pair the Windows Companion to move API keys into Windows DPAPI protection; keys saved without pairing remain in browser storage."
+                : "Saved. Provider credentials are stored in the Windows DPAPI-protected Companion vault.");
             return true;
         } catch (error) {
             setStatus("Save failed: " + error.message);
@@ -696,7 +829,16 @@ export default function Options() {
         Object.keys(tokenMap).forEach((id) => { if (!allowedIds.has(id)) delete tokenMap[id]; });
         try {
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
-            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+            if (keys.companion_token) {
+                try {
+                    await setCompanionSecret("mcpServerTokens", tokenMap);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+                }
+            } else {
+                await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+            }
             setMcpServers(nextServers); setMcpTokens(tokenMap); setMcpName(""); setMcpUrl(""); setMcpToken("");
             setMcpStatus("Server saved. Connect to inspect its tools; no server request was made yet.");
         } catch (error) { setMcpStatus("Could not save MCP server: " + error.message); }
@@ -714,7 +856,16 @@ export default function Options() {
             const nextServers = mcpServers.filter((server) => server.id !== serverId);
             const nextTokens = { ...mcpTokens }; delete nextTokens[serverId];
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
-            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+            if (keys.companion_token) {
+                try {
+                    await setCompanionSecret("mcpServerTokens", nextTokens);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+                }
+            } else {
+                await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+            }
             setMcpServers(nextServers); setMcpTokens(nextTokens);
             setMcpToolLists((current) => { const next = { ...current }; delete next[serverId]; return next; });
             setMcpStatus("MCP server and its saved credential removed.");
@@ -762,7 +913,7 @@ export default function Options() {
         if (!raw) return;
         try {
             const parsed = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw);
-            if (!parsed.hostname || parsed.username || parsed.password || (parsed.pathname !== "/" && parsed.pathname !== "")) throw new Error("Enter a domain only, such as example.com.");
+            if (!parsed.hostname || parsed.username || parsed.password || parsed.port || (parsed.pathname !== "/" && parsed.pathname !== "")) throw new Error("Enter a hostname only, without a port or path, such as example.com.");
             const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
             if (!(settings.allowedSites || []).includes(host)) update("allowedSites", [...(settings.allowedSites || []), host]);
             setSiteDraft("");
@@ -819,10 +970,15 @@ export default function Options() {
     const removeKey = async (key) => {
         setBusy(true);
         try {
+            if (key !== "companion_token" && keys.companion_token) {
+                try { await deleteCompanionSecret(key); } catch (error) {
+                    if (!/HTTP 404|secret_not_found/.test(error.message)) throw error;
+                }
+            }
             await storageManager.removeValue(C.ApiKeys, key);
             setKeys((current) => ({ ...current, [key]: "" }));
             setDraftKeys((current) => ({ ...current, [key]: "" }));
-            setStatus("API key removed from this browser profile.");
+            setStatus("API key removed from Trust5 storage.");
         } catch (error) {
             setStatus("Could not remove key: " + error.message);
         } finally {
@@ -858,7 +1014,7 @@ export default function Options() {
         try {
             let found;
             if (settings.provider === "ollama") found = await listOllamaModels(settings.ollamaBaseUrl);
-            else found = await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), providerPresets[settings.provider]?.label || "Provider");
+            else found = await listProviderModels({ id: "active-model", name: "Active model", provider: settings.provider, model: settings.openaiModel, baseUrl: settings.openaiBaseUrl }, keyForSelectedProvider());
             setModels(found);
             setStatus(found.length ? "Found " + found.length + " model(s). Select one below or enter a model ID." : "The endpoint is reachable but returned no models.");
         } catch (error) {
@@ -878,7 +1034,7 @@ export default function Options() {
             const activateDetectedLocalProfile = async (provider, baseUrl, model) => {
                 const existing = modelProfiles.find((profile) => profile.id === activeProfileId && profile.provider === provider) || modelProfiles.find((profile) => profile.provider === provider);
                 const preset = providerPresets[provider];
-                const keyName = provider === "lmstudio" ? "openai_compatible" : provider;
+                const keyName = provider === "lm-studio" ? "openai_compatible" : provider;
                 const profile = { ...(existing || {}), id: existing?.id || crypto.randomUUID(), provider, name: existing?.name || preset.label, baseUrl, model, apiKey: existing?.apiKey || keys[keyName] || "" };
                 setModelProfiles((current) => existing ? current.map((item) => item.id === existing.id ? profile : item) : [...current, profile]);
                 await selectModelProfile(profile);
@@ -897,8 +1053,8 @@ export default function Options() {
                 setLocalScanStatus("Ollama found at " + detectedOllama.baseUrl + " · " + ollamaModels.length + " model(s). Selected " + selectedModel + ". Click Save settings to keep this configuration.");
             } else if (studioModels.length) {
                 const endpoint = detectedStudio.baseUrl;
-                await activateDetectedLocalProfile("lmstudio", endpoint, studioModels[0].name);
-                setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: endpoint, model: studioModels[0].name } } }));
+                await activateDetectedLocalProfile("lm-studio", endpoint, studioModels[0].name);
+                setSettings((current) => ({ ...current, provider: "lm-studio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, "lm-studio": { baseUrl: endpoint, model: studioModels[0].name } } }));
                 setModels(studioModels);
                 setLocalScanStatus("LM Studio found at " + endpoint + " · " + studioModels.length + " model(s). Selected " + studioModels[0].name + ". Click Save settings to keep this configuration.");
             } else {
@@ -917,8 +1073,11 @@ export default function Options() {
         try {
             const voiceSettings = await getProviderSettings();
             const keyName = voiceSettings.voiceProvider === "elevenlabs" ? "elevenlabs" : "openai";
-            const key = await storageManager.getValue(C.ApiKeys, keyName);
-            await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
+            let key = null;
+            try { key = await getCompanionSecret(keyName); } catch (_) { /* use a legacy local credential if the Companion is offline */ }
+            if (!key) key = await storageManager.getValue(C.ApiKeys, keyName);
+            const played = await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
+            if (!played) throw new Error("Speech playback was unavailable or was cancelled.");
             setVoiceTestStatus("Voice test completed.");
         } catch (error) { setVoiceTestStatus("Voice test failed: " + error.message); }
         finally { setBusy(false); }
@@ -940,7 +1099,7 @@ export default function Options() {
     const runSmartChecks = async () => {
         const provider = settings.provider;
         const requiredKey = cloudKeyRequiredProviders.has(provider);
-        const hasKey = Boolean(keyForSelectedProvider());
+        const hasKey = Boolean(keyForSelectedProvider() || keys[activeApiKeyName]);
         const model = settings[provider === "ollama" ? "model" : provider === "anthropic" ? "anthropicModel" : provider === "gemini" ? "geminiModel" : provider === "zai" ? "zaiModel" : "openaiModel"];
         const results = [
             { label: "Provider selected", ok: Boolean(providerPresets[provider]), detail: providerPresets[provider]?.label || provider },
@@ -949,9 +1108,9 @@ export default function Options() {
             { label: "Memory privacy", ok: true, detail: settings.memoryEnabled ? "Saved notes can be sent with matching prompts" : "Saved notes are not included in prompts" },
             { label: "Voice setup", ok: settings.voiceProvider === "browser" || (settings.voiceProvider === "elevenlabs" ? Boolean(keys.elevenlabs || draftKeys.elevenlabs) && Boolean(settings.elevenLabsVoiceId.trim()) : Boolean(keys.openai || draftKeys.openai)), detail: settings.voiceProvider === "browser" ? "Built-in browser voice selected" : settings.voiceProvider === "elevenlabs" ? "ElevenLabs key and voice ID are required" : "OpenAI API key is required for TTS" },
         ];
-        if (["ollama", "lmstudio"].includes(provider)) {
+        if (["ollama", "lm-studio"].includes(provider)) {
             try {
-                const found = provider === "ollama" ? await listOllamaModels(settings.ollamaBaseUrl) : await listCompatibleModels(settings.openaiBaseUrl, keyForSelectedProvider(), "LM Studio");
+                const found = provider === "ollama" ? await listOllamaModels(settings.ollamaBaseUrl) : await listProviderModels({ id: "active-local", name: "Active local model", provider: "lm-studio", model: settings.openaiModel, baseUrl: settings.openaiBaseUrl });
                 results.push({ label: "Local model server", ok: found.length > 0, detail: found.length ? found.length + " model(s) detected" : "Server answered but no models were listed" });
             } catch (error) { results.push({ label: "Local model server", ok: false, detail: error.message }); }
         }
@@ -1007,9 +1166,9 @@ export default function Options() {
                                 </>}
                                 <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
                                 {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {profile.protocol === "responses" ? "OpenAI Responses" : caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools && profile.protocol !== "responses" ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
-                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={profile.apiKey ? "Saved encrypted · enter to replace" : "Paste API key"} /></label>}
+                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lm-studio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lm-studio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={(keys[modelProfileSecretName(profile.provider, profile.id)] || keys[apiKeyNameForProvider(profile.provider)] || profile.apiKey) ? "Saved in Trust5 secure storage · enter to replace" : "Paste API key"} /></label>}
                             </div>
-                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <><button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button><button type="button" className="secondary" onClick={() => discoverGitHubSpecs(profile)} disabled={busy || !profile.githubRepoUrl?.trim()}>Discover GitHub spec</button></>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored encrypted in this browser profile")}</span></div>
+                            <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lm-studio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <><button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button><button type="button" className="secondary" onClick={() => discoverGitHubSpecs(profile)} disabled={busy || !profile.githubRepoUrl?.trim()}>Discover GitHub spec</button></>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lm-studio" ? "Local LM Studio connection" : "Credentials stored in Windows DPAPI vault when Companion is paired")}</span></div>
                             {githubCandidates[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Public GitHub repository reviewed: {githubCandidates[profile.id].repoUrl}</strong><span>License: {githubCandidates[profile.id].license} · Last pushed: {githubCandidates[profile.id].updatedAt}</span>{githubCandidates[profile.id].candidates.length ? githubCandidates[profile.id].candidates.map((candidate) => <button key={candidate.downloadUrl} type="button" className="secondary" onClick={() => chooseGitHubSpec(profile, candidate)}>Select spec: {candidate.path}</button>) : <span>No recognized root-level OpenAPI JSON files. Nested repositories are not crawled.</span>}</div>}
                             {discoveredSpecs[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Detected: {discoveredSpecs[profile.id].title}</strong><span>POST {discoveredSpecs[profile.id].protocol === "responses" ? discoveredSpecs[profile.id].responsePath : discoveredSpecs[profile.id].chatPath} · base URL: {discoveredSpecs[profile.id].baseUrl} · GET /models: {discoveredSpecs[profile.id].modelDiscovery ? "documented" : "not found"}</span><button type="button" className="secondary" onClick={() => applyDiscoveredSpec(profile)}>Use endpoint</button></div>}
                         </article>)}
@@ -1032,7 +1191,7 @@ export default function Options() {
                         {models.length > 0 && <><label>Installed local models</label><select value={settings.model} onChange={(e) => update("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.parameterSize ? " · " + m.parameterSize : ""}</option>)}</select></>}
                         <label>Model name</label><input value={settings.model} onChange={(e) => update("model", e.target.value)} placeholder="gemma4:e4b" />
                     </>}
-                    {settings.provider === "lmstudio" && <>
+                    {settings.provider === "lm-studio" && <>
                         <label>LM Studio local server URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} placeholder="http://127.0.0.1:1234/v1" />
                         <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Discover LM Studio models</button><button type="button" className="secondary" onClick={scanLocalModels} disabled={busy}>Auto-detect local models</button></div>
                         {models.length > 0 && <><label>Available local models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></>}
@@ -1042,19 +1201,19 @@ export default function Options() {
                     </>}
                     {compatibleProviderNames.has(settings.provider) && <>
                         <label>{providerPresets[settings.provider]?.label} API base URL</label><input value={settings.openaiBaseUrl} onChange={(e) => updateCompatibleEndpoint("baseUrl", e.target.value)} />
-                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Fetch models</button><span>{settings.provider === "openrouter" ? "OpenRouter lists free and paid model IDs; check pricing before use." : settings.provider === "lmstudio" ? "Local model IDs from your LM Studio server." : "Model availability depends on your provider account."}</span></div>
+                        <div className="trust5-inline"><button type="button" className="secondary" onClick={discoverModels} disabled={busy}>Fetch models</button><span>{settings.provider === "openrouter" ? "OpenRouter lists free and paid model IDs; check pricing before use." : settings.provider === "lm-studio" ? "Local model IDs from your LM Studio server." : "Model availability depends on your provider account."}</span></div>
                         {models.length > 0 && <><label>Available models</label><select value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)}>{models.map((m) => <option key={m.name} value={m.name}>{m.name}{m.isFree ? " · free" : ""}</option>)}</select></>}
                         <label>Model ID</label><input value={settings.openaiModel} onChange={(e) => updateCompatibleEndpoint("model", e.target.value)} placeholder={providerPresets[settings.provider]?.model || "Enter model ID"} />
-                        {cloudKeyRequiredProviders.has(settings.provider) && renderApiKeyField(activeApiKeyName, (providerPresets[settings.provider]?.label || settings.provider) + " API key", "Saved locally in this browser profile. API billing and limits are controlled by the provider.")}
+                        {cloudKeyRequiredProviders.has(settings.provider) && renderApiKeyField(activeApiKeyName, (providerPresets[settings.provider]?.label || settings.provider) + " API key", "Stored in the Windows DPAPI vault when Companion is paired; otherwise in this browser profile. API billing and limits are controlled by the provider.")}
                         {settings.provider === "openai-compatible" && renderApiKeyField("openai_compatible", "API key · optional", "Use this only if your custom endpoint requires a key.")}
                     </> }
                     {settings.provider === "zai" && <>
                         <label>Z.ai API base URL</label><input value={settings.zaiBaseUrl} onChange={(e) => update("zaiBaseUrl", e.target.value)} />
                         <label>Z.ai model ID</label><input value={settings.zaiModel} onChange={(e) => update("zaiModel", e.target.value)} placeholder="glm-4.5" />
-                        {renderApiKeyField("zai", "Z.ai API key", "Saved locally. Usage and billing are managed by Z.ai.")}
+                        {renderApiKeyField("zai", "Z.ai API key", "Stored in the Windows DPAPI vault when Companion is paired; otherwise in this browser profile. Usage and billing are managed by Z.ai.")}
                     </>}
-                    {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} />{renderApiKeyField("anthropic", "Anthropic API key", "Saved locally. Usage and billing are managed by Anthropic.")}</>}
-                    {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} />{renderApiKeyField("gemini", "Google Gemini API key", "Saved locally. Usage and billing are managed by Google.")}</>}
+                    {settings.provider === "anthropic" && <><label>Model name</label><input value={settings.anthropicModel} onChange={(e) => update("anthropicModel", e.target.value)} />{renderApiKeyField("anthropic", "Anthropic API key", "Stored in the Windows DPAPI vault when Companion is paired; otherwise in this browser profile. Usage and billing are managed by Anthropic.")}</>}
+                    {settings.provider === "gemini" && <><label>Model name</label><input value={settings.geminiModel} onChange={(e) => update("geminiModel", e.target.value)} />{renderApiKeyField("gemini", "Google Gemini API key", "Stored in the Windows DPAPI vault when Companion is paired; otherwise in this browser profile. Usage and billing are managed by Google.")}</>}
                     <div className="trust5-provider-test"><button type="button" className="secondary" onClick={testSelectedProvider} disabled={busy || !String(activeModel || "").trim()}>Save & test provider</button><span>Runs one short test prompt using the selected model and saved key.</span></div>{providerTestStatus && <p className="trust5-provider-test-result" role="status">{providerTestStatus}</p>}
                     </details>
                 </section>
@@ -1080,7 +1239,7 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>Site permissions</h2><p>Choose where the browser agent may interact. Page reading and clicks remain subject to the existing per-action approval rules.</p></div></div>
                     <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode !== "allowlist"} onChange={() => update("sitePermissionMode", "any")} /> Work on any website</label>
                     <label className="trust5-check"><input type="radio" name="site-mode" checked={settings.sitePermissionMode === "allowlist"} onChange={() => update("sitePermissionMode", "allowlist")} /> Only work on websites I allow</label>
-                    <p className="trust5-footnote">Trust5 asks Chrome for access to a single site only when you press Browser agent; the page controller is injected only after that grant. This Trust5 allowlist adds a second restriction: browser actions are blocked on unlisted domains. Subdomains of an allowed domain are included. You can revoke site access in Chrome's extension site-access controls.</p>
+                    <p className="trust5-footnote">This allowlist blocks Browser Agent actions on unlisted domains and includes subdomains. It is an application-level safeguard, not a Chrome permission boundary: the current extension still requests broad site access for its existing browser controller. You can further restrict Trust5 in Chrome's extension site-access controls, but some browser features may then stop working.</p>
                     <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
                     <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
                 </section>
@@ -1117,7 +1276,7 @@ export default function Options() {
                         {settings.voiceProvider === "elevenlabs" && renderApiKeyField("elevenlabs", "ElevenLabs API key", "Saved locally. Usage and billing are managed by ElevenLabs.")}
                         {settings.voiceProvider === "browser" && <><label>Spoken response voice</label><select value={settings.voiceName} onChange={(e) => update("voiceName", e.target.value)}><option value="">Browser default (English UK preferred)</option>{voiceOptions.map((voice) => <option key={voice.voiceURI} value={voice.name}>{voice.name} · {voice.lang}{voice.default ? " · default" : ""}</option>)}</select></>}
                         {settings.voiceProvider === "openai" && <><label>OpenAI TTS voice</label><select value={settings.openAiVoice} onChange={(e) => update("openAiVoice", e.target.value)}>{["alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"].map((voice) => <option key={voice} value={voice}>{voice}</option>)}</select><p className="trust5-footnote">Uses the OpenAI API key stored above. Audio generation is billed separately from chat.</p></>}
-                        {settings.voiceProvider === "elevenlabs" && <><label>ElevenLabs Voice ID</label><input value={settings.elevenLabsVoiceId} onChange={(e) => update("elevenLabsVoiceId", e.target.value)} placeholder="Paste a voice ID from your ElevenLabs account" /><p className="trust5-footnote">Add your ElevenLabs API key just above. Voice generation is billed by ElevenLabs; this direct browser integration keeps the key in your local extension profile.</p></>}
+                        {settings.voiceProvider === "elevenlabs" && <><label>ElevenLabs Voice ID</label><input value={settings.elevenLabsVoiceId} onChange={(e) => update("elevenLabsVoiceId", e.target.value)} placeholder="Paste a voice ID from your ElevenLabs account" /><p className="trust5-footnote">Add your ElevenLabs API key above. Voice generation is billed by ElevenLabs; Trust5 stores the key in the Windows DPAPI vault when paired with Companion, or legacy browser storage otherwise.</p></>}
                         <div className="trust5-inline"><button type="button" className="secondary" onClick={testVoiceOutput} disabled={busy}>Test voice</button><button type="button" className="secondary" onClick={cancelSpeech}>Stop voice test</button><span>{voiceTestStatus}</span></div>
                         <div className="trust5-grid"><div><label>Speech speed · {settings.voiceRate}×</label><input type="range" min="0.7" max="1.5" step="0.05" value={settings.voiceRate} onChange={(e) => update("voiceRate", Number(e.target.value))} /></div><div><label>Speech volume · {Math.round(settings.voiceVolume * 100)}%</label><input type="range" min="0" max="1" step="0.05" value={settings.voiceVolume} onChange={(e) => update("voiceVolume", Number(e.target.value))} /></div></div>
                     </div>

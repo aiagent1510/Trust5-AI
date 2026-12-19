@@ -21,8 +21,8 @@ function selectPreferredVoice(voices, voiceName) {
 }
 
 function normalizeSpeechSettings(settings = {}) {
-    const rate = Number(settings.rate);
-    const volume = Number(settings.volume);
+    const rate = Number(settings.rate ?? settings.voiceRate);
+    const volume = Number(settings.volume ?? settings.voiceVolume);
     return {
         enabled: settings.enabled === true,
         voiceName: String(settings.voiceName || ""),

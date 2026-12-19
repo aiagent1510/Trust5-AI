@@ -1,10 +1,11 @@
 name: Chrome extension build
+# Product-quality regression gate: provider profiles, vault integration and site-access policy.
 
 on:
   push:
-    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next", "trust5/updates-companion-scan", "trust5/security-diagnostics-next"]
+    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next", "trust5/updates-companion-scan", "trust5/security-diagnostics-next", "trust5/product-quality-next"]
   pull_request:
-    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next", "trust5/updates-companion-scan"]
+    branches: [main, "arena/074e736e-trust5-ai", "trust5/platform-next", "trust5/updates-companion-scan", "trust5/security-diagnostics-next"]
   workflow_dispatch:
 
 jobs:

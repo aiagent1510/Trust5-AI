@@ -50,3 +50,24 @@ test("every credential edited in settings exists in the API-key storage whitelis
     const missing = [...new Set(configuredKeys)].filter((key) => !schemaKeys.has(key));
     assert.deepEqual(missing, [], "Settings refers to API key entries not accepted by storage");
 });
+
+test("every setting edited or persisted by Options exists in the Preferences whitelist", () => {
+    const optionKeys = [
+        "provider", "autoFailover", "fallbackProviders", "allowCloudFallback",
+        "model", "ollamaBaseUrl", "openaiBaseUrl", "openaiModel", "zaiBaseUrl",
+        "zaiModel", "anthropicModel", "geminiModel", "temperature", "maxTokens",
+        "systemPrompt", "voiceOutput", "voiceProvider", "elevenLabsVoiceId",
+        "openAiVoice", "voiceName", "voiceRate", "voiceVolume", "handsFree",
+        "liveVoiceEnabled", "liveVoiceSessionUrl", "memoryEnabled",
+        "growthInsightsEnabled", "chatRetentionDays", "companionBaseUrl",
+        "updateChannel", "sitePermissionMode", "allowedSites", "compatibleEndpoints",
+        "agentMaxSteps", "activeModelProfileId", "modelProfiles",
+    ];
+    const schemaKeys = keysInsideBlock(
+        schemaSource,
+        "[StorageCategoryEnum.Preferences]: {",
+        "[StorageCategoryEnum.UserData]: {"
+    );
+    const missing = optionKeys.filter((key) => !schemaKeys.has(key));
+    assert.deepEqual(missing, [], "Options save() must not fail on an unregistered preference");
+});

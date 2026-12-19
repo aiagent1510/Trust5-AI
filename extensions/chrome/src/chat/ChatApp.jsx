@@ -55,6 +55,12 @@ const ChatApp = () => {
             const settings = await getProviderSettings();
             await speakVoice(text, {
                 enabled: settings.voiceOutput,
+                voiceProvider: settings.voiceProvider,
+                openAiVoice: settings.openAiVoice,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
+                provider: settings.provider,
+                activeModelProfileId: settings.activeModelProfileId,
+                modelProfiles: settings.modelProfiles,
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
