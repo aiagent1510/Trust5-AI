@@ -10,7 +10,7 @@ import "./Options.css";
 const PROVIDER_KEYS = [
     "openai", "zai", "anthropic", "gemini", "openrouter", "groq", "deepseek",
     "mistral", "xai", "together", "fireworks", "cerebras", "perplexity",
-    "arena", "opencode", "ovhcloud", "openai_compatible", "elevenlabs",
+    "arena", "opencode", "ovhcloud", "openai_compatible", "elevenlabs", "voice_api_key",
 ];
 
 export default function CompanionSecurityPanel() {
