@@ -13,7 +13,7 @@ import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, runCompanionAgUiAgent, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 import { requestWebsiteAccess, requestOriginAccess, hasOriginAccess } from "../services/work/sitePermissionClient";
 
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
@@ -193,6 +193,10 @@ export default function Options() {
     const [hostAliasDraft, setHostAliasDraft] = useState("");
     const [networkScanResults, setNetworkScanResults] = useState([]);
     const [agentAdapters, setAgentAdapters] = useState([]);
+    const [agUiPrompt, setAgUiPrompt] = useState("Reply with a short confirmation that the Trust5 AG-UI connection works.");
+    const [agUiTokenDraft, setAgUiTokenDraft] = useState("");
+    const [agUiStatus, setAgUiStatus] = useState("");
+    const [agUiEvents, setAgUiEvents] = useState([]);
     const [diagnosticReport, setDiagnosticReport] = useState(null);
     const [repairPlan, setRepairPlan] = useState([]);
     const [diagnosticStatus, setDiagnosticStatus] = useState("");
@@ -409,6 +413,50 @@ export default function Options() {
             await refreshProjects();
             setProjectStatus("Project history saved.");
         } catch (error) { setProjectStatus("Could not save project history: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const saveAgUiToken = async () => {
+        if (!agUiTokenDraft.trim()) return;
+        setBusy(true);
+        try {
+            await setCompanionSecret("agent_openbot", agUiTokenDraft.trim());
+            setAgUiTokenDraft("");
+            setAgUiStatus("AG-UI bearer token saved in the Windows DPAPI vault.");
+        } catch (error) { setAgUiStatus("Could not save AG-UI token: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const removeAgUiToken = async () => {
+        setBusy(true);
+        try {
+            await deleteCompanionSecret("agent_openbot");
+            setAgUiStatus("Saved AG-UI bearer token removed from the protected vault.");
+        } catch (error) { setAgUiStatus("Could not remove AG-UI token: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const runAgUiTest = async () => {
+        if (!settings.agUiEndpoint?.trim() || !agUiPrompt.trim()) return;
+        setBusy(true);
+        setAgUiEvents([]);
+        setAgUiStatus("Connecting to external AG-UI agent and streaming events…");
+        try {
+            const savedToken = await getCompanionSecret("agent_openbot");
+            const secretName = typeof savedToken === "string" && savedToken ? "agent_openbot" : null;
+            const threadId = window.crypto.randomUUID();
+            const runId = window.crypto.randomUUID();
+            const messageId = window.crypto.randomUUID();
+            const events = await runCompanionAgUiAgent(settings.agUiEndpoint.trim(), {
+                threadId, runId, protocolVersion: "1.0",
+                messages: [{ id: messageId, role: "user", content: agUiPrompt.trim() }],
+            }, {
+                secretName,
+                onEvent: (event) => setAgUiEvents((current) => [...current.slice(-99), event]),
+            });
+            const failed = events.some((event) => event.type === "RUN_ERROR");
+            setAgUiStatus(failed ? "Agent returned a RUN_ERROR event. Review the stream below." : "AG-UI run finished · " + events.length + " event(s) received.");
+        } catch (error) { setAgUiStatus("AG-UI run failed: " + error.message); }
         finally { setBusy(false); }
     };
 
@@ -1408,6 +1456,14 @@ export default function Options() {
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Test connection will request Chrome permission for this local endpoint. Pairing token is managed under Privacy & keys.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button><button type="button" className="secondary" onClick={discoverAgentEngines} disabled={busy}>Discover agent engines</button><button type="button" onClick={runSelfDiagnostics} disabled={busy}>Run self-diagnostics</button></div>
+                    <div className="trust5-check-results">
+                        <strong>Connect an external AG-UI agent (OpenBot and compatible agents)</strong>
+                        <label>Agent endpoint</label><input value={settings.agUiEndpoint || ""} onChange={(event) => update("agUiEndpoint", event.target.value)} placeholder="http://127.0.0.1:3000/agent or https://agent.example.com/agent" />
+                        <label>Test prompt</label><textarea value={agUiPrompt} onChange={(event) => setAgUiPrompt(event.target.value)} rows={2} />
+                        <div className="trust5-inline"><input type="password" value={agUiTokenDraft} onChange={(event) => setAgUiTokenDraft(event.target.value)} placeholder="Optional AG-UI bearer token" /><button type="button" className="secondary" onClick={saveAgUiToken} disabled={busy || !agUiTokenDraft.trim()}>Save token to DPAPI vault</button><button type="button" className="secondary" onClick={removeAgUiToken} disabled={busy}>Remove saved token</button><button type="button" onClick={runAgUiTest} disabled={busy || !settings.agUiEndpoint?.trim() || !agUiPrompt.trim()}>Run agent test</button></div>
+                        <p className="trust5-footnote" role="status">{agUiStatus}</p>
+                        {agUiEvents.length > 0 && <div className="trust5-feature-list">{agUiEvents.map((event, index) => <div className="trust5-feature-row" key={event.messageId || event.toolCallId || event.runId || (event.type + "-" + index)}><div><strong>{event.type}</strong><p>{event.delta || event.content || event.message || event.toolCallName || ""}</p></div></div>)}</div>}
+                    </div>
                     <p className="trust5-progress" role="status" aria-live="polite">{diagnosticStatus}</p>
                     {agentAdapters.length > 0 && <div className="trust5-feature-list"><strong>Agent adapter catalogue</strong>{agentAdapters.map((agent) => <div className="trust5-feature-row" key={agent.id}><div><strong>{agent.name}</strong><p>{agent.protocol} · {agent.license || "Trust5 native"} · {agent.capabilities.join(", ")}</p></div><a href={agent.repository || "#"} target="_blank" rel="noreferrer">{agent.repository ? "Source" : "Built in"}</a></div>)}</div>}
                     {diagnosticReport && <div className="trust5-check-results"><strong>Diagnostics · {diagnosticReport.status}</strong>{(diagnosticReport.results || []).map((item) => <div className="trust5-check-result" key={item.checkId}><span className={item.status === "healthy" ? "trust5-check-ok" : "trust5-check-warn"}>{item.status === "healthy" ? "✓" : "!"}</span><div><strong>{item.name} · {item.status}</strong><p>{item.detail?.detail || item.detail?.error || "No further detail."}</p></div></div>)}{diagnosticReport.status !== "healthy" && <button type="button" className="secondary" onClick={prepareRepairPlan} disabled={busy}>Prepare repair plan</button>}</div>}
