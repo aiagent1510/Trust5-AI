@@ -33,6 +33,7 @@ const ChatApp = () => {
     const [companionUpdateAvailable, setCompanionUpdateAvailable] = useState(false);
     const [companionUpdateVersion, setCompanionUpdateVersion] = useState("");
     const [companionUpdateStatus, setCompanionUpdateStatus] = useState("");
+    const [isUpdateApplying, setIsUpdateApplying] = useState(false);
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -255,25 +256,31 @@ const ChatApp = () => {
     }, []);
 
     const applyTrust5Update = async () => {
-        if (companionUpdateAvailable) {
-            setCompanionUpdateStatus("Downloading and verifying the Windows Companion update…");
-            try {
-                const result = await applyPairedCompanionUpdate();
-                if (result?.accepted) {
-                    setCompanionUpdateAvailable(false);
-                    setCompanionUpdateStatus("Windows Companion update " + result.targetVersion + " is installing. Trust5 will reconnect when the service restarts.");
+        if (isUpdateApplying) return;
+        setIsUpdateApplying(true);
+        try {
+            if (companionUpdateAvailable) {
+                setCompanionUpdateStatus("Downloading and verifying the Windows Companion update…");
+                try {
+                    const result = await applyPairedCompanionUpdate();
+                    if (result?.accepted) {
+                        setCompanionUpdateAvailable(false);
+                        setCompanionUpdateStatus("Windows Companion update " + result.targetVersion + " is installing. Trust5 will reconnect when the service restarts.");
+                    }
+                } catch (error) {
+                    setCompanionUpdateStatus("Windows Companion update failed: " + error.message);
                 }
-            } catch (error) {
-                setCompanionUpdateStatus("Windows Companion update failed: " + error.message);
             }
-        }
-        if (trust5UpdateAvailable) {
-            setTrust5UpdateStatus("Restarting Trust5 to finish the Chrome extension update…");
-            chrome.runtime.sendMessage({ type: "TRUST5_APPLY_UPDATE" }, (result) => {
-                if (chrome.runtime.lastError || result?.status !== "restarting") {
-                    setTrust5UpdateStatus(result?.message || chrome.runtime.lastError?.message || "The Chrome update is not ready yet.");
-                }
-            });
+            if (trust5UpdateAvailable) {
+                setTrust5UpdateStatus("Restarting Trust5 to finish the Chrome extension update…");
+                chrome.runtime.sendMessage({ type: "TRUST5_APPLY_UPDATE" }, (result) => {
+                    if (chrome.runtime.lastError || result?.status !== "restarting") {
+                        setTrust5UpdateStatus(result?.message || chrome.runtime.lastError?.message || "The Chrome update is not ready yet.");
+                    }
+                });
+            }
+        } finally {
+            setIsUpdateApplying(false);
         }
     };
 
@@ -640,7 +647,7 @@ const ChatApp = () => {
                         <strong>Trust5 update ready</strong>
                         <span>{[trust5UpdateStatus, companionUpdateStatus].filter(Boolean).join(" · ") || "A verified update is ready to install."}</span>
                     </div>
-                    <button type="button" onClick={applyTrust5Update}>Update &amp; restart</button>
+                    <button type="button" onClick={applyTrust5Update} disabled={isUpdateApplying}>{isUpdateApplying ? "Starting update…" : "Update &amp; restart"}</button>
                 </div>
             )}
             <div className="messages-container">
