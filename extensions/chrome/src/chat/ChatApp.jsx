@@ -26,6 +26,9 @@ const { createVoiceTranscriptMessages } = voiceUtils;
 
 const ChatApp = () => {
     const [initializedChat, setInitializedChat] = useState(false);
+    const [trust5UpdateAvailable, setTrust5UpdateAvailable] = useState(false);
+    const [trust5UpdateVersion, setTrust5UpdateVersion] = useState("");
+    const [trust5UpdateStatus, setTrust5UpdateStatus] = useState("");
     const [isOperating, setIsOperating] = useState(false);
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
@@ -171,6 +174,48 @@ const ChatApp = () => {
         }, 250);
         return () => clearTimeout(timeout);
     }, [messages, activeTabId, loadedTabId]);
+
+    useEffect(() => {
+        const onUpdateMessage = (message) => {
+            if (message?.type === "TRUST5_UPDATE_AVAILABLE") {
+                setTrust5UpdateAvailable(true);
+                setTrust5UpdateVersion(message.version || "");
+                setTrust5UpdateStatus("Chrome has downloaded a Trust5 update. It is ready to install.");
+            }
+        };
+        chrome.runtime.onMessage.addListener(onUpdateMessage);
+        return () => chrome.runtime.onMessage.removeListener(onUpdateMessage);
+    }, []);
+
+    const checkTrust5Updates = () => {
+        setTrust5UpdateStatus("Checking Chrome for Trust5 updates…");
+        chrome.runtime.sendMessage({ type: "TRUST5_CHECK_FOR_UPDATES" }, (result) => {
+            if (chrome.runtime.lastError) {
+                setTrust5UpdateStatus("Chrome could not check for an update: " + chrome.runtime.lastError.message);
+                return;
+            }
+            if (result?.status === "update_available") {
+                setTrust5UpdateAvailable(true);
+                setTrust5UpdateVersion(result.version || "");
+                setTrust5UpdateStatus("Update downloaded and ready to install.");
+            } else if (result?.status === "no_update") {
+                setTrust5UpdateStatus("Trust5 is up to date.");
+            } else if (result?.status === "throttled") {
+                setTrust5UpdateStatus("Chrome recently checked for updates. Try again later.");
+            } else {
+                setTrust5UpdateStatus(result?.message || "Chrome manages updates for this Trust5 installation.");
+            }
+        });
+    };
+
+    const applyTrust5Update = () => {
+        setTrust5UpdateStatus("Restarting Trust5 to finish the update…");
+        chrome.runtime.sendMessage({ type: "TRUST5_APPLY_UPDATE" }, (result) => {
+            if (chrome.runtime.lastError || result?.status !== "restarting") {
+                setTrust5UpdateStatus(result?.message || chrome.runtime.lastError?.message || "The update is not ready yet.");
+            }
+        });
+    };
 
     useEffect(() => {
         console.log("[ChatApp] Running initialization effect");
@@ -529,6 +574,19 @@ const ChatApp = () => {
                 </div>
             </div>
 
+            {(trust5UpdateAvailable || trust5UpdateStatus) && (
+                <div className="trust5-update-banner" role="status" aria-live="polite">
+                    <div className="trust5-update-copy">
+                        <strong>{trust5UpdateAvailable ? "Trust5 update ready" : "Trust5 updates"}</strong>
+                        <span>{trust5UpdateStatus || (trust5UpdateVersion ? "Version " + trust5UpdateVersion + " is ready." : "A new version is ready.")}</span>
+                    </div>
+                    {trust5UpdateAvailable ? (
+                        <button type="button" onClick={applyTrust5Update}>Update &amp; restart</button>
+                    ) : (
+                        <button type="button" className="trust5-update-check" onClick={checkTrust5Updates}>Check now</button>
+                    )}
+                </div>
+            )}
             <div className="messages-container">
                 {messages.map((msg, index) => {
                     if (msg.type === "user") {
