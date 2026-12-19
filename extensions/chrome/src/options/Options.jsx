@@ -139,6 +139,7 @@ export default function Options() {
     const [siteDraft, setSiteDraft] = useState("");
     const [siteAccessStatus, setSiteAccessStatus] = useState("");
     const [siteAccessDraft, setSiteAccessDraft] = useState("");
+    const [endpointAccessDraft, setEndpointAccessDraft] = useState("");
     const [providerTestStatus, setProviderTestStatus] = useState("");
     const [modelProfiles, setModelProfiles] = useState([]);
     const [activeProfileId, setActiveProfileId] = useState("");
@@ -1019,6 +1020,16 @@ export default function Options() {
         catch (error) { setStatus("Could not remove prompt: " + error.message); }
     };
 
+    const grantEndpointAccess = async () => {
+        setBusy(true);
+        try {
+            const result = await requestOriginAccess(endpointAccessDraft.trim());
+            setSiteAccessStatus("Chrome granted API/MCP endpoint access for " + result.originPattern + ". Trust5 will not inject page controls into this endpoint.");
+        } catch (error) {
+            setSiteAccessStatus("Endpoint permission not granted · " + error.message);
+        } finally { setBusy(false); }
+    };
+
     const grantProviderAccess = async (profile) => {
         setBusy(true);
         try {
@@ -1384,6 +1395,7 @@ export default function Options() {
                     <p className="trust5-footnote">Chrome site access is now optional and requested one origin at a time. Enter the website address below and grant access. Chrome match patterns do not distinguish ports, so a grant covers that host on all ports. The optional allowlist adds a second Trust5-level restriction.</p>
                     <div className="trust5-inline"><input aria-label="Website address to grant" value={siteAccessDraft} onChange={(event) => setSiteAccessDraft(event.target.value)} placeholder="https://example.com" /><button type="button" className="secondary" onClick={grantCurrentSiteAccess} disabled={busy || !siteAccessDraft.trim()}>＋ Grant website access</button></div>
                     {siteAccessStatus && <p className="trust5-footnote" role="status">{siteAccessStatus}</p>}
+                    <div className="trust5-inline"><input aria-label="API or MCP endpoint address" value={endpointAccessDraft} onChange={(event) => setEndpointAccessDraft(event.target.value)} placeholder="https://mcp.example.com or http://127.0.0.1:8000" /><button type="button" className="secondary" onClick={grantEndpointAccess} disabled={busy || !endpointAccessDraft.trim()}>Grant API/MCP endpoint access</button></div>
                     <div className="trust5-inline"><input aria-label="Domain to allow" value={siteDraft} onChange={(event) => setSiteDraft(event.target.value)} placeholder="example.com" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addAllowedSite(); } }} /><button type="button" onClick={addAllowedSite} disabled={!siteDraft.trim()}>＋ Allow domain</button></div>
                     <div className="trust5-feature-list">{(settings.allowedSites || []).map((site) => <div className="trust5-feature-row" key={site}><strong>{site}</strong><button type="button" className="danger" onClick={() => update("allowedSites", settings.allowedSites.filter((item) => item !== site))}>Remove</button></div>)}{!settings.allowedSites?.length && <p className="trust5-footnote">No domains on your allowlist yet.</p>}</div>
                 </section>
