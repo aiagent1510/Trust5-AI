@@ -58,6 +58,54 @@ jobs:
           }
           console.log('Manifest V3 package verified:', required.length, 'referenced files');
           NODE
+      - name: Package Chrome extension for distribution
+        working-directory: extensions/chrome/dist
+        run: zip -qr ../../../trust5-chrome-extension.zip .
+      - name: Publish Chrome extension update (optional Web Store credentials)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.TRUST5_CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.TRUST5_CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.TRUST5_CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.TRUST5_CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.TRUST5_CWS_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CWS_PUBLISHER_ID" ] || [ -z "$CWS_EXTENSION_ID" ] || [ -z "$CWS_CLIENT_ID" ] || [ -z "$CWS_CLIENT_SECRET" ] || [ -z "$CWS_REFRESH_TOKEN" ]; then
+            echo "Chrome Web Store publishing skipped: configure TRUST5_CWS_PUBLISHER_ID, TRUST5_CWS_EXTENSION_ID, TRUST5_CWS_CLIENT_ID, TRUST5_CWS_CLIENT_SECRET and TRUST5_CWS_REFRESH_TOKEN."
+            exit 0
+          fi
+          token_response="$(curl -fsS -X POST https://oauth2.googleapis.com/token \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode "client_id=$CWS_CLIENT_ID" \
+            --data-urlencode "client_secret=$CWS_CLIENT_SECRET" \
+            --data-urlencode "refresh_token=$CWS_REFRESH_TOKEN" \
+            --data-urlencode 'grant_type=refresh_token')"
+          access_token="$(printf '%s' "$token_response" | jq -er '.access_token')"
+          upload_url="https://chromewebstore.googleapis.com/upload/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:upload"
+          upload_result="$(curl -fsS -X POST "$upload_url" \
+            -H "Authorization: Bearer $access_token" \
+            -H 'Content-Type: application/zip' \
+            --data-binary @trust5-chrome-extension.zip)"
+          upload_state="$(printf '%s' "$upload_result" | jq -r '.uploadState // empty')"
+          if [ "$upload_state" = "IN_PROGRESS" ]; then
+            status_url="https://chromewebstore.googleapis.com/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:fetchStatus"
+            for attempt in $(seq 1 30); do
+              sleep 10
+              status_result="$(curl -fsS "$status_url" -H "Authorization: Bearer $access_token")"
+              upload_state="$(printf '%s' "$status_result" | jq -r '.uploadState // empty')"
+              [ "$upload_state" = "SUCCESS" ] && break
+              [ "$upload_state" = "FAILURE" ] && { echo "$status_result"; exit 1; }
+            done
+          fi
+          if [ "$upload_state" != "SUCCESS" ]; then
+            echo "Chrome Web Store upload did not reach SUCCESS:"
+            printf '%s\n' "$upload_result"
+            exit 1
+          fi
+          publish_url="https://chromewebstore.googleapis.com/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:publish"
+          curl -fsS -X POST "$publish_url" -H "Authorization: Bearer $access_token" -H 'Content-Type: application/json' -d '{}' | tee cws-publish-result.json
+          echo "Chrome Web Store accepted the release for its normal review process."
       - name: Upload Chrome Web Store ZIP
         uses: actions/upload-artifact@v5
         with:
