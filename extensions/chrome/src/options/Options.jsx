@@ -630,6 +630,10 @@ export default function Options() {
             const pairingToken = (draftKeys.companion_token || keys.companion_token || "").trim();
             const saved = { ...keys };
             let usedLegacyKeyStorage = false;
+            if (draftKeys.companion_token?.trim()) {
+                await storageManager.setValue(C.ApiKeys, "companion_token", pairingToken);
+                saved.companion_token = pairingToken;
+            }
             const safeProfiles = [];
             for (const profile of modelProfiles) {
                 const { apiKey: profileKey, ...safeProfile } = profile;
@@ -637,9 +641,15 @@ export default function Options() {
                     const keyName = apiKeyNameForProvider(profile.provider);
                     if (keyName) {
                         if (pairingToken) {
-                            await setCompanionSecret(keyName, profileKey.trim());
-                            await storageManager.removeValue(C.ApiKeys, keyName);
-                            saved[keyName] = true;
+                            try {
+                                await setCompanionSecret(keyName, profileKey.trim());
+                                await storageManager.removeValue(C.ApiKeys, keyName);
+                                saved[keyName] = true;
+                            } catch (_) {
+                                await storageManager.setValue(C.ApiKeys, keyName, profileKey.trim());
+                                saved[keyName] = profileKey.trim();
+                                usedLegacyKeyStorage = true;
+                            }
                         } else {
                             await storageManager.setValue(C.ApiKeys, keyName, profileKey.trim());
                             saved[keyName] = profileKey.trim();
@@ -664,9 +674,15 @@ export default function Options() {
                 const value = draft || existingLocal;
                 if (!value) continue;
                 if (pairingToken) {
-                    await setCompanionSecret(key, value);
-                    await storageManager.removeValue(C.ApiKeys, key);
-                    saved[key] = true;
+                    try {
+                        await setCompanionSecret(key, value);
+                        await storageManager.removeValue(C.ApiKeys, key);
+                        saved[key] = true;
+                    } catch (_) {
+                        if (draft) await storageManager.setValue(C.ApiKeys, key, value);
+                        saved[key] = value;
+                        usedLegacyKeyStorage = true;
+                    }
                 } else {
                     if (draft) await storageManager.setValue(C.ApiKeys, key, value);
                     saved[key] = value;
@@ -680,8 +696,13 @@ export default function Options() {
                 }
             }
             if (pairingToken && Object.keys(mcpTokens || {}).length) {
-                await setCompanionSecret("mcpServerTokens", mcpTokens);
-                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                try {
+                    await setCompanionSecret("mcpServerTokens", mcpTokens);
+                    await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+                } catch (_) {
+                    await storageManager.setValue(C.ApiKeys, "mcpServerTokens", mcpTokens);
+                    usedLegacyKeyStorage = true;
+                }
             }
             setKeys(saved);
             setDraftKeys({});
