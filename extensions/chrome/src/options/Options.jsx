@@ -292,11 +292,28 @@ export default function Options() {
             setCompanionUpdateStatus(result.updateAvailable ? ("Trust5 " + result.update.version + " is available.") : ("Trust5 is up to date (" + result.currentVersion + ")."));
         } catch (error) { setCompanionUpdateStatus("Update check failed · " + error.message); }
     };
+    const refreshCompanionUpdateStatus = async () => {
+        try {
+            const result = await companionRequest("/v1/updates/status");
+            const state = result.status || {};
+            setCompanionUpdateStatus((state.state || "unknown") + " · " + (state.message || "No update status available."));
+            return state;
+        } catch (error) { setCompanionUpdateStatus("Update status unavailable · " + error.message); return null; }
+    };
     const installCompanionUpdate = async () => {
         setBusy(true); setCompanionUpdateStatus("Starting the verified Trust5 update…");
         try {
             const result = await companionRequest("/v1/updates/install?channel=" + encodeURIComponent(settings.updateChannel || "stable"), "POST");
-            setCompanionUpdateStatus("Update " + result.version + " accepted. The Companion will restart during installation; check update status again shortly.");
+            setCompanionUpdateStatus("Update " + result.version + " accepted. Trust5 is installing and restarting…");
+            for (let attempt = 0; attempt < 30; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                try {
+                    const state = await companionRequest("/v1/updates/status");
+                    const updateState = state.status || {};
+                    setCompanionUpdateStatus((updateState.state || "running") + " · " + (updateState.message || "Trust5 updater is working."));
+                    if (["complete", "failed"].includes(updateState.state)) break;
+                } catch (_) { setCompanionUpdateStatus("Trust5 Companion is restarting. Waiting for its health endpoint…"); }
+            }
         } catch (error) { setCompanionUpdateStatus("Update could not start · " + error.message); }
         finally { setBusy(false); }
     };
@@ -1076,7 +1093,7 @@ export default function Options() {
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
                     <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button></div>
-                    <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><label>Update channel</label><select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases</option></select><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
+                    <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><label>Update channel</label><select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases</option></select><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" className="secondary" onClick={refreshCompanionUpdateStatus} disabled={busy}>Update status</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{companionStatus}</p>
                     {pcScanReport && <div className="trust5-check-results"><div className="trust5-check-result"><span className="trust5-check-ok">✓</span><div><strong>{pcScanReport.computer} · {pcScanReport.platform} {pcScanReport.release}</strong><p>{pcScanReport.cpu.model} · {pcScanReport.cpu.logicalCores} logical cores · {Math.round(pcScanReport.memory.totalBytes / 1073741824)} GB RAM · {Math.round(pcScanReport.memory.freeBytes / 1073741824)} GB free memory</p></div></div><details><summary>Full PC scan report</summary><pre>{JSON.stringify(pcScanReport, null, 2)}</pre></details></div>}
                     <div className="trust5-feature-row"><div><strong>Paired network computers (SSH)</strong><p>Only computers you explicitly pair using a configured SSH alias are scanned. SSH key authentication and known-host verification are required.</p><input value={hostAliasDraft} onChange={event => setHostAliasDraft(event.target.value)} placeholder="SSH config alias, e.g. desktop" /></div><div className="trust5-inline"><button type="button" className="secondary" onClick={pairNetworkHost} disabled={busy || !hostAliasDraft.trim()}>Pair SSH computer</button><button type="button" onClick={scanNetworkHosts} disabled={busy || !pairedHosts.length}>Network Scan</button></div></div>
