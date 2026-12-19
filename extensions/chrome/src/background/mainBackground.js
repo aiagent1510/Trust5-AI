@@ -2,6 +2,7 @@ import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
 import cdpHealthUtils from "../utils/cdpHealthUtils.cjs";
+import sitePermissions from "./agent/sitePermissions.cjs";
 
 const { isRuntimeEvaluationHealthy } = cdpHealthUtils;
 
@@ -27,6 +28,28 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.action.onClicked.addListener((tab) => {
     chrome.sidePanel.open({ tabId: tab.id });
+});
+
+// If a user revokes a site's optional host permission, stop any debugger
+// session targeting that page. Trust5 never silently re-requests access.
+chrome.permissions.onRemoved.addListener(async (removed) => {
+    const patterns = Array.isArray(removed?.origins) ? removed.origins : [];
+    if (!patterns.length) return;
+    try {
+        const tabs = await chrome.tabs.query({});
+        const affected = tabs.filter((tab) => {
+            const pattern = sitePermissions.getOriginPattern(tab.url);
+            return pattern && patterns.includes(pattern);
+        });
+        if (affected.some((tab) => tab.id === state.activeTabId)) {
+            await cleanupDebuggerHandler(true);
+        }
+        for (const tab of affected) {
+            try { await chrome.tabs.sendMessage(tab.id, { type: "TRUST5_SITE_ACCESS_REVOKED" }); } catch (_) {}
+        }
+    } catch (error) {
+        console.warn("[Background] Could not clean up revoked site access:", error);
+    }
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
