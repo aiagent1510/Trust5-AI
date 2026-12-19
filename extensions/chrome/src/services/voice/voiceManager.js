@@ -93,7 +93,14 @@ function loadVoices(synthesis, timeoutMs = 700) {
 
 async function readSpeechKey(settings, keyName) {
     if (typeof settings[keyName] === "string" && settings[keyName].trim()) return settings[keyName].trim();
+    const activeProfile = Array.isArray(settings.modelProfiles)
+        ? settings.modelProfiles.find((profile) => profile?.id === settings.activeModelProfileId && profile.provider === keyName)
+        : null;
     try {
+        if (activeProfile?.id) {
+            const profileValue = await getCompanionSecret("profile_" + keyName + "_" + activeProfile.id);
+            if (typeof profileValue === "string" && profileValue.trim()) return profileValue.trim();
+        }
         const protectedValue = await getCompanionSecret(keyName);
         if (typeof protectedValue === "string" && protectedValue.trim()) return protectedValue.trim();
     } catch (_) {
