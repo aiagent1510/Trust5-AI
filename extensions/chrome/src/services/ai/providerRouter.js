@@ -655,14 +655,19 @@ export async function chatCompletion(messages, overrides = {}) {
         const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
         if (requiresKey && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
+        const headers = { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) };
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
+                method: "POST", headers,
+                body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature })),
+            }, provider + " Responses API");
+            return extractResponsesText(data);
+        }
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(key ? { Authorization: "Bearer " + key } : {}),
-            },
+            headers,
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
-        }, "OpenAI-compatible provider");
+        }, provider + " Chat Completions");
         return data.choices?.[0]?.message?.content || "";
     }
 
