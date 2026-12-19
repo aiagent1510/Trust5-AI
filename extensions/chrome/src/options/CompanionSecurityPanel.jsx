@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { DEFAULT_URL } from "../services/work/companionClient";
+import { DEFAULT_URL, dispatchPlannedDesktopAction } from "../services/work/companionClient";
+import { listWorkTasks } from "../services/work/workQueue";
+import { planWorkTaskAction, confirmedActionPayload } from "../services/work/workTaskPlanner";
+import { describeAction } from "../services/work/desktopActionPlanner.cjs";
 import "./Options.css";
 
 const PROVIDER_KEYS = [
@@ -16,6 +19,19 @@ export default function CompanionSecurityPanel() {
     const [vaultEnabled, setVaultEnabled] = useState(false);
     const [windows, setWindows] = useState([]);
     const [busy, setBusy] = useState(false);
+    const [workTasks, setWorkTasks] = useState([]);
+    const [taskPlans, setTaskPlans] = useState({});
+    const [plannerStatus, setPlannerStatus] = useState("");
+    const [planningTaskId, setPlanningTaskId] = useState("");
+    const [dispatchingTaskId, setDispatchingTaskId] = useState("");
+
+    const refreshWorkTasks = async () => {
+        try {
+            setWorkTasks(await listWorkTasks());
+        } catch (error) {
+            setPlannerStatus("Could not load the local work queue: " + error.message);
+        }
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -27,6 +43,7 @@ export default function CompanionSecurityPanel() {
                 if (!cancelled) setVaultStatus("Could not read vault setting: " + error.message);
             }
         })();
+        refreshWorkTasks();
         return () => { cancelled = true; };
     }, []);
 
@@ -73,6 +90,47 @@ export default function CompanionSecurityPanel() {
         finally { setBusy(false); }
     };
 
+    const planTaskAction = async (task) => {
+        setPlannerStatus(""); setPlanningTaskId(task.id);
+        try {
+            const plan = await planWorkTaskAction(task.instruction);
+            if (!plan.action) {
+                setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; });
+                setPlannerStatus(plan.summary);
+                return;
+            }
+            setTaskPlans((current) => ({ ...current, [task.id]: plan }));
+            setPlannerStatus("Proposed action: " + describeAction(plan.action) + ". Review it and confirm before it runs.");
+        } catch (error) {
+            setPlannerStatus("Could not plan this task: " + (error.message || String(error)));
+        } finally {
+            setPlanningTaskId("");
+        }
+    };
+
+    const runPlannedTaskAction = async (task) => {
+        const plan = taskPlans[task.id];
+        if (!plan?.action) return;
+        const label = describeAction(plan.action);
+        const approved = window.confirm("Run this allowlisted action on this Windows PC now?\n\n" + label + "\n\nOnly this one action will run. You can pause or stop tasks in the Companion.");
+        if (!approved) return;
+        setPlannerStatus(""); setDispatchingTaskId(task.id);
+        try {
+            const result = await dispatchPlannedDesktopAction(task, confirmedActionPayload(plan.action));
+            if (!result.paired) {
+                setPlannerStatus("Pair the Windows Companion before running this action.");
+                return;
+            }
+            setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; });
+            setPlannerStatus("Action approved and sent to Windows Companion: " + label + ". Open the Companion task list to see the result.");
+            await refreshWorkTasks();
+        } catch (error) {
+            setPlannerStatus("Could not send the action: " + (error.message || String(error)));
+        } finally {
+            setDispatchingTaskId("");
+        }
+    };
+
     const protectKeys = async () => {
         setBusy(true); setVaultStatus("Testing the Windows DPAPI vault…");
         try {
@@ -116,6 +174,8 @@ export default function CompanionSecurityPanel() {
         finally { setBusy(false); }
     };
 
+    const queuedTasks = workTasks.filter((task) => ["queued", "paused"].includes(task.status));
+
     return (
         <section id="companion-security" className="trust5-card" style={{ margin: "24px auto", maxWidth: 960 }}>
             <div className="trust5-section-heading"><div><h2>Windows actions and DPAPI vault</h2><p>These controls need the paired Windows Companion. Only allowlisted actions run; no arbitrary shell command is accepted.</p></div></div>
@@ -131,6 +191,19 @@ export default function CompanionSecurityPanel() {
             </div>
             {status && <p className="trust5-progress" role="status">{status}</p>}
             {windows.length > 0 && <div className="trust5-feature-list">{windows.map((item) => <div className="trust5-feature-row" key={item.pid}><div><strong>{item.title || item.process}</strong><small>{item.process} · PID {item.pid}</small></div><button type="button" className="secondary" onClick={() => runDesktopAction({ type: "desktop.focus_window", pid: item.pid }, "Bring " + (item.title || item.process) + " to the front?")} disabled={busy}>Focus</button></div>)}</div>}
+            <div className="trust5-feature-row">
+                <div><strong>Work task desktop actions</strong><p>Queued work tasks stay text-only until you plan and confirm one allowlisted desktop action for them. Nothing runs from the model reply alone.</p></div>
+                <button type="button" className="secondary" onClick={refreshWorkTasks}>Refresh tasks</button>
+            </div>
+            {queuedTasks.length === 0 ? <p className="trust5-footnote">No queued work tasks. Add one from Work mode in the side panel.</p> : <div style={{ display: "grid", gap: 8, maxHeight: 280, overflow: "auto", marginBottom: 12 }}>{queuedTasks.map((task) => {
+                const plan = taskPlans[task.id];
+                return <div key={task.id} style={{ border: "1px solid #dce9de", borderRadius: 10, padding: 10 }}>
+                    <div><strong style={{ overflowWrap: "anywhere" }}>{task.instruction}</strong><div style={{ fontSize: 11, opacity: 0.75 }}>{task.status} · priority {task.priority}</div></div>
+                    {plan?.action && <div style={{ marginTop: 8, padding: 8, border: "1px solid #dce9de", borderRadius: 8 }}><div><strong>Planned action: {describeAction(plan.action)}</strong></div><div style={{ fontSize: 12 }}>{plan.summary}</div><div className="trust5-inline" style={{ marginTop: 6 }}><button type="button" className="secondary" onClick={() => runPlannedTaskAction(task)} disabled={dispatchingTaskId === task.id}>Run on PC</button><button type="button" className="secondary" onClick={() => setTaskPlans((current) => { const next = { ...current }; delete next[task.id]; return next; })} disabled={dispatchingTaskId === task.id}>Discard</button></div></div>}
+                    <div className="trust5-inline" style={{ marginTop: 8 }}>{task.status === "queued" && <button type="button" className="secondary" onClick={() => planTaskAction(task)} disabled={!!planningTaskId || !!dispatchingTaskId}>{planningTaskId === task.id ? "Planning…" : "Plan action"}</button>}</div>
+                </div>;
+            })}</div>}
+            {plannerStatus && <p className="trust5-progress" role="status">{plannerStatus}</p>}
             <div className="trust5-feature-row">
                 <div><strong>Windows DPAPI secret storage</strong><p>{vaultEnabled ? "Provider API keys are stored in the Windows Companion DPAPI vault." : "Provider API keys are stored in this Chrome profile."} Save your provider keys in Settings first. The Companion pairing token stays in Chrome as a bootstrap secret.</p></div>
                 <div className="trust5-inline">
