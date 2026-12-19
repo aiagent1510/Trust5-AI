@@ -85,7 +85,7 @@ async function apiKey(keyName, profileId = null, profileProvider = keyName) {
         if (legacyValue) return legacyValue;
         throw new Error("Trust5 could not unlock the Windows DPAPI credential vault. Start the Windows Companion and check its pairing, then retry. " + error.message);
     }
-    return storageManager.getValue(KEYS, provider);
+    return storageManager.getValue(KEYS, keyName);
 }
 
 async function requestJson(url, options, label) {
