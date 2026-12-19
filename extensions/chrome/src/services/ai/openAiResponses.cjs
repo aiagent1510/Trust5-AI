@@ -36,8 +36,10 @@ function buildResponsesRequest({ model, messages, maxTokens, temperature, stream
         ...(system ? { instructions: system } : {}),
         input,
         max_output_tokens: maxTokens,
-        temperature,
+        // Reasoning models reject temperature; leave sampling at the provider default for those models.
+        ...(!/^(?:o[1-9]|gpt-[56])/i.test(String(model || "")) && Number.isFinite(temperature) ? { temperature } : {}),
         stream: Boolean(stream),
+        store: false,
         ...(tools.length ? { tools: tools.map((tool) => ({
             type: "function", name: tool.function.name,
             description: tool.function.description || "",
@@ -52,6 +54,31 @@ function extractResponsesText(response) {
         .flatMap((item) => Array.isArray(item?.content) ? item.content : [])
         .filter((item) => item?.type === "output_text" && typeof item.text === "string")
         .map((item) => item.text).join("");
+}
+
+
+function extractResponsesToolCalls(response) {
+    const calls = new Map();
+    for (const item of Array.isArray(response?.output) ? response.output : []) {
+        if (item?.type !== "function_call") continue;
+        collectResponsesToolCall(calls, {
+            id: String(item.call_id || item.id || ""),
+            type: "function",
+            function: { name: item.name, arguments: item.arguments || "{}" },
+        });
+    }
+    return Array.from(calls.values()).map((call) => {
+        let args;
+        try {
+            args = JSON.parse(call.function.arguments || "{}");
+        } catch (_) {
+            throw new Error("The Responses API returned invalid JSON for function arguments; the call was not executed.");
+        }
+        if (!args || typeof args !== "object" || Array.isArray(args)) {
+            throw new Error("The Responses API returned non-object function arguments; the call was not executed.");
+        }
+        return { id: call.id, name: call.function.name, arguments: args };
+    });
 }
 
 function collectResponsesToolCall(calls, toolCall) {
@@ -78,4 +105,4 @@ function parseResponsesEvent(event) {
     return { text: "" };
 }
 
-module.exports = { buildResponsesRequest, extractResponsesText, parseResponsesEvent, collectResponsesToolCall };
+module.exports = { buildResponsesRequest, extractResponsesText, extractResponsesToolCalls, parseResponsesEvent, collectResponsesToolCall };
