@@ -9,6 +9,9 @@ const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
 const dpapiConfig = require("./dpapiConfig");
 const secretVaultModule = require("./secretVault");
+const agentAdapters = require("./agentAdapters");
+const recoveryEngineModule = require("./recoveryEngine");
+const recoveryJournalModule = require("./recoveryJournal");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -36,6 +39,15 @@ function createServer(options = {}) {
     const network = options.networkScanner || networkScannerModule.createNetworkScanner();
     const systemInventory = options.systemInventory || systemInventoryModule;
     const secretVault = options.secretVault || secretVaultModule.createSecretVault();
+    const recoveryJournal = options.recoveryJournal || recoveryJournalModule.createRecoveryJournal();
+    const recoveryEngine = options.recoveryEngine || recoveryEngineModule.createRecoveryEngine({
+        checks: [
+            { id: "companion-task-store", name: "Companion task store", run: async () => { await store.listTasks(); return { ok: true, detail: "Task store is responding." }; } },
+            { id: "dpapi-secret-vault", name: "Protected secret vault", run: async () => { secretVault.list(); return { ok: true, detail: "Secret vault is readable." }; } },
+            { id: "paired-network-inventory", name: "Paired network inventory", run: async () => { await network.list(); return { ok: true, detail: "Paired host inventory is responding." }; } },
+        ],
+        journal: (event) => recoveryJournal.append(event),
+    });
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -99,11 +111,31 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update", "dpapi-secret-vault", "agent-adapter-catalog", "diagnostics-and-recovery"],
                 }, origin);
             }
 
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin);
+
+            if (req.method === "GET" && requestPath === "/v1/agents/catalog") {
+                return send(res, 200, { agents: agentAdapters.listAdapters() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/diagnostics/run") {
+                return send(res, 200, { report: await recoveryEngine.runDiagnostics() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/repairs/plan") {
+                const body = await readBody(req);
+                return send(res, 200, { repairs: recoveryEngine.planRepairs(body.reportId) }, origin);
+            }
+            const repairMatch = requestPath.match(/^\\/v1\\/repairs\\/([a-z0-9_-]+)\\/apply$/);
+            if (req.method === "POST" && repairMatch) {
+                const body = await readBody(req);
+                const result = await recoveryEngine.applyRepair(repairMatch[1], { approved: body.approved === true });
+                return send(res, 200, { operation: result }, origin);
+            }
+            if (req.method === "GET" && requestPath === "/v1/recovery/journal") {
+                return send(res, 200, { events: recoveryJournal.list() }, origin);
+            }
 
             if (req.method === "GET" && requestPath === "/v1/secrets") {
                 return send(res, 200, { names: secretVault.list() }, origin);
@@ -193,6 +225,8 @@ function createServer(options = {}) {
             const status = error.statusCode ||
                 (error instanceof SyntaxError ? 400 :
                     error.code === "VALIDATION_ERROR" ? 400 :
+                    error.code === "APPROVAL_REQUIRED" ? 403 :
+                    error.code === "NOT_FOUND" ? 404 :
                     error.code === "CONFLICT" ? 409 : 500);
             if (status >= 500) {
                 return send(res, 500, { error: "internal_server_error" }, origin);
