@@ -50,10 +50,12 @@ function loadConfig(options = {}) {
         return validated;
     }
     if (!fs.existsSync(plainPath)) return {};
-    // Non-Windows development/test hosts can read legacy config but cannot perform DPAPI migration.\n    if (process.platform !== "win32" && !options.protect) return validateConfig(JSON.parse(legacy));\n    // One-way migration: only remove the plaintext source after the DPAPI file is durable.
     const legacy = fs.readFileSync(plainPath, "utf8");
     const validated = validateConfig(JSON.parse(legacy));
     if (!validated.token) return validated;
+    // Non-Windows development/test hosts can read legacy config but cannot perform DPAPI migration.
+    if (process.platform !== "win32" && !options.protect) return validated;
+    // One-way migration: only remove the plaintext source after the DPAPI file is durable.
     const encrypted = protect(JSON.stringify(validated));
     fs.mkdirSync(path.dirname(securePath), { recursive: true });
     const temp = securePath + ".tmp";
