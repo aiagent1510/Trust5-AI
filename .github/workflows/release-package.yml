@@ -15,6 +15,37 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Stamp release version from tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag must be vSEMVER, for example v1.2.0 or v1.2.0-beta.1"
+            exit 1
+          fi
+          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          VERSION="$VERSION" node - <<'NODE'
+          const fs = require('fs');
+          const version = process.env.VERSION;
+          for (const file of ['tools/trust5-companion/package.json', 'extensions/chrome/package.json']) {
+            if (!fs.existsSync(file)) continue;
+            const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            data.version = version;
+            fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+          }
+          for (const file of ['extensions/chrome/package-lock.json']) {
+            if (!fs.existsSync(file)) continue;
+            const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+            lock.version = version;
+            if (lock.packages && lock.packages['']) lock.packages[''].version = version;
+            fs.writeFileSync(file, JSON.stringify(lock, null, 2) + '\n');
+          }
+          const manifestPath = 'extensions/chrome/manifest.json';
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          manifest.version = version;
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+          NODE
       - name: Build Chrome extension
         working-directory: extensions/chrome
         run: |
@@ -37,10 +68,29 @@ jobs:
           ASSET="Trust5-Release-${GITHUB_REF_NAME}-${SHA}.zip"
           mv "Trust5-Release-${GITHUB_REF_NAME}.zip" "$ASSET"
           echo "RELEASE_ASSET=$PWD/$ASSET" >> "$GITHUB_ENV"
+          echo "RELEASE_SHA256=$SHA" >> "$GITHUB_ENV"
+          echo "RELEASE_PACKAGE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${ASSET}" >> "$GITHUB_ENV"
+      - name: Sign release update manifest
+        shell: bash
+        env:
+          TRUST5_UPDATE_SIGNING_KEY: ${{ secrets.TRUST5_UPDATE_SIGNING_KEY }}
+          RELEASE_CHANNEL: ${{ contains(github.ref_name, '-') && 'beta' || 'stable' }}
+          RELEASE_NOTES: Trust5 ${{ github.ref_name }} release
+        run: |
+          set -euo pipefail
+          if [ -z "${TRUST5_UPDATE_SIGNING_KEY}" ]; then
+            echo "::error::Set the TRUST5_UPDATE_SIGNING_KEY GitHub secret before publishing a signed release."
+            exit 1
+          fi
+          MANIFEST="Trust5-Update-${GITHUB_REF_NAME}.json"
+          node tools/trust5-companion/scripts/release-sign.cjs build-and-sign "$MANIFEST"
+          echo "RELEASE_MANIFEST=$PWD/$MANIFEST" >> "$GITHUB_ENV"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: ${{ env.RELEASE_ASSET }}
+          files: |
+            ${{ env.RELEASE_ASSET }}
+            ${{ env.RELEASE_MANIFEST }}
