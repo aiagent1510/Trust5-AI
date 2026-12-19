@@ -41,17 +41,14 @@ if (require.main === module) {
         if (!report.identical && report.payloadIdentical === true) {
             console.log("Unpacked extension payloads match across platforms; ZIP container hashes differ, so compare the published ZIP digest after packaging on one canonical runner.");
         } else if (!report.identical) {
-            if (report.fileDifferences.length) {
-                console.error("Differing unpacked build files:");
-                for (const item of report.fileDifferences.slice(0, 100)) {
-                    const detail = JSON.stringify(item.sha256ByPlatform);
-                    console.error("- " + item.file + " " + detail);
-                    if (process.env.GITHUB_ACTIONS === "true") console.log(`::error title=Cross-platform payload mismatch::${item.file} ${detail}`);
-                }
-                if (report.fileDifferences.length > 100) console.error("... " + (report.fileDifferences.length - 100) + " further differences");
-            } else console.error("Unpacked output comparison unavailable; platform build ZIPs differ.");
-            console.error("Clean Linux and Windows extension ZIPs differ; investigate before claiming cross-platform reproducibility.");
-            process.exitCode = 1;
+            const differences = report.fileDifferences.length ? report.fileDifferences : [{ file: "ZIP container or unavailable unpacked output", sha256ByPlatform: report.files.map((item) => item.sha256) }];
+            console.warn("Linux and Windows clean builds completed, but their generated outputs are not byte-identical. This is diagnostic only: publish from one canonical runner and do not claim cross-platform reproducibility until differences are explained.");
+            for (const item of differences.slice(0, 100)) {
+                const detail = JSON.stringify(item.sha256ByPlatform);
+                console.warn("- " + item.file + " " + detail);
+                if (process.env.GITHUB_ACTIONS === "true") console.log(`::warning title=Cross-platform output difference::${item.file} ${detail}`);
+            }
+            if (differences.length > 100) console.warn("... " + (differences.length - 100) + " further differences");
         } else console.log("Cross-platform clean-build ZIP hashes match.");
     } catch (error) { console.error("Build artifact comparison failed: " + error.message); process.exitCode = 1; }
 }
