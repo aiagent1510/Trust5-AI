@@ -1,11 +1,11 @@
 const PROVIDER_DEFINITIONS = Object.freeze({
     ollama: { label: "Ollama · local", model: "gemma4:e4b", baseUrl: "http://localhost:11434", keyName: "", requiresKey: false, protocol: "ollama" },
-    openai: { label: "OpenAI", model: "gpt-6.2-sol", baseUrl: "https://api.openai.com/v1", keyName: "openai", requiresKey: true, protocol: "openai" },
+    openai: { label: "OpenAI", model: "gpt-6.2-sol", baseUrl: "https://api.openai.com/v1", keyName: "openai", requiresKey: true, protocol: "openai", apiMode: "responses" },
     anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", baseUrl: "", keyName: "anthropic", requiresKey: true, protocol: "anthropic" },
     gemini: { label: "Google Gemini", model: "gemini-3.8-flash", baseUrl: "", keyName: "gemini", requiresKey: true, protocol: "gemini" },
-    "openai-compatible": { label: "Custom OpenAI-compatible", model: "custom-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible" },
-    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible" },
-    ovhcloud: { label: "OVHcloud AI Endpoints · Kepler", model: "gpt-oss-20b", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", keyName: "ovhcloud", requiresKey: false, protocol: "openai-compatible" },
+    "openai-compatible": { label: "Custom OpenAI-compatible", model: "custom-model", baseUrl: "http://localhost:1234/v1", keyName: "openai_compatible", requiresKey: false, protocol: "openai-compatible", apiMode: "chat-completions" },
+    "lm-studio": { label: "LM Studio (local / network)", model: "local-model", baseUrl: "http://localhost:1234/v1", keyName: "", requiresKey: false, protocol: "openai-compatible", apiMode: "chat-completions" },
+    ovhcloud: { label: "OVHcloud AI Endpoints · Kepler", model: "gpt-oss-20b", baseUrl: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", keyName: "ovhcloud", requiresKey: false, protocol: "openai-compatible", apiMode: "chat-completions" },
     openrouter: { label: "OpenRouter", model: "openrouter/auto", baseUrl: "https://openrouter.ai/api/v1", keyName: "openrouter", requiresKey: true, protocol: "openai-compatible" },
     deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", keyName: "deepseek", requiresKey: true, protocol: "openai-compatible" },
     xai: { label: "xAI · Grok", model: "grok-4", baseUrl: "https://api.x.ai/v1", keyName: "xai", requiresKey: true, protocol: "openai-compatible" },
@@ -22,6 +22,7 @@ const PROVIDER_DEFAULTS = Object.freeze(Object.fromEntries(
     Object.entries(PROVIDER_DEFINITIONS).map(([provider, definition]) => [provider, {
         model: definition.model,
         baseUrl: definition.baseUrl,
+        apiMode: definition.apiMode || "chat-completions",
     }])
 ));
 const SUPPORTED_PROVIDERS = Object.freeze(Object.keys(PROVIDER_DEFINITIONS));
@@ -45,7 +46,7 @@ function providerRequiresApiKey(provider) {
 }
 function getModelProfileDefaults(provider) {
     const selected = getProviderDefinition(provider);
-    return { provider, model: selected.model, baseUrl: selected.baseUrl, keyName: selected.keyName, providerLabel: selected.label, requiresKey: selected.requiresKey };
+    return { provider, model: selected.model, baseUrl: selected.baseUrl, keyName: selected.keyName, providerLabel: selected.label, requiresKey: selected.requiresKey, apiMode: selected.apiMode || "chat-completions" };
 }
 function createModelProfile(provider = "ollama", id = "profile-" + Date.now().toString(36), name) {
     const defaults = getModelProfileDefaults(provider);
@@ -78,7 +79,8 @@ function normalizeModelProfile(profile) {
     if (keyName && !/^[a-z0-9_-]{1,80}$/i.test(keyName)) throw new Error("The provider key name contains unsupported characters.");
     const providerLabel = String(profile.providerLabel || definition.label).trim().slice(0, 100);
     const requiresKey = profile.requiresKey === undefined ? definition.requiresKey : Boolean(profile.requiresKey);
-    return { id, name, provider, model, baseUrl, keyName, providerLabel, requiresKey };
+    const apiMode = profile.apiMode === "responses" ? "responses" : (profile.apiMode === "chat-completions" ? "chat-completions" : (definition.apiMode || "chat-completions"));
+    return { id, name, provider, model, baseUrl, keyName, providerLabel, requiresKey, apiMode };
 }
 function resolveActiveModelProfile(profiles, activeId) {
     if (!Array.isArray(profiles) || !activeId) return null;
