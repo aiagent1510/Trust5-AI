@@ -1,7 +1,7 @@
 # Chrome Site Permissions Redesign
 
 ## Intended behaviour
-Trust5 must not inject content scripts on every website by default. Use optional per-origin permissions. A user action requests access for the current HTTP/HTTPS origin; after Chrome grants it, the service worker injects the content bundle into that tab. The permission remains visible and revocable in Chrome site-access controls.
+Trust5 must not inject content scripts on every website by default. Use optional per-origin permissions. A user enters a website URL and explicitly grants access for that HTTP/HTTPS origin; after Chrome grants it, Trust5 injects the content bundle into already-open matching tabs and on future navigations to that origin. The permission remains visible and revocable in Chrome site-access controls.
 
 ## Rules
 - No permanent <all_urls> host permission and no static content-script match for all websites.
