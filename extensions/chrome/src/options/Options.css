@@ -100,3 +100,51 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Hel
  .trust5-profile-actions{justify-content:stretch}
  .trust5-profile-actions button{flex:1}
 }
+
+/* Trust5 brand system — charcoal surfaces, warm orange actions, crisp white type. */
+.trust5-options-page { background:#0c141d; color:#e7edf3; min-height:100vh; }
+.trust5-options-page h1,.trust5-options-page h2,.trust5-options-page h3,.trust5-options-page h4 { color:#f2f5f8; }
+.trust5-settings-layout { background:#101b27; border:1px solid #2d4052; border-radius:16px; box-shadow:0 18px 48px rgba(0,0,0,.24); overflow:hidden; }
+.trust5-settings-sidebar { background:#111e2b; border-right:1px solid #2d4052; }
+.trust5-settings-sidebar h2,.trust5-settings-sidebar h3 { color:#f4f6f8; }
+.trust5-settings-sidebar p,.trust5-settings-sidebar small { color:#92a1b0; }
+.trust5-nav-item { color:#aab7c3; background:transparent; border:1px solid transparent; border-radius:9px; transition:background .15s,color .15s,border-color .15s; }
+.trust5-nav-item:hover { color:#fff; background:#1d2d3c; }
+.trust5-nav-item.active { color:#ffb27e; background:rgba(233,130,69,.12); border-color:rgba(233,130,69,.35); box-shadow:inset 3px 0 #e98245; }
+.trust5-settings-content { background:#0f1924; color:#dbe4ec; }
+.trust5-settings-content .trust5-card,.trust5-card { background:#172432; border:1px solid #34485b; border-radius:13px; color:#dfe7ee; box-shadow:0 8px 24px rgba(0,0,0,.13); }
+.trust5-section-heading h2,.trust5-section-heading h3 { color:#f4f7fa; }
+.trust5-section-heading p,.trust5-card p,.trust5-card small,.trust5-help-text { color:#9eacba; }
+.trust5-options-page label { color:#c6d0d9; }
+.trust5-options-page input,.trust5-options-page select,.trust5-options-page textarea {
+  color:#edf2f7; background:#101c28; border:1px solid #3a4f63; border-radius:8px;
+}
+.trust5-options-page input::placeholder,.trust5-options-page textarea::placeholder { color:#8292a2; }
+.trust5-options-page input:focus,.trust5-options-page select:focus,.trust5-options-page textarea:focus {
+  outline:2px solid rgba(233,130,69,.18); border-color:#d77b43;
+}
+.trust5-options-page button.primary,.trust5-options-page button:not(.secondary):not(.danger):not(.trust5-nav-item) {
+  border-color:#e98245; background:#e98245; color:#161c23;
+}
+.trust5-options-page button.primary:hover,.trust5-options-page button:not(.secondary):not(.danger):not(.trust5-nav-item):hover {
+  border-color:#f49a60; background:#f49a60;
+}
+.trust5-options-page button.secondary,.trust5-inline button.secondary {
+  color:#c6d1dc; background:#1b2a38; border:1px solid #3a4e62;
+}
+.trust5-options-page button.secondary:hover,.trust5-inline button.secondary:hover { color:#fff; background:#26394b; border-color:#526a80; }
+.trust5-options-page button.danger { color:#ffc1b8; background:#3a2224; border:1px solid #754044; }
+.trust5-options-page button.danger:hover { background:#4a292c; }
+.trust5-options-page .trust5-inline,.trust5-options-page .trust5-feature-row { color:#dbe4ec; }
+.trust5-options-page .trust5-feature-row { border-color:#34485b; background:#142230; }
+.trust5-options-page .trust5-progress { color:#ffb27e; }
+.trust5-options-page .trust5-table,.trust5-options-page table { color:#dce5ed; border-color:#34485b; }
+.trust5-options-page th { color:#f2f5f8; background:#1c2d3d; }
+.trust5-options-page td,.trust5-options-page th { border-color:#34485b; }
+.trust5-options-page hr { border-color:#34485b; }
+.trust5-options-page a { color:#ffad79; }
+.trust5-options-page .trust5-empty-state { color:#93a2b1; }
+@media(max-width:760px) {
+  .trust5-settings-layout { border-radius:0; border-left:0; border-right:0; }
+  .trust5-settings-sidebar { border-right:0; border-bottom:1px solid #2d4052; }
+}
