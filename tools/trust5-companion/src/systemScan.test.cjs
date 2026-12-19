@@ -60,7 +60,9 @@ test("scan includes detailed physical storage and battery inventory when availab
             physicalDisks: [{ model: "Test NVMe", status: "OK", sizeBytes: 1000 }],
             storageDevices: [{ model: "Test NVMe", healthStatus: "Healthy", temperatureC: 38 }],
             gpus: [{ name: "Test GPU", driverVersion: "1.0" }],
-            battery: { name: "Test battery", chargePercent: 87, status: 2 }
+            battery: { name: "Test battery", chargePercent: 87, status: 2 },
+            eventHealth: { available: true, critical: 1, error: 2, latest: [{ provider: "Disk", eventId: 7, message: "Test event" }] },
+            gpuTelemetry: [{ name: "Test GPU", temperatureC: 40, memoryUsedMiB: 200, memoryTotalMiB: 1000 }]
         })
     });
     const result = await scanner.scan();
@@ -68,5 +70,7 @@ test("scan includes detailed physical storage and battery inventory when availab
     assert.equal(result.hardware.storageDevices[0].healthStatus, "Healthy");
     assert.equal(result.hardware.storageDevices[0].temperatureC, 38);
     assert.equal(result.hardware.battery.chargePercent, 87);
+    assert.equal(result.hardware.eventHealth.critical, 1);
+    assert.equal(result.hardware.gpuTelemetry[0].temperatureC, 40);
     assert.equal(result.hardware.volumes[0].device, "C:");
 });
