@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Companion package version to publish (must match package.json)"
+        required: true
+        default: "1.0.1"
+        type: string
 
 permissions:
   contents: write
@@ -11,6 +18,8 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -22,7 +31,8 @@ jobs:
         shell: pwsh
         run: |
           $manifest = Get-Content tools/trust5-companion/package.json -Raw | ConvertFrom-Json
-          if ("v$($manifest.version)" -ne "${{ github.ref_name }}") {
+          if ($env:RELEASE_TAG -notmatch "^v\\d+\\.\\d+\\.\\d+$") { throw "Release tag must be a stable semantic version." }
+          if ("v$($manifest.version)" -ne $env:RELEASE_TAG) {
             throw "Git tag must exactly match tools/trust5-companion/package.json version."
           }
       - name: Run Companion tests
@@ -37,4 +47,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" trust5-windows-companion.zip SHA256SUMS.txt --title "Trust5 ${{ github.ref_name }}" --generate-notes
+          gh release create "$env:RELEASE_TAG" trust5-windows-companion.zip SHA256SUMS.txt --target main --title "Trust5 $env:RELEASE_TAG" --generate-notes
