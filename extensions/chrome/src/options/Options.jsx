@@ -12,11 +12,12 @@ import { buildGrowthSummary } from "../services/work/growthInsights.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
+import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
+import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
 const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscovery;
-import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
-import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
 const { apiKeyNameForProvider } = modelProfileUtils;
 
