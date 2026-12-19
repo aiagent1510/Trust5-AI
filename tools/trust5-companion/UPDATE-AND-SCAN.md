@@ -5,10 +5,10 @@
 1. Extract the complete Trust5 release ZIP.
 2. Run `install-startup.ps1` from the extracted `tools/trust5-companion` folder.
 3. The setup copies the Companion to `%LOCALAPPDATA%\\Trust5\\Companion` and the extension to `%LOCALAPPDATA%\\Trust5\\Chrome-Extension`. When it pauses, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, select the displayed `Chrome-Extension` folder, and copy the 32-character Trust5 extension ID.
-4. Paste that ID into the setup window. The script writes the pairing configuration with a current-user-only file ACL, registers and starts the scheduled task, and checks the local health endpoint.
+4. Paste that ID into the setup window. The script stores the pairing token and extension ID in `companion-config.dpapi` using Windows native DPAPI CurrentUser encryption through `Dpapi-Config.ps1`, applies a current-user-only ACL, migrates and removes an older plaintext config only after encryption succeeds, registers and starts the scheduled task, and checks the local health endpoint.
 5. Copy the displayed pairing token into Trust5 > Options > Privacy & keys > Local companion pairing token. Then use Test connection in Windows Companion settings.
 
-The updater replaces the same stable Companion and Chrome extension folders used by the scheduled task and Chrome. The configuration file is read directly by the Companion, so Task Scheduler does not depend on a stale inherited environment block. The setup script uses .NET Framework-compatible random-number generation for Windows PowerShell 5.1. Keep the pairing token private.
+The updater replaces the same stable Companion and Chrome extension folders used by the scheduled task and Chrome. The configuration file is read directly by the Companion, so Task Scheduler does not depend on a stale inherited environment block. The setup script uses .NET Framework-compatible random-number generation for Windows PowerShell 5.1. Keep the displayed pairing token private.
 
 ## Authenticated local endpoints
 
@@ -29,7 +29,7 @@ Chrome Web Store distribution is required for Chrome-managed extension updates. 
 
 ## PC and network scan scope
 
-The PC scan is local and read-only. It reports CPU, memory, OS, uptime, network interfaces, logical volumes with size/free space, physical disk model/interface/status, optional Storage module health/operational status and temperature counters, GPU model/driver information, and battery charge/status when Windows reports a battery. Raw SMART/NVMe health logs, GPU temperature/VRAM, and detailed Windows event logs are not yet included.
+The PC scan is local and read-only. It reports CPU, memory, OS, uptime, network interfaces, logical volumes with size/free space, physical disk model/interface/status, optional Storage Reliability Counter wear, power-on hours, read/write error and temperature metrics, GPU model/driver information plus NVIDIA GPU temperature/VRAM via `nvidia-smi` when available, a seven-day bounded System event summary, and battery charge/status when Windows reports a battery. Vendor-specific raw SMART/NVMe logs and full Windows event logs are not included. Storage reliability counters, event summaries and NVIDIA telemetry are best-effort and hardware/driver dependent.
 
 Network Scan visits only SSH aliases explicitly paired through the authenticated Companion API. Pairing performs a real SSH inventory request before saving the alias. It requires Windows OpenSSH, a configured alias in the current user's SSH config, key-based non-interactive authentication, and a trusted host key already present in `known_hosts`. Scans use a fixed read-only PowerShell inventory command for CPU, memory, OS, volumes, physical disk details, optional storage health/temperature counters, GPU details and battery data, with strict host-key checking, connection timeouts and a bounded output buffer; arbitrary LAN ranges and model-supplied shell commands are never scanned or executed.
 

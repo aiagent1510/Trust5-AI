@@ -20,6 +20,17 @@ foreach($required in @('RandomNumberGenerator]::Create()','FileSystemAccessRule'
  if($setupText -notmatch [regex]::Escape($required)){throw "Missing Companion setup requirement: $required"}
 }
 if($setupText.Contains('RandomNumberGenerator]::Fill') -or $setupText.Contains('ToHexString(')){throw 'Setup must remain compatible with Windows PowerShell 5.1/.NET Framework.'}
+$dpapi=Join-Path $PSScriptRoot '..\Dpapi-Config.ps1'
+$dpapiTokens=$null; $dpapiErrors=$null
+[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $dpapi),[ref]$dpapiTokens,[ref]$dpapiErrors)|Out-Null
+if($dpapiErrors.Count){$dpapiErrors|Format-List|Out-String|Write-Error}
+$dpapiText=Get-Content $dpapi -Raw
+foreach($required in @('CryptProtectData','CryptUnprotectData','crypt32.dll','Trust5DpapiNative')){
+ if($dpapiText -notmatch [regex]::Escape($required)){throw "Missing native DPAPI implementation: $required"}
+}
+if($dpapiText -match 'CRYPTPROTECT_LOCAL_MACHINE|ConvertTo-SecureString'){throw 'DPAPI must remain user-scoped and must not depend on the PowerShell Security module.'}
+if($setupText -notmatch [regex]::Escape('Dpapi-Config.ps1')){throw 'Companion setup must use the shared native DPAPI helper.'}
+
 Write-Host 'PowerShell updater and Companion setup syntax/safety checks passed.'
 
 # Exercise the real updater entry point with a deliberately unreachable HTTPS endpoint.

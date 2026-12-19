@@ -11,6 +11,14 @@ test("loads Companion token and Chrome extension ID from the installer config fi
  await fs.writeFile(configPath,JSON.stringify({token:TOKEN,extensionId:"abcdefghijklmnopabcdefghijklmnop"}));
  const config=loadCompanionConfig(configPath);
  assert.equal(config.token,TOKEN);
+ const secureConfigPath=require("./dpapiConfig").encryptedPath(configPath);
+ if(process.platform==="win32"){
+  assert.ok(await fs.stat(secureConfigPath));
+  assert.equal(await fs.access(configPath).then(()=>true,()=>false),false);
+  assert.equal((await fs.readFile(secureConfigPath,"utf8")).includes(TOKEN),false);
+ } else {
+  assert.equal(await fs.access(configPath).then(()=>true,()=>false),true);
+ }
  assert.equal(config.extensionId,"abcdefghijklmnopabcdefghijklmnop");
  const server=createServer({config,store:{listTasks:async()=>[],addTask:async x=>x,changeTask:async()=>null,stopAll:async()=>0}});
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
