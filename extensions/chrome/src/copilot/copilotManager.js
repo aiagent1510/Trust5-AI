@@ -34,10 +34,8 @@ class CopilotManager {
         this.irrelevantActions = ["mouse_move", "scroll"];
 
         this.pendingActionMessage = null;
-        window.addEventListener(
-            "beforeunload",
-            this.handleBeforeUnload.bind(this)
-        );
+        this.beforeUnloadListener = this.handleBeforeUnload.bind(this);
+        window.addEventListener("beforeunload", this.beforeUnloadListener);
     }
 
     /**
@@ -48,7 +46,8 @@ class CopilotManager {
         this.elementsHandler.init();
 
         // Set up message listener from background script
-        chrome.runtime.onMessage.addListener(this.handleMessage.bind(this));
+        this.messageListener = this.handleMessage.bind(this);
+        chrome.runtime.onMessage.addListener(this.messageListener);
 
         console.log("CopilotManager initialized");
     }
@@ -367,6 +366,17 @@ class CopilotManager {
      * Clean up when the manager is no longer needed
      */
     cleanup() {
+        // Remove runtime and window listeners so a later permission grant can
+        // create a clean manager without duplicate handlers.
+        if (this.messageListener) {
+            chrome.runtime.onMessage.removeListener(this.messageListener);
+            this.messageListener = null;
+        }
+        if (this.beforeUnloadListener) {
+            window.removeEventListener("beforeunload", this.beforeUnloadListener);
+            this.beforeUnloadListener = null;
+        }
+
         // Remove any active listener
         this.removeActiveListener();
 
