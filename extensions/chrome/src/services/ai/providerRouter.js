@@ -5,7 +5,7 @@ import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
 
-const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
+const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, modelProfileSecretName, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
     normalizeImageAttachments,
     imagesForOllama,
@@ -75,7 +75,7 @@ function activeProfileIdForProvider(settings, provider) {
 async function apiKey(keyName, profileId = null, profileProvider = keyName) {
     try {
         if (profileId) {
-            const profileValue = await getCompanionSecret("profile_" + profileProvider + "_" + profileId);
+            const profileValue = await getCompanionSecret(modelProfileSecretName(profileProvider, profileId));
             if (profileValue !== null && profileValue !== undefined) return profileValue;
         }
         const protectedValue = await getCompanionSecret(keyName);
