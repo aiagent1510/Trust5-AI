@@ -46,7 +46,7 @@ const defaults = {
     memoryEnabled: false,
     growthInsightsEnabled: false,
     chatRetentionDays: 0,
-    companionBaseUrl: "http://127.0.0.1:3216",
+    companionBaseUrl: "http://127.0.0.1:43127",
     sitePermissionMode: "any",
     allowedSites: []
 };
@@ -177,6 +177,9 @@ export default function Options() {
     const [mcpToolArgs, setMcpToolArgs] = useState({});
     const [mcpToolResults, setMcpToolResults] = useState({});
     const [companionStatus, setCompanionStatus] = useState("Not connected");
+    const [companionUpdate, setCompanionUpdate] = useState(null);
+    const [companionUpdateStatus, setCompanionUpdateStatus] = useState("Updates have not been checked yet.");
+    const [pcScanReport, setPcScanReport] = useState(null);
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -267,6 +270,58 @@ export default function Options() {
             setCompanionStatus("Stop-all failed · " + error.message);
         } finally { setBusy(false); }
     };
+
+    const companionRequest = async (endpoint, method = "GET") => {
+        const token = (draftKeys.companion_token || keys.companion_token || "").trim();
+        if (!token) throw new Error("Add your Companion pairing token under Privacy & keys first.");
+        const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+        const response = await fetch(base + endpoint, { method, headers: { Authorization: "Bearer " + token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) } });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
+        return body;
+    };
+    const checkCompanionUpdates = async () => {
+        setCompanionUpdateStatus("Checking the Trust5 release feed…");
+        try {
+            const result = await companionRequest("/v1/updates/check");
+            setCompanionUpdate(result);
+            setCompanionUpdateStatus(result.updateAvailable ? ("Trust5 " + result.update.version + " is available.") : ("Trust5 is up to date (" + result.currentVersion + ")."));
+        } catch (error) { setCompanionUpdateStatus("Update check failed · " + error.message); }
+    };
+    const installCompanionUpdate = async () => {
+        setBusy(true); setCompanionUpdateStatus("Starting the verified Trust5 update…");
+        try {
+            const result = await companionRequest("/v1/updates/install", "POST");
+            setCompanionUpdateStatus("Update " + result.version + " accepted. The Companion will restart during installation; check update status again shortly.");
+        } catch (error) { setCompanionUpdateStatus("Update could not start · " + error.message); }
+        finally { setBusy(false); }
+    };
+    const scanLocalPc = async () => {
+        setBusy(true); setCompanionStatus("Scanning this PC / laptop…");
+        try {
+            const result = await companionRequest("/v1/system/scan");
+            setPcScanReport(result.report);
+            setCompanionStatus("PC scan completed · " + result.report.cpu.logicalCores + " logical CPU cores · " + Math.round(result.report.memory.totalBytes / 1073741824) + " GB RAM.");
+        } catch (error) { setCompanionStatus("PC scan failed · " + error.message); }
+        finally { setBusy(false); }
+    };
+    useEffect(() => {
+        const token = (keys.companion_token || "").trim();
+        if (!token) return undefined;
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const base = String(settings.companionBaseUrl || DEFAULT_COMPANION_URL).replace(/\/$/, "");
+                const response = await fetch(base + "/v1/updates/check", { headers: { Authorization: "Bearer " + token } });
+                if (!response.ok) return;
+                const result = await response.json();
+                if (!cancelled) { setCompanionUpdate(result); setCompanionUpdateStatus(result.updateAvailable ? ("Trust5 " + result.update.version + " is available.") : ("Trust5 is up to date (" + result.currentVersion + ").")); }
+            } catch (_) { /* Companion may be offline; manual check remains available. */ }
+        };
+        check();
+        const timer = setInterval(check, 6 * 60 * 60 * 1000);
+        return () => { cancelled = true; clearInterval(timer); };
+    }, [keys.companion_token, settings.companionBaseUrl]);
 
     const updateModelProfile = (id, patch) => setModelProfiles((current) => current.map((profile) => profile.id === id ? { ...profile, ...patch } : profile));
     const selectModelProfile = async (profile) => {
@@ -975,8 +1030,11 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair Trust5 with the local Windows service. Connection checks and Stop All are explicit actions.</p></div></div>
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button></div>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button></div>
+                    <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{companionStatus}</p>
+                    {pcScanReport && <div className="trust5-check-results"><div className="trust5-check-result"><span className="trust5-check-ok">✓</span><div><strong>{pcScanReport.computer} · {pcScanReport.platform} {pcScanReport.release}</strong><p>{pcScanReport.cpu.model} · {pcScanReport.cpu.logicalCores} logical cores · {Math.round(pcScanReport.memory.totalBytes / 1073741824)} GB RAM · {Math.round(pcScanReport.memory.freeBytes / 1073741824)} GB free memory</p></div></div><details><summary>Full PC scan report</summary><pre>{JSON.stringify(pcScanReport, null, 2)}</pre></details></div>}
+                    <p className="trust5-footnote">Network Scan for explicitly paired SSH computers is a separate feature and is not enabled by this local PC scan.</p>
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
