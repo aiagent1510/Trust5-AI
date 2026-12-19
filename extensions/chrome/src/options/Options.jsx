@@ -671,7 +671,7 @@ export default function Options() {
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
                             <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
                             <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
-                            {ollamaEndpointInfo && <p className="trust5-footnote"><strong>{ollamaEndpointInfo.label}</strong> · {ollamaEndpointInfo.hint}</p>
+                            {ollamaEndpointInfo && <p className="trust5-footnote"><strong>{ollamaEndpointInfo.label}</strong> · {ollamaEndpointInfo.hint}</p>}
                             {(activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <label className="trust5-model-field">API protocol
                                 <select value={activeProfile.apiMode || (activeProfile.provider === "openai" ? "responses" : "chat-completions")} onChange={(event) => updateModelProfile(activeProfile.id, { apiMode: event.target.value })}>
                                     <option value="responses">OpenAI Responses API</option>
