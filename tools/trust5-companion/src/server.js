@@ -13,6 +13,8 @@ const { createProfileVault } = require("./profileVault");
 const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
 const { createNetworkScanner } = require("./networkScanner");
+const { createUpdateManager } = require("./updateManager");
+const COMPANION_VERSION = require("../package.json").version;
 const HOST = process.env.TRUST5_COMPANION_BIND || "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
@@ -113,6 +115,8 @@ function createServer(options = {}) {
     const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
     const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
     const networkScanner = options.networkScanner || createNetworkScanner(options.networkScanOptions);
+    const updateManager = options.updateManager || createUpdateManager({ installRoot: path.join(__dirname, ".."), fetch: options.fetch });
+    const exitOnUpdate = options.exitOnUpdate ?? (require.main === module);
     const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
         if (name === "list_workspaces") {
             const roots = await getWorkspaces(workspaceOptions);
@@ -155,11 +159,28 @@ function createServer(options = {}) {
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
+                return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, queue,
                     capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            if (req.url === "/v1/update/check" && req.method === "GET") {
+                return send(res, 200, { update: await updateManager.check() }, origin, extensionId);
+            }
+            if (req.url === "/v1/update/apply" && req.method === "POST") {
+                const result = await updateManager.apply();
+                send(res, result.accepted ? 202 : 200, { update: result }, origin, extensionId);
+                if (result.accepted && exitOnUpdate) {
+                    setTimeout(() => {
+                        void (async () => {
+                            try { await worker.stop(); } catch {}
+                            desktop.stop();
+                            server.close(() => process.exit(0));
+                        })();
+                    }, 200).unref();
+                }
+                return;
+            }
             if (req.url === "/v1/network/machines" && req.method === "GET") {
                 return send(res, 200, { machines: await networkScanner.listMachines() }, origin, extensionId);
             }

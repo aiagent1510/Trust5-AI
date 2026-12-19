@@ -435,3 +435,21 @@ test("portable profile import rejects malformed backups without replacing the ex
     assert.equal(response.status, 400);
     assert.equal(await fs.readFile(profilePath, "utf8"), before);
 });
+
+
+test("Companion update check and apply endpoints require pairing authorization", async (t) => {
+    const manager = {
+        check: async () => ({ currentVersion: "1.0.0", latestVersion: "1.0.1", updateAvailable: true }),
+        apply: async () => ({ accepted: true, currentVersion: "1.0.0", targetVersion: "1.0.1", restartRequired: true })
+    };
+    const base = await withServer(t, { updateManager: manager, exitOnUpdate: false });
+    const denied = await fetch(base + "/v1/update/check");
+    assert.equal(denied.status, 401);
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const check = await fetch(base + "/v1/update/check", { headers });
+    assert.equal(check.status, 200);
+    assert.equal((await check.json()).update.updateAvailable, true);
+    const apply = await fetch(base + "/v1/update/apply", { method: "POST", headers, body: "{}" });
+    assert.equal(apply.status, 202);
+    assert.equal((await apply.json()).update.targetVersion, "1.0.1");
+});
