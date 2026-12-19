@@ -22,7 +22,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return;
             }
             if (status === "update_available") {
-                trust5UpdateReady = true;
                 sendResponse({ status, version: details?.version || "" });
                 return;
             }
