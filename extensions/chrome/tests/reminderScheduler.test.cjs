@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const reminders = require("../services/work/reminderScheduler.js");
+const reminders = require("../services/work/reminderScheduler.cjs");
 
 function makeChrome() {
     const state = { [reminders.REMINDER_ALARM_PREFIX ? "trust5.scheduledReminders" : ""]: [] };
