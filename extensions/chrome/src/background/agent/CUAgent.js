@@ -12,6 +12,7 @@ import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafe
 import storageManager from "../../services/storage/storageManager";
 import { StorageCategoryEnum } from "../../services/storage/enums";
 import agentLimits from "../../utils/agentLimits.cjs";
+import siteAccess from "./siteAccess.cjs";
 
 const { normalizeAgentMaxSteps, describeIterationLimit } = agentLimits;
 
@@ -55,6 +56,27 @@ export class CUAgent {
             console.warn("[CUAgent] Could not read agentMaxSteps; using safe default:", error);
             return normalizeAgentMaxSteps(null);
         }
+    }
+
+    async assertSiteAccess(tabId = null) {
+        const mode = await storageManager.getValue(StorageCategoryEnum.Preferences, "sitePermissionMode");
+        if (mode !== "allowlist") return true;
+        const allowedSites = await storageManager.getValue(StorageCategoryEnum.Preferences, "allowedSites");
+        let targetTabId = tabId ?? state.agentTabId;
+        if (targetTabId === null || targetTabId === undefined) {
+            const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+            targetTabId = activeTab?.id;
+        }
+        if (targetTabId === null || targetTabId === undefined) {
+            throw new Error("Trust5 could not identify the browser tab. Select a website and try again.");
+        }
+        const tab = await chrome.tabs.get(targetTabId);
+        if (!siteAccess.isAllowedSite(tab?.url, allowedSites)) {
+            let host = "this page";
+            try { host = new URL(tab?.url || "").hostname || host; } catch (_) {}
+            throw new Error("Browser Agent access is blocked for " + host + ". Add this domain under Trust5 Settings → Website access, or switch back to Work on any website.");
+        }
+        return true;
     }
 
     reportToPanel(message, tabId) {
@@ -101,6 +123,7 @@ export class CUAgent {
                 state.agentTabId = tabId;
             }
 
+            await this.assertSiteAccess(tabId);
             console.log("[CUAgent] Processing user message:", text);
             this.cancelRequest = false;
             this.trajectory.append({ role: "user", content: text });
