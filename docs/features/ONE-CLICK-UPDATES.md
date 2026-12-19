@@ -1,41 +1,43 @@
-# Trust5 update architecture
+# Trust5 automatic updates and recovery
 
-## Chrome extension
+## What happens when a release is ready
 
-Trust5 uses Chrome's native extension update lifecycle. The extension never overwrites its own installed files. When Chrome downloads an update from the configured distribution channel, the service worker receives `runtime.onUpdateAvailable` and shows an in-app update banner. The user can choose **Update & restart**; Trust5 calls `chrome.runtime.reload()`, allowing Chrome to activate the already-downloaded extension version.
+Trust5 uses the supported update channel for each component rather than trying to overwrite running browser or Windows application files.
 
-The current development package version is **0.1.2**. The extension's manifest version must increase for each Chrome Web Store release; Chrome rejects uploads that reuse or lower the previously published version.
+- **Chrome extension:** Chrome downloads and stages an extension update from the same distribution channel used to install Trust5. The service worker receives `runtime.onUpdateAvailable`; Trust5 shows the update action only when Chrome has confirmed a staged update. The user clicks **Update & restart**, and Trust5 activates it with `chrome.runtime.reload()`. Chrome Web Store distribution is the recommended route. An unpacked extension cannot silently update itself from a GitHub ZIP.
+- **Windows Companion:** the paired extension checks the Companion's authenticated `/v1/update/check` endpoint. When a newer stable GitHub Release is available, the same Trust5 update banner offers **Update & restart**. The Companion downloads the exact release assets over HTTPS, validates their repository release paths and SHA-256 checksum, then launches a detached updater.
+- **Combined UI:** the extension presents a single update notice when either component has a confirmed update. It stays hidden when neither component has one. The Companion update and Chrome update remain independently activated because Chrome controls its own extension installation.
 
-Trust5 checks for updates automatically when its side panel opens, whenever the panel becomes visible again, and every six hours while it remains open. The check is quiet when no update exists; the banner appears when Chrome reports an update or when a Companion update is ready. The manual **Check updates** action remains available.
+## Automatic Companion release pipeline
 
-Chrome may throttle checks and manages updates according to the extension's installation source. This does not install an arbitrary ZIP or bypass Chrome Web Store or enterprise extension policies. Unpacked extensions and manually installed ZIPs do not receive Chrome Web Store automatic updates.
+The `Trust5 Windows Companion release` workflow runs automatically when files under `tools/trust5-companion/` change on `main`, and it can also be started manually. It reads the version from `tools/trust5-companion/package.json`; no separate version string is maintained in the workflow.
 
-For production one-click extension updates, publish each new package through the same managed Chrome distribution channel used to install Trust5 (Chrome Web Store is recommended). Chrome downloads and stages the update before Trust5 offers its in-app restart action.
+After tests and generated PowerShell syntax validation pass, it packages the Companion, creates `SHA256SUMS.txt`, and publishes an immutable GitHub Release named `vMAJOR.MINOR.PATCH`. An existing release is never overwritten. To publish a new Companion version, bump the package version in the same change as the Companion code. If that version has already been released, the workflow reports that fact and does not replace the published assets.
 
-## Windows Companion
+The extension build workflow separately builds and tests the Chrome package. If all Chrome Web Store publishing secrets are configured, it uploads the package through the official Chrome Web Store API and submits it for Google's normal review. If those secrets are not configured, CI still builds the extension artefacts but does not pretend that the Web Store has been updated.
 
-The Companion has a separate Windows updater. Trust5 checks the paired Companion's release manifest and, when a newer version exists, offers the same **Update & restart** action. The Companion updater downloads the release archive, verifies its SHA-256 checksum, stages the new files, backs up the current installation, updates the existing scheduled task, restarts the service and checks its health. If the new service does not become healthy, the updater restores the previous files and startup action.
+## Safe Companion installation
 
-Existing Companion 1.0.0 installations require a one-time bootstrap to 1.0.1 because that older version does not contain the updater endpoints. Use `tools/trust5-companion/upgrade-companion.ps1` from the 1.0.1 bundle, following [the bootstrap instructions](COMPANION-SELF-UPDATES.md). Future Companion versions can be installed through Trust5.
+The updater:
+1. Refuses unsupported platforms and unsafe data-directory layouts.
+2. Fetches only the latest stable semantic-version release from the Trust5 repository.
+3. Requires the expected Companion ZIP and checksum asset at the exact GitHub release path.
+4. Downloads and verifies the ZIP before changing the installation.
+5. Stages the package beside the installed application so the final directory move stays on the same volume.
+6. Stops the scheduled Companion task and waits for the listening process to exit.
+7. Validates the package name, version and required server entry point.
+8. Renames the existing application directory to a backup and moves the staged application into place.
+9. Starts the existing scheduled task and waits for the health endpoint to report the expected version.
+10. Restores the previous application directory and restarts it if health validation fails.
 
-## Release requirements
+The persistent Companion data directory defaults to `%USERPROFILE%\.trust5-companion` and is never included in the replaceable application package. A custom `TRUST5_DATA_DIR` located inside the application directory is rejected before download/install. Existing encrypted vaults, provider settings, task data and user files remain outside the update operation.
 
-- Keep `extensions/chrome/manifest.json` version monotonic and valid under Chrome's version format.
-- Build and test the extension and Companion on CI.
-- Publish the extension through the configured Chrome distribution channel.
-- Publish Companion packages and checksum manifests as GitHub Releases.
-- Preserve user data in `%USERPROFILE%\\.trust5-companion`; never replace or delete the data directory during an update.
+## Trust and limitations
 
-## Optional automatic Chrome Web Store publishing
+SHA-256 detects corruption or a package/checksum mismatch; it is not, by itself, a publisher signature. The updater relies on HTTPS and the exact GitHub repository release asset location as its release trust boundary. A future signed-manifest/attestation layer can strengthen publisher authenticity, but should be introduced with a key-rotation and recovery plan rather than an unsigned public key hard-coded into the client.
 
-The main-branch build packages the extension ZIP and can upload/publish it through Chrome Web Store API v2. To enable it, add these GitHub Actions repository secrets after the first extension listing has been created in the Chrome Web Store Developer Dashboard:
+The updater targets Windows installations managed by the `Trust5 Windows Companion` scheduled task. Existing installations that predate the updater require the documented one-time bootstrap. Chrome updates require the same supported managed distribution channel (normally the Chrome Web Store); manually loaded developer builds must be reinstalled or switched to that channel once.
 
-- `TRUST5_CWS_PUBLISHER_ID`
-- `TRUST5_CWS_EXTENSION_ID`
-- `TRUST5_CWS_CLIENT_ID`
-- `TRUST5_CWS_CLIENT_SECRET`
-- `TRUST5_CWS_REFRESH_TOKEN`
+## Validation
 
-The workflow refreshes the OAuth access token, uploads the ZIP, waits for upload processing and submits a release for the normal Chrome Web Store review process. It does not bypass Google's review. Until all five secrets are configured, publishing is skipped and the normal CI artifacts are still produced. The first listing and store metadata/privacy declarations must be completed manually in the dashboard. Increment the manifest version for every release.
-
-The workflow uses Chrome Web Store API v2, not the retired v1.1 endpoints. See the [official API publishing guide](https://developer.chrome.com/docs/webstore/using-api) and [API migration guide](https://developer.chrome.com/docs/webstore/api/migration).
+CI runs Companion tests, checks generated PowerShell syntax, builds the extension, runs regression tests and packages installable artefacts. A successful CI run validates the automated checks; it does not prove a live update on every user's Windows machine. The release workflow reports success only after GitHub confirms release creation.
