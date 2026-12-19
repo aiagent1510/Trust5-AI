@@ -1,3 +1,45 @@
+
+let trust5UpdateReady = false;
+
+chrome.runtime.onUpdateAvailable.addListener((details) => {
+    trust5UpdateReady = true;
+    chrome.runtime.sendMessage({ type: "TRUST5_UPDATE_AVAILABLE", version: details?.version || "" }).catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === "TRUST5_CHECK_FOR_UPDATES") {
+        if (trust5UpdateReady) {
+            sendResponse({ status: "update_available" });
+            return false;
+        }
+        if (typeof chrome.runtime.requestUpdateCheck !== "function") {
+            sendResponse({ status: "unsupported", message: "Chrome manages updates for this installation." });
+            return false;
+        }
+        chrome.runtime.requestUpdateCheck((status, details) => {
+            if (chrome.runtime.lastError) {
+                sendResponse({ status: "error", message: chrome.runtime.lastError.message });
+                return;
+            }
+            if (status === "update_available") {
+                sendResponse({ status, version: details?.version || "" });
+                return;
+            }
+            sendResponse({ status });
+        });
+        return true;
+    }
+    if (message?.type === "TRUST5_APPLY_UPDATE") {
+        if (!trust5UpdateReady) {
+            sendResponse({ status: "not_ready", message: "Chrome has not finished downloading the update yet." });
+            return false;
+        }
+        sendResponse({ status: "restarting" });
+        setTimeout(() => chrome.runtime.reload(), 150);
+        return false;
+    }
+});
+
 import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
