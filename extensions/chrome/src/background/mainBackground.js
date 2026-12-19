@@ -2,8 +2,32 @@ import { state } from "./agent/state.js";
 import { getDebuggerInstance } from "./debuggerActions.js";
 import { setupAgentMessageListeners } from "./agent/communication/agentListeners.js";
 import cdpHealthUtils from "../utils/cdpHealthUtils.cjs";
+import { originPatternForUrl } from "../services/security/sitePermissionsUtils.cjs";
 
 const { isRuntimeEvaluationHealthy } = cdpHealthUtils;
+const injectedTabs = new Map();
+
+function pageControllerFile() {
+    const manifest = chrome.runtime.getManifest();
+    const prefix = String(manifest.options_ui?.page || "").startsWith("dist/") ? "dist/" : "";
+    return prefix + "main.bundle.js";
+}
+
+async function ensureSiteContent(tabId) {
+    if (tabId === null || tabId === undefined) return { injected: false, reason: "missing_tab" };
+    const tab = await chrome.tabs.get(tabId);
+    const url = tab?.url || tab?.pendingUrl || "";
+    const pattern = originPatternForUrl(url);
+    if (!pattern) return { injected: false, reason: "unsupported_url" };
+    const granted = await chrome.permissions.contains({ origins: [pattern] });
+    if (!granted) return { injected: false, reason: "permission_not_granted" };
+    const file = pageControllerFile();
+    const token = tabId + "|" + url + "|" + file;
+    if (injectedTabs.get(tabId) === token) return { injected: true, already: true };
+    await chrome.scripting.executeScript({ target: { tabId }, files: [file] });
+    injectedTabs.set(tabId, token);
+    return { injected: true };
+}
 
 // Reports write failures instead of silently dropping the panel state.
 function persistPanelOpen(isOpen) {
@@ -30,6 +54,12 @@ chrome.action.onClicked.addListener((tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _, sendResponse) => {
+    if (message.type === "ENSURE_SITE_CONTENT") {
+        ensureSiteContent(message.tabId)
+            .then((result) => sendResponse(result))
+            .catch((error) => sendResponse({ injected: false, reason: "injection_failed", error: error.message || String(error) }));
+        return true;
+    }
     if (message.type === "PANEL_OPENED") {
         console.log("Side panel opened via message");
         state.isPanelOpen = true;
@@ -207,6 +237,9 @@ function handleTabUpdated(tabId, changeInfo, tab) {
 
     if (changeInfo.status === "complete") {
         console.log("Tab finished loading, verifying debugger...");
+        if (state.isPanelOpen) {
+            ensureSiteContent(tabId).catch(() => { /* Site may not have optional host access. */ });
+        }
         verifyDebuggerAttachment().catch((error) => {
             console.error(
                 "Debugger verification failed after tab load:",
@@ -218,6 +251,7 @@ function handleTabUpdated(tabId, changeInfo, tab) {
 }
 
 function handleTabRemoved(tabId, removeInfo) {
+    injectedTabs.delete(tabId);
     if (tabId !== state.activeTabId) return;
 
     console.log("Active tab was closed:", removeInfo);

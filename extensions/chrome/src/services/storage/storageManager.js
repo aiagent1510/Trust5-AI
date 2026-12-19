@@ -7,6 +7,12 @@ import {
     isSensitiveKey,
     getKeysForCategory,
 } from "./schema";
+import {
+    isVaultEligibleKey,
+    getVaultSecret,
+    putVaultSecret,
+    deleteVaultSecret,
+} from "../security/secretVaultClient";
 
 /**
  * Central manager for storage operations
@@ -46,6 +52,19 @@ class StorageManager {
         this.initialized = true;
     }
 
+    async _rawCategory(category) {
+        return (await this.categoryStores[category].get()) || {};
+    }
+
+    async _vaultContext() {
+        const preferences = await this._rawCategory(StorageCategoryEnum.Preferences);
+        if (!preferences.secretVaultEnabled) return null;
+        const keys = await this._rawCategory(StorageCategoryEnum.ApiKeys);
+        const token = String(keys.companion_token || keys.companion || "").trim();
+        if (token.length < 32) throw new Error("Pair the Windows Companion before using Windows DPAPI secret storage.");
+        return { baseUrl: preferences.companionBaseUrl || "http://127.0.0.1:43127", token };
+    }
+
     /**
      * Get a value from storage
      * @param {string} category - Storage category
@@ -65,6 +84,16 @@ class StorageManager {
         }
 
         const categoryData = (await this.categoryStores[category].get()) || {};
+
+        if (category === StorageCategoryEnum.ApiKeys && isVaultEligibleKey(key)) {
+            if (categoryData[key] !== undefined && categoryData[key] !== "") return categoryData[key];
+            const context = await this._vaultContext();
+            if (context) {
+                const secret = await getVaultSecret(context.baseUrl, context.token, key);
+                if (secret !== null && secret !== "") return secret;
+            }
+            return getDefaultValueForKey(category, key);
+        }
 
         return categoryData[key] !== undefined
             ? categoryData[key]
@@ -91,6 +120,19 @@ class StorageManager {
         }
 
         const categoryData = (await this.categoryStores[category].get()) || {};
+
+        if (category === StorageCategoryEnum.ApiKeys && isVaultEligibleKey(key) && typeof value === "string") {
+            const context = await this._vaultContext();
+            if (context) {
+                if (value.trim()) await putVaultSecret(context.baseUrl, context.token, key, value.trim());
+                else await deleteVaultSecret(context.baseUrl, context.token, key);
+                if (categoryData[key] !== undefined) {
+                    const { [key]: removed, ...rest } = categoryData;
+                    await this.categoryStores[category].set(rest);
+                }
+                return;
+            }
+        }
 
         const updatedData = {
             ...categoryData,
@@ -150,6 +192,11 @@ class StorageManager {
         }
 
         const categoryData = (await this.categoryStores[category].get()) || {};
+
+        if (category === StorageCategoryEnum.ApiKeys && isVaultEligibleKey(key)) {
+            const context = await this._vaultContext();
+            if (context) await deleteVaultSecret(context.baseUrl, context.token, key);
+        }
 
         if (categoryData[key] === undefined) {
             return;

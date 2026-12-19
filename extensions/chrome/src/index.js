@@ -33,6 +33,8 @@ function initializeSidebar() {
  * Initialize the content script for website interaction
  */
 function initializeContentScript() {
+    if (window.__trust5CopilotManagerLoaded) return;
+    window.__trust5CopilotManagerLoaded = true;
     console.log("[Index] In main page, injecting copilotManager");
 
     const copilotManager = new CopilotManager();

@@ -17,6 +17,7 @@ import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/kn
 import { searchMemories } from "../services/memory/memoryStore";
 import chatRequestUtils from "../services/ai/chatRequestUtils.cjs";
 import chatHistoryUtils from "../services/storage/chatHistoryUtils.cjs";
+import { ensureSiteAccessForTab } from "../services/security/siteAccess";
 
 const { shouldAcceptChatMessage } = chatRequestUtils;
 const { normalizeChatHistory } = chatHistoryUtils;
@@ -438,6 +439,21 @@ const ChatApp = () => {
             setMessages(warning);
             return;
         }
+        if (!isAssistantMode) {
+            try {
+                await ensureSiteAccessForTab(requestTabId);
+            } catch (error) {
+                const blocked = [...messagesRef.current, {
+                    type: "sidekick",
+                    content: "Browser agent needs site access before it can work on this page. " + (error && error.message ? error.message : "Grant access and try again."),
+                }];
+                messagesRef.current = blocked;
+                setMessages(blocked);
+                setIsOperating(false);
+                isOperatingRef.current = false;
+                return;
+            }
+        }
         const visibleText = imageAttachment ? text + "\n\n[Screen capture attached]" : text;
         const history = [...messagesRef.current, { type: "user", content: visibleText }];
         messagesRef.current = history;
@@ -537,7 +553,18 @@ const ChatApp = () => {
     const handleToggleCopilot = (newAssistantState) => {
         setIsAssistantMode(newAssistantState);
         if (!newAssistantState) {
-            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId: activeTabId });
+            const tabId = activeTabIdRef.current ?? activeTabId;
+            if (tabId !== null && tabId !== undefined) {
+                ensureSiteAccessForTab(tabId).catch((error) => {
+                    const notice = [...messagesRef.current, {
+                        type: "action",
+                        content: "Browser agent site access was not granted for this tab. " + (error && error.message ? error.message : "Grant access before sending a task."),
+                    }];
+                    messagesRef.current = notice;
+                    setMessages(notice);
+                });
+            }
+            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId });
         }
     };
 

@@ -55,11 +55,17 @@ export async function stopAllCompanionTasks(baseUrl, token) {
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
 }
 
-export async function syncWorkTaskToCompanion(task) {
-    const [baseUrl, token] = await Promise.all([
+async function companionContext() {
+    const [baseUrl, primaryToken, legacyToken] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token"),
         storageManager.getValue(C.ApiKeys, "companion"),
     ]);
+    return { baseUrl: baseUrl || DEFAULT_URL, token: primaryToken || legacyToken };
+}
+
+export async function syncWorkTaskToCompanion(task) {
+    const { baseUrl, token } = await companionContext();
     if (!token) return { paired: false, synced: false };
     const payload = {
         id: task.id,
@@ -67,15 +73,52 @@ export async function syncWorkTaskToCompanion(task) {
         priority: task.priority,
         createdAt: task.createdAt,
     };
-    const result = await sendCompanionTask(baseUrl || DEFAULT_URL, token, payload);
+    const result = await sendCompanionTask(baseUrl, token, payload);
     return { paired: true, synced: !!result.task, task: result.task };
 }
 
+export async function attachCompanionTaskAction(taskId, action) {
+    const { baseUrl, token } = await companionContext();
+    if (!token) return { paired: false, attached: false };
+    const result = await request(baseUrl, token, "/v1/tasks/" + encodeURIComponent(taskId) + "/action", {
+        method: "POST",
+        body: JSON.stringify(action),
+    });
+    return { paired: true, attached: !!result.task, task: result.task };
+}
+
+// Send one user-confirmed allowlisted action for a work task. If the task was
+// never synced, create it first, then attach the action to the same task ID.
+export async function dispatchPlannedDesktopAction(task, action) {
+    const { baseUrl, token } = await companionContext();
+    if (!token) return { paired: false, dispatched: false };
+    const attach = () => request(baseUrl, token, "/v1/tasks/" + encodeURIComponent(task.id) + "/action", {
+        method: "POST",
+        body: JSON.stringify(action),
+    });
+    try {
+        const result = await attach();
+        return { paired: true, dispatched: !!result.task, task: result.task };
+    } catch (error) {
+        if (!/task_not_found/i.test(String(error.message || ""))) throw error;
+    }
+    await sendCompanionTask(baseUrl, token, {
+        id: task.id,
+        instruction: task.instruction,
+        priority: task.priority,
+        createdAt: task.createdAt,
+    });
+    const result = await attach();
+    return { paired: true, dispatched: !!result.task, task: result.task };
+}
+
 export async function syncCompanionTaskAction(taskId, action) {
-    const [baseUrl, token] = await Promise.all([
+    const [baseUrl, primaryToken, legacyToken] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token"),
         storageManager.getValue(C.ApiKeys, "companion"),
     ]);
+    const token = primaryToken || legacyToken;
     if (!token) return { paired: false };
     await controlCompanionTask(baseUrl || DEFAULT_URL, token, taskId, action);
     return { paired: true };

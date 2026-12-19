@@ -25,3 +25,9 @@ jobs:
       - name: Test real Windows scheduled-task update and rollback
         shell: pwsh
         run: ./tools/trust5-companion/tests/windows-update-scheduled-task.ps1
+      - name: Test real Windows DPAPI secret vault
+        shell: pwsh
+        run: ./tools/trust5-companion/tests/windows-dpapi-vault.ps1
+      - name: Test Authenticode signing and tamper detection
+        shell: pwsh
+        run: ./tools/trust5-companion/tests/windows-authenticode.ps1

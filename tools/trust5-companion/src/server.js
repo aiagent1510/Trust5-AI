@@ -7,6 +7,9 @@ const fs = require("node:fs");
 const updateManager = require("./updateManager");
 const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
+const desktopActionsModule = require("./desktopActions");
+const taskExecutorModule = require("./taskExecutor");
+const secretVaultModule = require("./secretVault");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
@@ -44,6 +47,10 @@ function createServer(options = {}) {
     const updates = options.updateManager || updateManager;
     const network = options.networkScanner || networkScannerModule.createNetworkScanner();
     const systemInventory = options.systemInventory || systemInventoryModule;
+    const desktopActions = options.desktopActions || desktopActionsModule.createDesktopActions();
+    const secretVault = options.secretVault || secretVaultModule.createSecretVault();
+    const taskExecutor = options.taskExecutor || taskExecutorModule.createTaskExecutor({ store, actions: desktopActions });
+    const autoExecuteTasks = options.autoExecuteTasks === true;
     const maxBody = Number.isInteger(options.maxBody) ? options.maxBody : MAX_BODY;
 
     function send(res, status, body, origin = "") {
@@ -84,7 +91,7 @@ function createServer(options = {}) {
         }
     }
 
-    return http.createServer(async (req, res) => {
+    const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
         const requestPath = String(req.url || "").split("?")[0];
         const requestedChannel = new URL(req.url || "/", "http://127.0.0.1").searchParams.get("channel") === "beta" ? "beta" : "stable";
@@ -107,7 +114,7 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "system-scan", "network-scan", "self-update"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "task-executor", "desktop-actions", "desktop-action-plans", "dpapi-secrets", "system-scan", "network-scan", "self-update"],
                 }, origin);
             }
 
@@ -117,7 +124,36 @@ function createServer(options = {}) {
                 return send(res, 200, { tasks: await store.listTasks() }, origin);
             }
             if (req.method === "POST" && requestPath === "/v1/tasks") {
-                return send(res, 202, { task: await store.addTask(await readBody(req)) }, origin);
+                const task = await store.addTask(await readBody(req));
+                if (autoExecuteTasks) taskExecutor.runOnce().catch(() => {});
+                return send(res, 202, { task }, origin);
+            }
+            if (req.method === "GET" && requestPath === "/v1/desktop/actions") {
+                return send(res, 200, { actions: desktopActions.catalog() }, origin);
+            }
+            if (req.method === "POST" && requestPath === "/v1/desktop/actions") {
+                const result = await desktopActions.execute(await readBody(req));
+                return send(res, 200, { ok: true, result }, origin);
+            }
+            const secretMatch = requestPath.match(/^\/v1\/secrets\/([a-z0-9][a-z0-9_.-]{0,63})$/);
+            if (req.method === "GET" && requestPath === "/v1/secrets") {
+                return send(res, 200, { secrets: await secretVault.list() }, origin);
+            }
+            if (req.method === "PUT" && secretMatch) {
+                const name = decodeURIComponent(secretMatch[1]);
+                const body = await readBody(req);
+                await secretVault.set(name, body.value);
+                return send(res, 200, { ok: true, name }, origin);
+            }
+            if (req.method === "GET" && secretMatch) {
+                const name = decodeURIComponent(secretMatch[1]);
+                const value = await secretVault.get(name);
+                if (value === null) return send(res, 404, { error: "secret_not_found" }, origin);
+                return send(res, 200, { name, value }, origin);
+            }
+            if (req.method === "DELETE" && secretMatch) {
+                const name = decodeURIComponent(secretMatch[1]);
+                return send(res, 200, await secretVault.remove(name), origin);
             }
             if (req.method === "POST" && requestPath === "/v1/stop-all") {
                 return send(res, 200, { paused: await store.stopAll() }, origin);
@@ -162,6 +198,20 @@ function createServer(options = {}) {
                 return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
             }
 
+            const actionMatch = requestPath.match(/^\/v1\/tasks\/([^/]+)\/action$/);
+            if (req.method === "POST" && actionMatch) {
+                const body = await readBody(req);
+                const action = body && typeof body === "object" && Array.isArray(body.steps)
+                    ? desktopActionsModule.validatePlan(body)
+                    : desktopActionsModule.validateAction(body);
+                if (typeof store.attachTaskAction !== "function") {
+                    return send(res, 501, { error: "task_actions_unavailable" }, origin);
+                }
+                const task = await store.attachTaskAction(decodeURIComponent(actionMatch[1]), action);
+                if (!task) return send(res, 404, { error: "task_not_found" }, origin);
+                if (autoExecuteTasks && task.status === "queued") taskExecutor.runOnce().catch(() => {});
+                return send(res, 200, { task }, origin);
+            }
             const match = requestPath.match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
             if (req.method === "POST" && match) {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
@@ -174,20 +224,26 @@ function createServer(options = {}) {
             const status = error.statusCode ||
                 (error instanceof SyntaxError ? 400 :
                     error.code === "VALIDATION_ERROR" ? 400 :
-                    error.code === "CONFLICT" ? 409 : 500);
-            if (status >= 500) {
+                    error.code === "CONFLICT" ? 409 :
+                    error.code === "WINDOWS_ONLY" ? 501 : 500);
+            if (status >= 500 && status !== 501) {
                 return send(res, 500, { error: "internal_server_error" }, origin);
             }
             return send(res, status, { error: error.message || "request_failed" }, origin);
         }
     });
+    if (options.startWorker === true) {
+        taskExecutor.start();
+        server.on("close", () => taskExecutor.stop());
+    }
+    return server;
 }
 
 if (require.main === module) {
     const port = Number(process.env.TRUST5_COMPANION_PORT || 43127);
     const host = "127.0.0.1";
     const localConfig = loadCompanionConfig();
-    const server = createServer({ config: localConfig });
+    const server = createServer({ config: localConfig, autoExecuteTasks: true, startWorker: true });
     server.listen(port, host, () => {
         const startupToken = process.env.TRUST5_COMPANION_TOKEN || localConfig.token || "";
         if (startupToken.length < 32) {
