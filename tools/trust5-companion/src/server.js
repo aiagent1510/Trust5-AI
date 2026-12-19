@@ -114,7 +114,7 @@ function createServer(options = {}) {
                     runtime: process.platform,
                     authenticated: token.length >= 32,
                     queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "task-executor", "desktop-actions", "dpapi-secrets", "system-scan", "network-scan", "self-update"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "task-executor", "desktop-actions", "desktop-action-plans", "dpapi-secrets", "system-scan", "network-scan", "self-update"],
                 }, origin);
             }
 
@@ -200,7 +200,10 @@ function createServer(options = {}) {
 
             const actionMatch = requestPath.match(/^\/v1\/tasks\/([^/]+)\/action$/);
             if (req.method === "POST" && actionMatch) {
-                const action = desktopActionsModule.validateAction(await readBody(req));
+                const body = await readBody(req);
+                const action = body && typeof body === "object" && Array.isArray(body.steps)
+                    ? desktopActionsModule.validatePlan(body)
+                    : desktopActionsModule.validateAction(body);
                 if (typeof store.attachTaskAction !== "function") {
                     return send(res, 501, { error: "task_actions_unavailable" }, origin);
                 }

@@ -63,7 +63,18 @@ Attach one confirmed, allowlisted desktop action to a queued or paused task:
   "confirmed": true
 }
 ```
-The action is validated against the same allowlist as `POST /v1/desktop/actions`. A task accepts only one action; replacing it returns HTTP 409. Only the extension should send this request after the user explicitly confirms the proposed action.
+The action is validated against the same allowlist as `POST /v1/desktop/actions`. A task accepts only one action or one plan; replacing it returns HTTP 409. Only the extension should send this request after the user explicitly confirms the proposed action.
+
+To attach an ordered plan, send `{ "steps": [ ... ] }` with 1 to 3 confirmed allowlisted actions:
+```json
+{
+  "steps": [
+    { "type": "desktop.open_app", "app": "notepad", "confirmed": true },
+    { "type": "desktop.open_folder", "folder": "downloads", "confirmed": true }
+  ]
+}
+```
+The Companion validates every step with the same allowlist and confirmation rules. The task executor runs the steps in order and stops at the first failure with the step number in the task error. `desktop.list_windows` needs no confirmation.
 
 ### POST /v1/tasks/{id}/pause
 ### POST /v1/tasks/{id}/resume

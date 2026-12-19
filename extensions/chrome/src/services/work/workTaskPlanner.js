@@ -4,6 +4,7 @@ import {
     buildPlannerUserPrompt,
     parsePlannerResponse,
     confirmPlannedAction,
+    confirmPlan,
 } from "./desktopActionPlanner.cjs";
 
 export async function planWorkTaskAction(instruction) {
@@ -14,4 +15,8 @@ export async function planWorkTaskAction(instruction) {
 
 export function confirmedActionPayload(action) {
     return confirmPlannedAction(action, true);
+}
+
+export function confirmedPlanPayload(actions) {
+    return confirmPlan(actions, true);
 }
