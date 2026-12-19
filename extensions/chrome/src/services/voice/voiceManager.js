@@ -138,7 +138,7 @@ async function requestSpeechAudio(provider, text, settings, signal) {
             body: JSON.stringify({
                 text,
                 model_id: settings.elevenLabsModel || "eleven_multilingual_v2",
-                voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true },
+                voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0, speed: Math.min(1.2, Math.max(0.7, normalizeSpeechSettings(settings).rate)), use_speaker_boost: true },
             }),
             signal,
             cache: "no-store",
@@ -152,11 +152,12 @@ async function requestSpeechAudio(provider, text, settings, signal) {
     throw new Error("Unsupported speech provider: " + provider);
 }
 
-function playAudioBlob(blob, generation) {
+function playAudioBlob(blob, generation, settings = {}) {
     return new Promise((resolve, reject) => {
         if (generation !== speechGeneration) return resolve(false);
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
+        audio.volume = normalizeSpeechSettings(settings).volume;
         let settled = false;
         const finish = (result, error = null) => {
             if (settled) return;
@@ -190,7 +191,7 @@ async function speakWithProvider(text, settings, provider, generation) {
             const blob = await requestSpeechAudio(provider, chunk, settings, controller.signal);
             if (generation !== speechGeneration) return false;
             if (!blob || !blob.size) throw new Error("The speech provider returned an empty audio file.");
-            const played = await playAudioBlob(blob, generation);
+            const played = await playAudioBlob(blob, generation, settings);
             if (!played) return false;
         } catch (error) {
             if (generation !== speechGeneration || error?.name === "AbortError") return false;
