@@ -55,10 +55,46 @@ export async function stopAllCompanionTasks(baseUrl, token) {
     return request(baseUrl, token, "/v1/stop-all", { method: "POST", body: "{}" });
 }
 
+export async function getCompanionSecret(name) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
+    ]);
+    if (!token) return null;
+    try {
+        const result = await request(baseUrl || DEFAULT_URL, token, "/v1/secrets/" + encodeURIComponent(name));
+        return typeof result.value === "string" || (result.value && typeof result.value === "object") ? result.value : null;
+    } catch (error) {
+        if (/HTTP 404|secret_not_found/.test(error.message)) return null;
+        throw error;
+    }
+}
+
+export async function setCompanionSecret(name, value) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
+    ]);
+    if (!token) throw new Error("Pair Trust5 with the Windows Companion before saving secrets to the protected vault.");
+    return request(baseUrl || DEFAULT_URL, token, "/v1/secrets/" + encodeURIComponent(name), {
+        method: "PUT",
+        body: JSON.stringify({ value }),
+    });
+}
+
+export async function deleteCompanionSecret(name) {
+    const [baseUrl, token] = await Promise.all([
+        storageManager.getValue(C.Preferences, "companionBaseUrl"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
+    ]);
+    if (!token) throw new Error("Pair Trust5 with the Windows Companion before managing protected secrets.");
+    return request(baseUrl || DEFAULT_URL, token, "/v1/secrets/" + encodeURIComponent(name), { method: "DELETE" });
+}
+
 export async function syncWorkTaskToCompanion(task) {
     const [baseUrl, token] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
-        storageManager.getValue(C.ApiKeys, "companion"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
     ]);
     if (!token) return { paired: false, synced: false };
     const payload = {
