@@ -5,6 +5,7 @@ const ADAPTERS=Object.freeze([
 {id:"openbot-agui",name:"OpenBot / AG-UI",protocol:"ag-ui",role:"workspace",capabilities:["persistent-coworkers","computer-sandbox","browser","shell","files","approvals","routines","agent-interoperability"],repository:"https://github.com/CopilotKit/OpenBot",license:"MIT"},
 {id:"skyvern",name:"Skyvern",protocol:"rest-or-sdk",role:"browser-specialist",capabilities:["visual-browser","playwright","workflow-chaining","structured-extraction","authentication"],repository:"https://github.com/Skyvern-AI/skyvern",license:"AGPL-3.0",isolation:"separate-process"},
 {id:"openhands",name:"OpenHands",protocol:"http-or-acp",role:"coding-specialist",capabilities:["software-engineering","sandboxed-execution","multi-backend","automation"],repository:"https://github.com/OpenHands/OpenHands",license:"MIT"},
+{id:"openjarvis",name:"OpenJarvis",protocol:"openai-compatible-http",role:"local-first-orchestrator",capabilities:["local-first-model-routing","hardware-aware-inference","agent-types","persistent-memory","mcp","trace-learning","quality-and-efficiency-evaluation","scheduled-monitoring"],repository:"https://github.com/open-jarvis/OpenJarvis",license:"Apache-2.0",runtime:"separate-python-service"},
 {id:"open-interpreter",name:"Open Interpreter",protocol:"cli-or-http",role:"computer-specialist",capabilities:["local-code-execution","computer-control","data-analysis"],repository:"https://github.com/OpenInterpreter/openinterpreter",license:"Apache-2.0"}
 ]);
 const BY_ID=new Map(ADAPTERS.map(a=>[a.id,a]));
