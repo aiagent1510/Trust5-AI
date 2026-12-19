@@ -75,7 +75,7 @@ function activeProfileIdForProvider(settings, provider) {
 async function apiKey(provider, profileId = null) {
     try {
         if (profileId) {
-            const profileValue = await getCompanionSecret("profile_" + profileId);
+            const profileValue = await getCompanionSecret("profile_" + provider + "_" + profileId);
             if (profileValue !== null && profileValue !== undefined) return profileValue;
         }
         const protectedValue = await getCompanionSecret(provider);
