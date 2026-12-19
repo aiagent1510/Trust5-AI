@@ -5,6 +5,8 @@ import knowledgeProvenance from "./knowledgeProvenance.cjs";
 import knowledgeChunking from "./knowledgeChunking.cjs";
 import knowledgeSourceView from "./knowledgeSourceView.cjs";
 import knowledgeRanking from "./knowledgeRanking.cjs";
+import knowledgeArchive from "./knowledgeArchive.cjs";
+const { createKnowledgeArchive, validateKnowledgeArchive, MAX_ARCHIVE_BYTES } = knowledgeArchive;
 const { selectDiverseKnowledgeResults } = knowledgeRanking;
 const { selectKnowledgeSourceContext } = knowledgeSourceView;
 const { formatSourceCitation } = knowledgeProvenance;
@@ -153,6 +155,54 @@ export async function listKnowledgeDocuments() {
     } finally {
         db.close();
     }
+}
+
+export async function exportKnowledgeLibrary() {
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readonly");
+        const docRequest = tx.objectStore(DOCUMENTS).getAll();
+        const chunkRequest = tx.objectStore(CHUNKS).getAll();
+        const [documents, chunks] = await Promise.all([
+            new Promise((resolve, reject) => { docRequest.onsuccess = () => resolve(docRequest.result || []); docRequest.onerror = () => reject(docRequest.error); }),
+            new Promise((resolve, reject) => { chunkRequest.onsuccess = () => resolve(chunkRequest.result || []); chunkRequest.onerror = () => reject(chunkRequest.error); }),
+        ]);
+        const archive = createKnowledgeArchive(documents, chunks);
+        const serialized = JSON.stringify(archive);
+        if (new Blob([serialized]).size > MAX_ARCHIVE_BYTES) throw new Error("Knowledge Library export exceeds 100 MB. Remove large documents and export again.");
+        return new Blob([serialized], { type: "application/json" });
+    } finally { db.close(); }
+}
+
+export async function importKnowledgeLibrary(file) {
+    if (!file || !Number.isFinite(file.size) || file.size < 1 || file.size > MAX_ARCHIVE_BYTES) throw new Error("Choose a Trust5 Knowledge Library JSON archive no larger than 100 MB.");
+    let parsed;
+    try { parsed = JSON.parse(await file.text()); }
+    catch (_) { throw new Error("The selected Knowledge Library archive is not valid JSON."); }
+    const archive = validateKnowledgeArchive(parsed);
+    const db = await openDatabase();
+    try {
+        const tx = db.transaction([DOCUMENTS, CHUNKS], "readwrite");
+        const done = transactionDone(tx);
+        const request = tx.objectStore(DOCUMENTS).getAllKeys();
+        const result = await new Promise((resolve, reject) => {
+            request.onerror = () => reject(request.error || new Error("Could not inspect existing Knowledge Library documents."));
+            request.onsuccess = () => {
+                try {
+                    const existing = new Set(request.result || []);
+                    const importDocs = archive.documents.filter((doc) => !existing.has(doc.id));
+                    const importIds = new Set(importDocs.map((doc) => doc.id));
+                    const docs = tx.objectStore(DOCUMENTS);
+                    const chunks = tx.objectStore(CHUNKS);
+                    importDocs.forEach((doc) => docs.add(doc));
+                    archive.chunks.filter((chunk) => importIds.has(chunk.documentId)).forEach((chunk) => chunks.add(chunk));
+                    resolve({ importedDocuments: importDocs.length, importedChunks: archive.chunks.filter((chunk) => importIds.has(chunk.documentId)).length, skippedDuplicates: archive.documents.length - importDocs.length });
+                } catch (error) { try { tx.abort(); } catch (_) {} reject(error); }
+            };
+        });
+        await done;
+        return result;
+    } finally { db.close(); }
 }
 
 export async function getKnowledgeSourceContext(documentId, chunkIndex) {

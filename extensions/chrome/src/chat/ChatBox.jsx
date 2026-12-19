@@ -16,7 +16,7 @@ import { addMemory, listMemories, deleteMemory } from "../services/memory/memory
 import { getActiveProjectId, listProjects, listProjectFiles } from "../services/projects/projectStore";
 import { buildProjectContext } from "../services/projects/projectUtils.cjs";
 import { extractDocumentFile } from "../services/files/documentIngestion";
-import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument } from "../services/files/knowledgeBase";
+import { addDocumentToKnowledge, listKnowledgeDocuments, deleteKnowledgeDocument, searchKnowledgeBase, getKnowledgeSourceContext, exportKnowledgeLibrary, importKnowledgeLibrary } from "../services/files/knowledgeBase";
 import { getCompanionHealth, listCompanionTasks, enqueueCompanionTask, controlCompanionTask, startCompanionWorker, stopCompanionWorker, getWorkspaceStatus, listWorkspaceFiles, readWorkspaceFile, listWorkspaceProposals, applyWorkspaceProposalBatch, getWorkspaceProposal, createWorkspaceProposal, generateWorkspaceProposal, runCompanionMaintenanceCheck, controlWorkspaceProposal } from "../services/work/companionClient";
 import imageAttachmentPolicy from "./imageAttachmentPolicy.cjs";
 const { getImageAttachmentError, MAX_IMAGES_PER_MESSAGE } = imageAttachmentPolicy;
@@ -49,6 +49,13 @@ const ChatBox = ({
     const [knowledgeMode, setKnowledgeMode] = useState(false);
     const [knowledgeOpen, setKnowledgeOpen] = useState(false);
     const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
+    const [knowledgeQuery, setKnowledgeQuery] = useState("");
+    const [knowledgeResults, setKnowledgeResults] = useState([]);
+    const [knowledgeSourcePreview, setKnowledgeSourcePreview] = useState(null);
+    const [knowledgeStatus, setKnowledgeStatus] = useState("");
+    const [knowledgeBusy, setKnowledgeBusy] = useState(false);
+    const [knowledgeRetrievalEnabled, setKnowledgeRetrievalEnabled] = useState(true);
+    const knowledgeImportRef = useRef(null);
     const [indexingFile, setIndexingFile] = useState("");
     const [indexingProgress, setIndexingProgress] = useState(null);
     const [tasksOpen, setTasksOpen] = useState(false);
@@ -125,6 +132,49 @@ const ChatBox = ({
         } catch (error) {
             console.warn("[Trust5] Could not load knowledge library:", error);
         }
+    };
+
+    const searchKnowledgeLibrary = async () => {
+        if (!knowledgeQuery.trim() || knowledgeBusy) return;
+        setKnowledgeBusy(true); setKnowledgeStatus(""); setKnowledgeSourcePreview(null);
+        try {
+            const results = await searchKnowledgeBase(knowledgeQuery, { limit: 8 });
+            setKnowledgeResults(results);
+            setKnowledgeStatus(results.length ? `Found ${results.length} relevant excerpts. Results are ranked locally and source references link to nearby text.` : "No relevant indexed excerpts found. Try other terms or confirm that documents have readable text.");
+        } catch (error) { setKnowledgeStatus("Library search failed: " + error.message); }
+        finally { setKnowledgeBusy(false); }
+    };
+
+    const openKnowledgeSource = async (result) => {
+        try { setKnowledgeSourcePreview(await getKnowledgeSourceContext(result.documentId, result.chunkIndex)); }
+        catch (error) { setKnowledgeStatus("Could not open source excerpt: " + error.message); }
+    };
+
+    const downloadKnowledgeArchive = async () => {
+        setKnowledgeBusy(true); setKnowledgeStatus("");
+        try {
+            const blob = await exportKnowledgeLibrary();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "trust5-knowledge-library-" + new Date().toISOString().slice(0, 10) + ".json";
+            document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setKnowledgeStatus(`Exported ${knowledgeDocuments.length} document(s). The archive contains local document text and may be sensitive; keep it private.`);
+        } catch (error) { setKnowledgeStatus("Export failed: " + error.message); }
+        finally { setKnowledgeBusy(false); }
+    };
+
+    const importKnowledgeArchive = async (file) => {
+        if (!file) return;
+        if (!window.confirm("Import and merge this local Knowledge Library archive? Existing document IDs are skipped; no existing indexed document will be overwritten. Archive text stays on this device. Continue?")) { if (knowledgeImportRef.current) knowledgeImportRef.current.value = ""; return; }
+        setKnowledgeBusy(true); setKnowledgeStatus("");
+        try {
+            const result = await importKnowledgeLibrary(file);
+            await refreshKnowledgeDocuments();
+            setKnowledgeResults([]); setKnowledgeSourcePreview(null);
+            setKnowledgeStatus(`Imported ${result.importedDocuments} document(s) and ${result.importedChunks} searchable section(s); skipped ${result.skippedDuplicates} duplicate document(s).`);
+        } catch (error) { setKnowledgeStatus("Import failed: " + error.message); }
+        finally { setKnowledgeBusy(false); if (knowledgeImportRef.current) knowledgeImportRef.current.value = ""; }
     };
 
     const refreshMemories = async () => {
@@ -315,6 +365,12 @@ const ChatBox = ({
         }
     };
 
+    const toggleKnowledgeRetrieval = async (enabled) => {
+        setKnowledgeRetrievalEnabled(enabled);
+        try { await storageManager.setValue(StorageCategoryEnum.Preferences, "knowledgeRetrievalEnabled", enabled); }
+        catch (error) { setKnowledgeRetrievalEnabled(!enabled); window.alert("Could not update Knowledge Library setting: " + error.message); }
+    };
+
     useEffect(() => {
         if (!toolsOpen) return undefined;
         const onPointerDown = (event) => { if (!toolsMenuRef.current?.contains(event.target)) setToolsOpen(false); };
@@ -344,7 +400,7 @@ const ChatBox = ({
         chrome.storage.onChanged.addListener(refreshPrompts);
         refreshKnowledgeDocuments();
         refreshMemories();
-        getProviderSettings().then((settings) => setMemoryEnabled(!!settings.memoryEnabled)).catch(() => {});
+        getProviderSettings().then((settings) => { setMemoryEnabled(!!settings.memoryEnabled); setKnowledgeRetrievalEnabled(settings.knowledgeRetrievalEnabled !== false); }).catch(() => {});
         return () => { alive = false; chrome.storage.onChanged.removeListener(refreshPrompts); };
     }, []);
 
@@ -458,8 +514,12 @@ const ChatBox = ({
     };
 
     const removeKnowledgeDocument = async (documentId) => {
+        const document = knowledgeDocuments.find((item) => item.id === documentId);
+        if (!window.confirm(`Remove ${document?.name || "this document"} and its indexed text from this browser profile? This cannot be undone unless you exported a backup.`)) return;
         try {
             await deleteKnowledgeDocument(documentId);
+            setKnowledgeResults((current) => current.filter((item) => item.documentId !== documentId));
+            setKnowledgeSourcePreview((current) => current?.document.id === documentId ? null : current);
             await refreshKnowledgeDocuments();
         } catch (error) {
             window.alert("Could not remove document: " + error.message);
@@ -683,7 +743,17 @@ const ChatBox = ({
                 {companionTasks.length === 0 ? <p>No tasks found. Pair the companion in Trust5 settings, then queue a task.</p> : <ul>{companionTasks.map((task) => <li key={task.id}><span><strong>{task.instruction}</strong><small>{task.status} · {task.mode === "team" ? "team mode" : "focused mode"} · attempt {task.attempts}/{task.maxAttempts}</small>{task.result && <><small className="trust5-task-result">{task.result}</small><button type="button" onClick={() => onTaskResult?.(task)}>Add result to chat</button></>}{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}{task.teamMessages?.length > 0 && <details className="trust5-team-transcript"><summary>Team conversation · {task.teamMessages.length} notes</summary>{task.teamMessages.map((note, index) => <div className="trust5-team-message" key={task.id + "-team-" + index}><strong>{note.role}</strong><p>{note.content}</p></div>)}</details>}</span><div className="trust5-task-controls">{(task.status === "queued" || task.status === "running") && <button type="button" onClick={() => controlTask(task.id, "pause")} disabled={taskBusy}>Pause</button>}{(task.status === "paused" || (task.status === "failed" && task.attempts < task.maxAttempts)) && <button type="button" onClick={() => controlTask(task.id, "resume")} disabled={taskBusy}>Resume</button>}{["queued", "running", "paused", "failed"].includes(task.status) && <button type="button" onClick={() => controlTask(task.id, "stop")} disabled={taskBusy}>Stop</button>}</div></li>)}</ul>}
             </section>}
             {workflowsOpen && <section className="trust5-knowledge-panel" aria-label="Saved workflows"><div className="trust5-knowledge-heading"><strong>Saved workflows</strong><span>Review before sending</span></div><p>Choose a playbook to place its instructions in the composer. Trust5 will not send it until you review and press Send.</p>{workflowError && <p role="status">{workflowError}</p>}{savedWorkflows.length ? <ul>{savedWorkflows.map((workflow) => <li key={workflow.id}><span><strong>{workflow.name}</strong><small>{workflow.instructions.slice(0, 220)}</small></span><button type="button" onClick={() => prepareWorkflow(workflow)}>Use</button></li>)}</ul> : <p>No workflows yet. Create one in Trust5 settings.</p>}</section>}
-            {knowledgeOpen && <div className="trust5-knowledge-panel"><div className="trust5-knowledge-heading"><strong>Knowledge Library</strong><span>{knowledgeDocuments.length} documents</span></div>{indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Switch to Add to Knowledge and select files.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.chunkCount} searchable sections · {Math.max(1, Math.round(doc.size / 1024))} KB</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</div>}
+            {knowledgeOpen && <section className="trust5-knowledge-panel trust5-library-panel" aria-label="Trust5 Knowledge Library">
+                <div className="trust5-knowledge-heading"><div><strong>Knowledge Library</strong><small>{knowledgeDocuments.length} indexed document{knowledgeDocuments.length === 1 ? "" : "s"} · {knowledgeDocuments.reduce((total, doc) => total + (Number(doc.chunkCount) || 0), 0)} searchable sections</small></div><div className="trust5-library-actions"><button type="button" onClick={downloadKnowledgeArchive} disabled={knowledgeBusy}>{knowledgeBusy ? "Working…" : "Export archive"}</button><button type="button" onClick={() => knowledgeImportRef.current?.click()} disabled={knowledgeBusy}>Import archive</button><input ref={knowledgeImportRef} type="file" accept=".json,application/json" hidden onChange={(event) => importKnowledgeArchive(event.target.files?.[0])} /></div></div>
+                <p className="trust5-library-privacy">Documents and indexes stay in this browser profile. Export archives contain source text and may be sensitive. Search runs locally; when retrieval is enabled, relevant excerpts are added to chat context and sent to your selected model with each message.</p>
+                <label className="trust5-library-retrieval"><input type="checkbox" checked={knowledgeRetrievalEnabled} onChange={(event) => toggleKnowledgeRetrieval(event.target.checked)} /> Automatically retrieve relevant excerpts for new chats</label>
+                {indexingFile && <div className="trust5-indexing-status"><div><span>{indexingFile}</span><span>{indexingProgress?.stage || "Preparing"} · {indexingProgress?.percent || 0}%</span></div><progress max="100" value={indexingProgress?.percent || 0} /></div>}
+                <div className="trust5-library-search"><input aria-label="Search knowledge documents" value={knowledgeQuery} onChange={(event) => setKnowledgeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); searchKnowledgeLibrary(); } }} placeholder="Search your indexed notes and documents" /><button type="button" onClick={searchKnowledgeLibrary} disabled={knowledgeBusy || !knowledgeQuery.trim()}>{knowledgeBusy ? "Searching…" : "Search"}</button></div>
+                {knowledgeStatus && <p className="trust5-library-status" role="status">{knowledgeStatus}</p>}
+                {knowledgeResults.length > 0 && <div className="trust5-library-results" aria-label="Knowledge search results">{knowledgeResults.map((result, index) => <article key={result.documentId + ":" + result.chunkIndex}><div><strong>{index + 1}. {result.documentName}</strong><small>{result.sourceRef} · {result.matchType} match · score {result.score}</small></div><p>{result.content.slice(0, 700)}{result.content.length > 700 ? "…" : ""}</p><button type="button" className="secondary" onClick={() => openKnowledgeSource(result)}>Open surrounding source text</button></article>)}</div>}
+                {knowledgeSourcePreview && <details className="trust5-library-source" open><summary>{knowledgeSourcePreview.document.name} · section {knowledgeSourcePreview.selectedChunkIndex + 1}/{knowledgeSourcePreview.totalChunks}</summary>{knowledgeSourcePreview.chunks.map((chunk) => <article className={chunk.selected ? "is-selected" : ""} key={chunk.index}><small>Section {chunk.index + 1}{chunk.selected ? " · matched excerpt" : " · nearby context"}</small><pre>{chunk.content}</pre></article>)}</details>}
+                <details className="trust5-library-documents" open><summary>Indexed documents · {knowledgeDocuments.length}</summary>{knowledgeDocuments.length === 0 ? <p>No documents indexed yet. Choose “Index files into Library” from the composer tools. Documents are indexed locally on this device.</p> : <ul>{knowledgeDocuments.map((doc) => <li key={doc.id}><span><strong>{doc.name}</strong><small>{doc.type || "document"} · {doc.chunkCount} sections · {Math.max(1, Math.round(doc.size / 1024))} KB · added {doc.addedAt ? new Date(doc.addedAt).toLocaleDateString() : "date unavailable"}{doc.embeddingModel ? " · semantic index " + doc.embeddingModel : " · keyword index"}</small></span><button type="button" onClick={() => removeKnowledgeDocument(doc.id)} title={"Remove " + doc.name}>Remove</button></li>)}</ul>}</details>
+            </section>}
             {hasApiKeys === false && isTyping && <ApiKeyPopup />}
             {liveVoiceStatus && <div className="trust5-live-voice-status" role="status">{liveVoiceStatus}</div>}
             {(liveVoiceCaptions.user || liveVoiceCaptions.assistant) && <div className="trust5-live-transcript" aria-live="polite">
