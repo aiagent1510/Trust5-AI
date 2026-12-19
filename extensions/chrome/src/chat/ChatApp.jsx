@@ -199,7 +199,11 @@ const ChatApp = () => {
                 setTrust5UpdateStatus("Chrome could not check for an update: " + chrome.runtime.lastError.message);
                 return;
             }
-            if (result?.status === "update_available") {
+            if (result?.status === "update_ready") {
+                setTrust5UpdateAvailable(true);
+                setTrust5UpdateVersion(result.version || "");
+                setTrust5UpdateStatus("A Chrome update" + (result.version ? " (version " + result.version + ")" : "") + " is downloaded and ready to install.");
+            } else if (result?.status === "update_available") {
                 setTrust5UpdateVersion(result.version || "");
                 setTrust5UpdateStatus("Chrome found an update" + (result.version ? " (version " + result.version + ")" : "") + " and is preparing it. The restart button will appear when the download is ready.");
             } else if (result?.status === "no_update" || result?.status === "throttled") {
