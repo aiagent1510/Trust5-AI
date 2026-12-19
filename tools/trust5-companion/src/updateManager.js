@@ -62,4 +62,4 @@ function startInstaller(update,installRoot,scriptPath) {
   const child=spawn("powershell.exe",["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",scriptPath,"-PackageUrl",update.packageUrl,"-ExpectedSha256",update.sha256,"-InstallRoot",installRoot],{detached:true,stdio:"ignore",windowsHide:true});
   child.unref(); return {accepted:true,pid:child.pid||null};
 }
-module.exports={DEFAULT_FEED,validateManifest,compareVersions,checkForUpdate,startInstaller};
+module.exports={DEFAULT_FEED,validateManifest,compareVersions,releaseManifest,checkForUpdate,startInstaller};
