@@ -13,6 +13,7 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { requestOriginAccess } from "../services/work/sitePermissionClient";
+import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, runCompanionDiagnostics, planCompanionRepairs, applyCompanionRepair, listCompanionRecoveryJournal } from "../services/work/companionClient";
 import "./PlatformWorkspacePanel.css";
 
 const { buildGrowthSummary } = growthInsights;
@@ -24,7 +25,7 @@ const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscove
 const SECTIONS = [
     ["projects", "Projects"], ["memory", "Memory & goals"], ["agents", "Agents & skills"],
     ["reminders", "Reminders"], ["mcp", "MCP tools"], ["discovery", "API discovery"],
-    ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"],
+    ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"], ["recovery", "Self-healing"],
 ];
 
 function readUserData(key, fallback) {
@@ -74,20 +75,29 @@ export default function PlatformWorkspacePanel() {
     const [retentionDays, setRetentionDays] = useState("90");
     const [growth, setGrowth] = useState(null);
     const [connectors, setConnectors] = useState([]);
+    const [agentCatalog, setAgentCatalog] = useState([]);
+    const [agentEndpoint, setAgentEndpoint] = useState("");
+    const [agentName, setAgentName] = useState("External AG-UI agent");
+    const [agentSecretName, setAgentSecretName] = useState("");
+    const [agentSecret, setAgentSecret] = useState("");
+    const [agentRunStatus, setAgentRunStatus] = useState("");
+    const [diagnosticReport, setDiagnosticReport] = useState(null);
+    const [repairPlans, setRepairPlans] = useState([]);
+    const [recoveryEvents, setRecoveryEvents] = useState([]);
     const [connectorName, setConnectorName] = useState("");
     const [connectorUrl, setConnectorUrl] = useState("");
     const [capabilityProvider, setCapabilityProvider] = useState("openai");
 
     const refresh = async () => {
-        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap] = await Promise.all([
+        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows] = await Promise.all([
             listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
             listScheduledReminders().catch(() => []), readUserData("userAgents", []), readUserData("userSkills", []),
-            readUserData("userWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}),
+            readUserData("userWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}), listCompanionAgentAdapters().catch(() => []), listCompanionRecoveryJournal().catch(() => []),
         ]);
         setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
         setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
         setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
-        setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {});
+        setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {}); setAgentCatalog(Array.isArray(agentRowsRemote) ? agentRowsRemote : []); setRecoveryEvents(Array.isArray(journalRows) ? journalRows.slice(-30).reverse() : []);
     };
 
     useEffect(() => { refresh().catch((error) => setStatus(error.message)); }, []);
@@ -115,6 +125,27 @@ export default function PlatformWorkspacePanel() {
         setProjectName(""); setProjectInstructions(""); return project;
     });
     const saveGoal = () => run("Saving goal", () => setGoal(goal));
+    const runExternalAgent = () => run("Running external agent", async () => {
+        if (!agentEndpoint.trim()) throw new Error("Enter the external agent HTTPS endpoint.");
+        if (agentSecretName.trim() && !/^agent_[A-Za-z0-9_-]{1,48}$/.test(agentSecretName.trim())) throw new Error("Secret name must start with agent_ and contain only letters, numbers, underscores or hyphens.");
+        if (agentSecret.trim()) await setCompanionSecret(agentSecretName.trim(), agentSecret.trim());
+        const input = { threadId: crypto.randomUUID(), runId: crypto.randomUUID(), messages: [{ id: crypto.randomUUID(), role: "user", content: "Reply with a short greeting and identify your agent runtime." }] };
+        const result = await runCompanionAgUiAgent(agentEndpoint.trim(), input, { secretName: agentSecretName.trim() || null });
+        setAgentRunStatus(result.failed ? "Agent returned an error event." : "Agent run completed · " + result.eventCount + " events received.");
+        setAgentSecret("");
+        return result;
+    });
+    const runDiagnostics = () => run("Running Companion diagnostics", async () => {
+        const report = await runCompanionDiagnostics(); setDiagnosticReport(report); setRepairPlans([]); return report;
+    });
+    const planRecovery = () => run("Planning recovery", async () => {
+        if (!diagnosticReport?.id) throw new Error("Run diagnostics first.");
+        const plans = await planCompanionRepairs(diagnosticReport.id); setRepairPlans(plans); return plans;
+    });
+    const applyRecovery = (repair) => run("Applying approved repair", async () => {
+        if (!window.confirm("Apply this repair? Trust5 will record the action and attempt rollback if it fails.")) return null;
+        return applyCompanionRepair(repair.id, true);
+    });
     const saveMemory = () => run("Saving memory", async () => {
         if (!memoryDraft.trim()) throw new Error("Enter a memory note.");
         const result = await addMemory(memoryDraft.trim()); setMemoryDraft(""); return result;
@@ -216,6 +247,9 @@ export default function PlatformWorkspacePanel() {
             <div className="trust5-platform-card"><h3>Reusable workflows</h3><p>Keep repeatable instructions ready to reuse.</p><label>Workflow name<input value={workflowName} onChange={(e) => setWorkflowName(e.target.value)} placeholder="Weekly site review" /></label><label>Workflow instructions<textarea rows="4" value={workflowInstructions} onChange={(e) => setWorkflowInstructions(e.target.value)} placeholder="Steps, checks and expected deliverables" /></label><button onClick={saveWorkflow} disabled={busy}>Save workflow</button><div className="trust5-platform-list">{workflows.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.instructions}</small></div><button className="danger" onClick={() => run("Removing workflow", async () => { const next = workflows.filter((x) => x.id !== item.id); await writeUserData("userWorkflows", next); setWorkflows(next); })}>Remove</button></article>)}</div></div>
         </section>}
 
+
+            <div className="trust5-platform-card"><h3>External agent connections</h3><p>Connect an AG-UI compatible agent over HTTPS. Remote credentials are stored in the Windows Companion DPAPI vault, not in the browser settings store.</p><div className="trust5-platform-list">{agentCatalog.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.protocol} · {item.capabilities.join(" · ")}</small></div></article>)}{!agentCatalog.length && <p className="empty">Pair the Windows Companion to load its agent adapter catalogue.</p>}</div><label>Agent name<input value={agentName} onChange={(e) => setAgentName(e.target.value)} /></label><label>Agent endpoint<input value={agentEndpoint} onChange={(e) => setAgentEndpoint(e.target.value)} placeholder="https://agent.example/ag-ui" /></label><label>Credential name<input value={agentSecretName} onChange={(e) => setAgentSecretName(e.target.value)} placeholder="agent_myagent" /></label><label>Agent bearer token (optional)<input type="password" autoComplete="off" value={agentSecret} onChange={(e) => setAgentSecret(e.target.value)} placeholder="Saved to the protected Windows vault" /></label><button onClick={runExternalAgent} disabled={busy || !agentEndpoint.trim()}>Test external agent</button><p className="trust5-platform-status">{agentRunStatus}</p></div>
+
         {section === "reminders" && <section className="trust5-platform-card"><h3>Scheduled reminders</h3><p>Reminders are scheduled locally by Chrome alarms. They do not run external actions by themselves.</p><div className="trust5-platform-form"><label>Reminder title<input value={reminderTitle} onChange={(e) => setReminderTitle(e.target.value)} placeholder="Review the project plan" /></label><label>When<input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></label><button onClick={createReminder} disabled={busy}>Schedule reminder</button></div><div className="trust5-platform-list">{reminders.map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{new Date(item.when).toLocaleString()} · {item.repeat || "once"}</small></div><button className="danger" onClick={() => run("Deleting reminder", () => deleteScheduledReminder(item.id))}>Delete</button></article>)}{!reminders.length && <p className="empty">No reminders scheduled.</p>}</div></section>}
 
         {section === "mcp" && <section className="trust5-platform-card"><h3>MCP tool servers</h3><p>Register an MCP server and inspect its advertised tools. Trust5 does not execute tools during discovery; tool calls must be explicitly approved in a conversation.</p><div className="trust5-platform-form"><label>Server name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="My MCP server" /></label><label>HTTPS server URL<input value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://example.com/mcp" /></label><label>Bearer token (optional)<input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored in encrypted API-key storage" /></label><button onClick={addMcpServer} disabled={busy}>Add MCP server</button></div><div className="trust5-platform-list">{mcpServers.map((server) => <article key={server.id}><div><strong>{server.name}</strong><small>{server.url}</small>{(mcpResults[server.id] || []).map((tool) => <small key={tool.name}>• {tool.name} — {tool.description || "No description"}</small>)}</div><div className="actions"><button className="secondary" onClick={() => discoverMcpTools(server)} disabled={busy}>Discover tools</button><button className="danger" onClick={() => run("Removing MCP server", async () => { const next = mcpServers.filter((x) => x.id !== server.id); const tokens = { ...mcpTokens }; delete tokens[server.id]; await writeUserData("mcpServers", next); await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokens); setMcpServers(next); setMcpTokens(tokens); })}>Remove</button></div></article>)}{!mcpServers.length && <p className="empty">No MCP servers configured.</p>}</div></section>}
@@ -229,6 +263,9 @@ export default function PlatformWorkspacePanel() {
         {section === "history" && <section className="trust5-platform-card"><h3>Chat history and retention</h3><p>Search local conversations by their message content. Deletion is permanent and requires confirmation.</p><label>Search conversations<input value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)} placeholder="Search messages…" /></label><div className="trust5-platform-list">{historyItems.map((item) => <article key={item.key}><div><strong>{item.title}</strong><small>{item.messageCount} messages · {item.snippet}</small></div></article>)}{!historyItems.length && <p className="empty">No matching conversations.</p>}</div><div className="trust5-platform-divider" /><label>Retention age in days<input type="number" min="1" max="3650" value={retentionDays} onChange={(e) => setRetentionDays(e.target.value)} /></label><button className="danger" onClick={deleteOldChats} disabled={!Number(retentionDays) || Number(retentionDays) < 1}>Delete conversations older than this</button></section>}
 
         {section === "growth" && <section className="trust5-platform-card"><h3>Growth journal</h3><p>Private local summary based on your saved Trust5 conversation metadata. No conversation text is uploaded.</p>{growth ? <div className="trust5-growth-stats"><div><strong>{growth.sessionCount}</strong><small>Conversations</small></div><div><strong>{growth.userMessageCount}</strong><small>Your messages</small></div><div><strong>{growth.activeDayCount}</strong><small>Active days / year</small></div><div><strong>{growth.streakDays}</strong><small>Current streak</small></div></div> : <p className="empty">Open this section to calculate your local activity summary.</p>}</section>}
+
+
+        {section === "recovery" && <section className="trust5-platform-card"><h3>Companion diagnostics and recovery</h3><p>Run read-only checks against the task store, paired network inventory and local system scanner. Any future repair action must be explicitly approved and is journalled.</p><div className="actions"><button onClick={runDiagnostics} disabled={busy}>Run diagnostics</button><button className="secondary" onClick={planRecovery} disabled={busy || !diagnosticReport?.id}>Plan repairs</button></div>{diagnosticReport && <div className="trust5-platform-list"><article><div><strong>Report · {diagnosticReport.status}</strong><small>{new Date(diagnosticReport.createdAt).toLocaleString()}</small></div></article>{(diagnosticReport.results || []).map((item) => <article key={item.checkId}><div><strong>{item.name} · {item.status}</strong><small>{item.detail?.detail || item.detail?.error || "Check completed."}</small></div></article>)}</div>}{repairPlans.map((repair) => <article key={repair.id}><div><strong>{repair.title}</strong><small>{repair.description} · Risk: {repair.risk}</small></div><button className="danger" onClick={() => applyRecovery(repair)} disabled={busy}>Approve and apply</button></article>)}<div className="trust5-platform-divider" /><h3>Recent recovery journal</h3>{recoveryEvents.map((event, index) => <article key={event.id || event.recordedAt || index}><div><strong>{event.type || "Recovery event"}</strong><small>{event.recordedAt || event.createdAt || ""}</small></div></article>)}{!recoveryEvents.length && <p className="empty">No recovery events recorded yet.</p>}</section>}
 
         {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector(connectorName.trim(), connectorUrl.trim()); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", () => checkAndMarkConnector(item.id))}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
     </div>;
