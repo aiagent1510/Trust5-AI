@@ -11,7 +11,7 @@ $backup=Join-Path $parent ('.trust5-backup-'+[guid]::NewGuid().ToString('N'))
 $extensionRoot=Join-Path $env:LOCALAPPDATA 'Trust5\Chrome-Extension'
 $extensionBackup=Join-Path $parent ('.trust5-extension-backup-'+[guid]::NewGuid().ToString('N'))
 $statusDir=Join-Path $env:LOCALAPPDATA 'Trust5'; $statusFile=Join-Path $statusDir 'update-status.json'
-$taskName='Trust5 Windows Companion'; $hadBackup=$false; $hadExtensionBackup=$false; $taskWasRunning=$false
+$taskName='Trust5 Windows Companion'; $hadBackup=$false; $hadExtensionBackup=$false; $taskWasRunning=$false; $mutationStarted=$false
 function Set-UpdateStatus([string]$State,[string]$Message) {
  New-Item -ItemType Directory -Path $statusDir -Force | Out-Null
  @{state=$State;message=$Message;updatedAt=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content -Path $statusFile -Encoding UTF8
@@ -47,6 +47,7 @@ try {
  Set-UpdateStatus 'installing' 'Backing up and replacing Trust5 files.'
  if(Test-Path $InstallRoot){Move-Item $InstallRoot $backup; $hadBackup=$true}
  if(Test-Path $extensionRoot){Move-Item $extensionRoot $extensionBackup; $hadExtensionBackup=$true}
+ $mutationStarted=$true
  New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
  New-Item -ItemType Directory -Path $extensionRoot -Force | Out-Null
  Copy-Item (Join-Path $companionSource '*') $InstallRoot -Recurse -Force
@@ -60,9 +61,9 @@ try {
  if($hadBackup){Remove-Item $backup -Recurse -Force}; if($hadExtensionBackup){Remove-Item $extensionBackup -Recurse -Force}
 } catch {
  Set-UpdateStatus 'rolling-back' $_.Exception.Message
- if(Test-Path $InstallRoot){Remove-Item $InstallRoot -Recurse -Force}
+ if($mutationStarted -and (Test-Path $InstallRoot)){Remove-Item $InstallRoot -Recurse -Force}
+ if($mutationStarted -and (Test-Path $extensionRoot)){Remove-Item $extensionRoot -Recurse -Force}
  if($hadBackup -and (Test-Path $backup)){Move-Item $backup $InstallRoot}
- if(Test-Path $extensionRoot){Remove-Item $extensionRoot -Recurse -Force}
  if($hadExtensionBackup -and (Test-Path $extensionBackup)){Move-Item $extensionBackup $extensionRoot}
  if($taskWasRunning){Start-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue; [void](Wait-Health 15)}
  Set-UpdateStatus 'failed' ('Previous files restored where available. '+$_.Exception.Message)
