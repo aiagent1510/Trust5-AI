@@ -198,6 +198,17 @@ function createServer(options = {}) {
                 return send(res, 202, { accepted: true, pid: started.pid, version: result.update.version }, origin);
             }
 
+            const actionMatch = requestPath.match(/^\/v1\/tasks\/([^/]+)\/action$/);
+            if (req.method === "POST" && actionMatch) {
+                const action = desktopActionsModule.validateAction(await readBody(req));
+                if (typeof store.attachTaskAction !== "function") {
+                    return send(res, 501, { error: "task_actions_unavailable" }, origin);
+                }
+                const task = await store.attachTaskAction(decodeURIComponent(actionMatch[1]), action);
+                if (!task) return send(res, 404, { error: "task_not_found" }, origin);
+                if (autoExecuteTasks && task.status === "queued") taskExecutor.runOnce().catch(() => {});
+                return send(res, 200, { task }, origin);
+            }
             const match = requestPath.match(/^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/);
             if (req.method === "POST" && match) {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
