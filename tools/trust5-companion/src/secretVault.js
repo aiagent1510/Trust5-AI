@@ -7,7 +7,7 @@ const { runDpapi } = require("./dpapiConfig");
 const ALLOWED_SECRET_NAMES = new Set([
   "anthropic","openai","gemini","openai_compatible","openrouter","deepseek","xai",
   "mistral","groq","zai","opencode","together","fireworks","cerebras","ovhcloud",
-  "perplexity","arena","elevenlabs","mcpServerTokens"
+  "perplexity","arena","elevenlabs","voice_api_key","mcpServerTokens"
 ]);
 const SECRET_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
