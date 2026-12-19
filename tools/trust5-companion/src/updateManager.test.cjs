@@ -3,6 +3,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createUpdateManager, compareVersions, buildUpdaterScript, verifyChecksum } = require("./updateManager");
 const crypto = require("node:crypto");
+const path = require("node:path");
+const os = require("node:os");
 
 const release = {
     tag_name: "v1.0.2", draft: false, prerelease: false,
@@ -53,8 +55,8 @@ test("non-Windows hosts cannot start the Windows updater", async () => {
 
 test("updater refuses a data directory inside the replaceable application directory", async () => {
     const manager = createUpdateManager({
-        currentVersion: "1.0.1", platform: "win32", installRoot: "C:\\Trust5\\Companion",
-        dataRoot: "C:\\Trust5\\Companion\\data",
+        currentVersion: "1.0.1", platform: "win32", installRoot: path.join(os.tmpdir(), "trust5-test-install"),
+        dataRoot: path.join(os.tmpdir(), "trust5-test-install", "data"),
         fetch: async () => ({ ok: true, json: async () => release })
     });
     await assert.rejects(manager.apply(), { code: "DATA_DIRECTORY_UNSAFE" });
