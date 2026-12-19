@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import ScoutPanel from "./ScoutPanel";
+import LocalKeyFinderPanel from "./LocalKeyFinderPanel";
 import SystemScannerPanel from "./SystemScannerPanel";
 import NetworkScannerPanel from "./NetworkScannerPanel";
 import PlatformWorkspacePanel from "./PlatformWorkspacePanel";
@@ -345,6 +346,15 @@ export default function Options() {
         setPullStatus("");
     };
 
+    const importLocalKey = async (provider, value) => {
+        const keyName = apiKeyNameForProvider(provider);
+        if (!keyName) throw new Error("Trust5 has no API-key storage slot for " + provider + ".");
+        await storageManager.setValue(C.ApiKeys, keyName, String(value || "").trim());
+        setKeys((current) => ({ ...current, [keyName]: String(value || "").trim() }));
+        setDraftKeys((current) => ({ ...current, [keyName]: "" }));
+        setStatus("Imported the approved " + provider + " credential into encrypted local API-key storage.");
+    };
+
     const addCatalogProvider = (entry) => {
         if (!entry || typeof entry !== "object" || !entry.id || !entry.name) {
             setStatus("Scout could not add that provider because its catalogue record is incomplete.");
@@ -596,6 +606,7 @@ export default function Options() {
                     <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
                     <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Scout & free APIs</button>
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
+                    <button type="button" className={activeSettingsSection === "localKeys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("localKeys")}>Local Key Finder</button>
                     <button type="button" className={activeSettingsSection === "companion" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("companion")}>Windows Companion</button>
                     <button type="button" className={activeSettingsSection === "system" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("system")}>System Scanner</button>
                     <button type="button" className={activeSettingsSection === "network" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("network")}>Network Scanner</button>
@@ -608,13 +619,14 @@ export default function Options() {
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : activeSettingsSection === "network" ? "Network Scanner" : activeSettingsSection === "platform" ? "Projects & Agents" : activeSettingsSection === "voiceProviders" ? "Voice Providers" : activeSettingsSection === "desktop" ? "Desktop & Vault" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : activeSettingsSection === "network" ? "Discover and scan explicitly authorised PCs and laptops using SSH or Trust5 Companion." : activeSettingsSection === "platform" ? "Manage projects, assistants, skills, reminders, MCP tools, API discovery and chat history." : activeSettingsSection === "voiceProviders" ? "Choose and test built-in or cloud speech providers and voices." : activeSettingsSection === "desktop" ? "Plan allowlisted Windows actions, review them and protect provider keys with DPAPI." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "localKeys" ? "Local Key Finder" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : activeSettingsSection === "network" ? "Network Scanner" : activeSettingsSection === "platform" ? "Projects & Agents" : activeSettingsSection === "voiceProviders" ? "Voice Providers" : activeSettingsSection === "desktop" ? "Desktop & Vault" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and add verified endpoints to your model manager." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "localKeys" ? "Find existing API keys in a folder you explicitly select and import only the credentials you approve." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : activeSettingsSection === "network" ? "Discover and scan explicitly authorised PCs and laptops using SSH or Trust5 Companion." : activeSettingsSection === "platform" ? "Manage projects, assistants, skills, reminders, MCP tools, API discovery and chat history." : activeSettingsSection === "voiceProviders" ? "Choose and test built-in or cloud speech providers and voices." : activeSettingsSection === "desktop" ? "Plan allowlisted Windows actions, review them and protect provider keys with DPAPI." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "system" && <SystemScannerPanel />}
                 {activeSettingsSection === "network" && <NetworkScannerPanel />}
                 {activeSettingsSection === "platform" && <PlatformWorkspacePanel />}
                 {activeSettingsSection === "voiceProviders" && <VoiceProviderPanel />}
                 {activeSettingsSection === "desktop" && <CompanionSecurityPanel />}
                 {activeSettingsSection === "scout" && <ScoutPanel onAddProvider={addCatalogProvider} hasActiveModel={!!activeProfile} activeModelName={activeProfile?.name || ""} />}
+                {activeSettingsSection === "localKeys" && <LocalKeyFinderPanel onImportKey={importLocalKey} />}
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser page interaction uses the selected browser-agent provider; the separate Windows desktop tool is available to compatible models through the Companion session. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
