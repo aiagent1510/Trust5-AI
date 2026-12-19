@@ -24,10 +24,12 @@ test("DPAPI vault stores, reads, lists and deletes provider secrets", (t) => {
   vault.set("openai", secret);
   vault.set("mcpServerTokens", { server_1: "token-123" });
   vault.set("profile_model-123", "profile-specific-key");
+  vault.set("agent_openbot", "agent-scoped-token");
   assert.equal(vault.get("openai"), secret);
   assert.deepEqual(vault.get("mcpServerTokens"), { server_1: "token-123" });
   assert.equal(vault.get("profile_model-123"), "profile-specific-key");
-  assert.deepEqual(vault.list(), ["mcpServerTokens", "openai", "profile_model-123"]);
+  assert.equal(vault.get("agent_openbot"), "agent-scoped-token");
+  assert.deepEqual(vault.list(), ["agent_openbot", "mcpServerTokens", "openai", "profile_model-123"]);
   assert.equal(fs.readFileSync(filePath, "utf8").includes(secret), false);
   assert.equal(vault.delete("openai"), true);
   assert.equal(vault.get("openai"), null);
