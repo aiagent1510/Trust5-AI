@@ -190,6 +190,10 @@ export default function Options() {
     const [pairedHosts, setPairedHosts] = useState([]);
     const [hostAliasDraft, setHostAliasDraft] = useState("");
     const [networkScanResults, setNetworkScanResults] = useState([]);
+    const [agentAdapters, setAgentAdapters] = useState([]);
+    const [diagnosticReport, setDiagnosticReport] = useState(null);
+    const [repairPlan, setRepairPlan] = useState([]);
+    const [diagnosticStatus, setDiagnosticStatus] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -346,6 +350,50 @@ export default function Options() {
         if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
         return body;
     };
+    const discoverAgentEngines = async () => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/agents/catalog");
+            setAgentAdapters(Array.isArray(result.agents) ? result.agents : []);
+            setDiagnosticStatus("Discovered " + (result.agents || []).length + " adapter definitions. External agents still need to be installed and connected.");
+        } catch (error) { setDiagnosticStatus("Agent discovery failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const runSelfDiagnostics = async () => {
+        setBusy(true);
+        setDiagnosticStatus("Running Companion, vault and paired-network diagnostics…");
+        try {
+            const result = await companionRequest("/v1/diagnostics/run", "POST", {});
+            setDiagnosticReport(result.report || null);
+            setRepairPlan([]);
+            setDiagnosticStatus(result.report?.status === "healthy" ? "Diagnostics completed: all registered checks are healthy." : "Diagnostics completed: one or more checks need attention.");
+        } catch (error) { setDiagnosticStatus("Diagnostics failed: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const prepareRepairPlan = async () => {
+        if (!diagnosticReport?.id) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/repairs/plan", "POST", { reportId: diagnosticReport.id });
+            setRepairPlan(Array.isArray(result.repairs) ? result.repairs : []);
+            setDiagnosticStatus((result.repairs || []).length ? "Repair proposals ready. Review risk and approve each action." : "No automated repair is currently registered for these failures. Trust5 will not invent or execute a shell repair.");
+        } catch (error) { setDiagnosticStatus("Could not create repair plan: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const applyPlannedRepair = async (repair) => {
+        if (!window.confirm("Run repair: " + repair.title + "? Risk: " + repair.risk + ". Trust5 will attempt rollback if the repair fails.")) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/repairs/" + encodeURIComponent(repair.id) + "/apply", "POST", { approved: true });
+            setDiagnosticStatus("Repair result: " + (result.operation?.status || "unknown") + ". Run diagnostics again to verify the outcome.");
+            setRepairPlan([]);
+        } catch (error) { setDiagnosticStatus("Repair was not applied: " + error.message); }
+        finally { setBusy(false); }
+    };
+
     const checkCompanionUpdates = async () => {
         setCompanionUpdateStatus("Checking the Trust5 release feed…");
         try {
@@ -1286,7 +1334,11 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>Windows Companion</h2><p>Pair Trust5 with the local Windows service. Connection checks and Stop All are explicit actions.</p></div></div>
                     <label>Local Companion address</label><input value={settings.companionBaseUrl || DEFAULT_COMPANION_URL} onChange={(event) => update("companionBaseUrl", event.target.value)} placeholder="http://127.0.0.1:43127" />
                     <p className="trust5-footnote">Use the address shown by the Windows Companion app. Start the service before testing. Pairing token is managed under Privacy & keys.</p>
-                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button></div>
+                    <div className="trust5-inline"><button type="button" className="secondary" onClick={connectCompanion} disabled={busy}>Test connection</button><button type="button" className="danger" onClick={stopCompanionWork} disabled={busy}>Stop all Companion work</button><button type="button" className="secondary" onClick={scanLocalPc} disabled={busy}>Scan PC / Laptop</button><button type="button" className="secondary" onClick={discoverAgentEngines} disabled={busy}>Discover agent engines</button><button type="button" onClick={runSelfDiagnostics} disabled={busy}>Run self-diagnostics</button></div>
+                    <p className="trust5-progress" role="status" aria-live="polite">{diagnosticStatus}</p>
+                    {agentAdapters.length > 0 && <div className="trust5-feature-list"><strong>Agent adapter catalogue</strong>{agentAdapters.map((agent) => <div className="trust5-feature-row" key={agent.id}><div><strong>{agent.name}</strong><p>{agent.protocol} · {agent.license || "Trust5 native"} · {agent.capabilities.join(", ")}</p></div><a href={agent.repository || "#"} target="_blank" rel="noreferrer">{agent.repository ? "Source" : "Built in"}</a></div>)}</div>}
+                    {diagnosticReport && <div className="trust5-check-results"><strong>Diagnostics · {diagnosticReport.status}</strong>{(diagnosticReport.results || []).map((item) => <div className="trust5-check-result" key={item.checkId}><span className={item.status === "healthy" ? "trust5-check-ok" : "trust5-check-warn"}>{item.status === "healthy" ? "✓" : "!"}</span><div><strong>{item.name} · {item.status}</strong><p>{item.detail?.detail || item.detail?.error || "No further detail."}</p></div></div>}{diagnosticReport.status !== "healthy" && <button type="button" className="secondary" onClick={prepareRepairPlan} disabled={busy}>Prepare repair plan</button>}</div>}
+                    {repairPlan.length > 0 && <div className="trust5-feature-list"><strong>Proposed repairs</strong>{repairPlan.map((repair) => <div className="trust5-feature-row" key={repair.id}><div><strong>{repair.title}</strong><p>{repair.description || "No additional description."} · Risk: {repair.risk}{repair.requiresApproval ? " · Approval required" : " · Low-risk action"}</p></div><button type="button" onClick={() => applyPlannedRepair(repair)} disabled={busy}>Review & run</button></div>)}</div>}
                     <div className="trust5-feature-row"><div><strong>Trust5 Updates</strong><label>Update channel</label><select value={settings.updateChannel || "stable"} onChange={(event) => update("updateChannel", event.target.value)}><option value="stable">Stable releases</option><option value="beta">Beta releases</option></select><p>{companionUpdateStatus}</p>{companionUpdate?.updateAvailable && <p>Version {companionUpdate.update.version} · {companionUpdate.update.notes || "Release available"}</p>}</div><div className="trust5-inline"><button type="button" className="secondary" onClick={checkCompanionUpdates} disabled={busy}>Check for updates</button><button type="button" className="secondary" onClick={refreshCompanionUpdateStatus} disabled={busy}>Update status</button><button type="button" onClick={installCompanionUpdate} disabled={busy || !companionUpdate?.updateAvailable}>Update Trust5</button></div></div>
                     <p className="trust5-progress" role="status" aria-live="polite">{companionStatus}</p>
                     {pcScanReport && <div className="trust5-check-results"><div className="trust5-check-result"><span className="trust5-check-ok">✓</span><div><strong>{pcScanReport.computer} · {pcScanReport.platform} {pcScanReport.release}</strong><p>{pcScanReport.cpu.model} · {pcScanReport.cpu.logicalCores} logical cores · {Math.round(pcScanReport.memory.totalBytes / 1073741824)} GB RAM · {Math.round(pcScanReport.memory.freeBytes / 1073741824)} GB free memory · {pcScanReport.storage?.volumes?.length || 0} volumes · {pcScanReport.storage?.physicalDisks?.length || 0} physical disks · {pcScanReport.storage?.storageDevices?.length || 0} health records · {pcScanReport.storage?.gpus?.length || 0} GPUs{pcScanReport.storage?.gpuTelemetry?.length ? " · GPU " + pcScanReport.storage.gpuTelemetry.map(g => g.name + (g.temperatureC != null ? " " + g.temperatureC + "°C" : "") + (g.memoryTotalMiB != null ? " · " + Math.round(g.memoryUsedMiB || 0) + "/" + Math.round(g.memoryTotalMiB) + " MiB VRAM" : "")).join("; ") : ""}{pcScanReport.storage?.eventHealth?.available ? " · System events (7d): " + pcScanReport.storage.eventHealth.critical + " critical / " + pcScanReport.storage.eventHealth.error + " errors" : " · Windows event summary unavailable"}{pcScanReport.storage?.battery?.chargePercent != null ? " · Battery " + pcScanReport.storage.battery.chargePercent + "%" : ""}</p></div></div><details><summary>Full PC scan report</summary><pre>{JSON.stringify(pcScanReport, null, 2)}</pre></details></div>}
