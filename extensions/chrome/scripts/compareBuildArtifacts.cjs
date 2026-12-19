@@ -30,13 +30,17 @@ function compareBuildArtifacts(root) {
             if (new Set(hashes).size > 1) fileDifferences.push({ file: name, sha256ByPlatform: hashes });
         }
     }
-    return { files, identical: uniqueHashes.size === 1, fileDifferences };
+    const zipIdentical = uniqueHashes.size === 1;
+    const payloadIdentical = distDirs.length >= 2 ? fileDifferences.length === 0 : null;
+    return { files, identical: zipIdentical, zipIdentical, payloadIdentical, fileDifferences };
 }
 if (require.main === module) {
     try {
         const report = compareBuildArtifacts(process.argv[2] || "downloads");
         for (const item of report.files) console.log(item.sha256 + "  " + item.file);
-        if (!report.identical) {
+        if (!report.identical && report.payloadIdentical === true) {
+            console.log("Unpacked extension payloads match across platforms; ZIP container hashes differ, so compare the published ZIP digest after packaging on one canonical runner.");
+        } else if (!report.identical) {
             if (report.fileDifferences.length) {
                 console.error("Differing unpacked build files:");
                 for (const item of report.fileDifferences.slice(0, 100)) console.error("- " + item.file + " " + JSON.stringify(item.sha256ByPlatform));

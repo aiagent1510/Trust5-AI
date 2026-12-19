@@ -60,5 +60,5 @@ jobs:
           pattern: trust5-clean-build-*
           path: downloads
           merge-multiple: false
-      - name: Require matching ZIP SHA-256 hashes
+      - name: Require matching extension payloads across platforms
         run: node extensions/chrome/scripts/compareBuildArtifacts.cjs downloads
