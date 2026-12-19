@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const updateManager = require("./updateManager");
 const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
+const dpapiConfig = require("./dpapiConfig");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
