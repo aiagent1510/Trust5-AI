@@ -15,7 +15,7 @@ jobs:
         with: { node-version: 22 }
       - name: Run Companion tests
         working-directory: tools/trust5-companion
-        run: npm test
+        run: npm test -- --test-reporter=spec
       - name: Parse and validate PowerShell updater
         shell: pwsh
         run: ./tools/trust5-companion/tests/windows-update-validation.ps1
