@@ -69,7 +69,7 @@ function activeProfileIdForProvider(settings, provider) {
     const active = Array.isArray(settings?.modelProfiles)
         ? settings.modelProfiles.find((profile) => profile?.id === settings.activeModelProfileId)
         : null;
-    return active?.provider === provider ? active.id : null;
+    return active && normalizeProviderId(active.provider) === normalizeProviderId(provider) ? active.id : null;
 }
 
 async function apiKey(keyName, profileId = null, profileProvider = keyName) {
