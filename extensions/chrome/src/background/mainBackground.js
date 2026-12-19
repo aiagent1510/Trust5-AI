@@ -30,6 +30,31 @@ chrome.action.onClicked.addListener((tab) => {
     chrome.sidePanel.open({ tabId: tab.id });
 });
 
+async function injectPageControlsWhenGranted(tabId, url) {
+    const pattern = sitePermissions.getOriginPattern(url);
+    if (!pattern) return;
+    const granted = await chrome.permissions.contains({ origins: [pattern] });
+    if (!granted) return;
+    const existing = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => Boolean(globalThis.__TRUST5_CONTENT_ACTIVE__),
+    });
+    if (!existing?.[0]?.result) {
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/main.bundle.js"] });
+    }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.status === "complete" && tab?.url) {
+        injectPageControlsWhenGranted(tabId, tab.url).catch((error) => {
+            // Permission can disappear between the contains check and injection.
+            if (!/Cannot access contents|missing host permission|Cannot access a chrome/i.test(error?.message || "")) {
+                console.warn("[Background] Could not inject Trust5 page controls:", error);
+            }
+        });
+    }
+});
+
 // If a user revokes a site's optional host permission, stop any debugger
 // session targeting that page. Trust5 never silently re-requests access.
 chrome.permissions.onRemoved.addListener(async (removed) => {
