@@ -10,6 +10,11 @@ import { state } from "./state";
 import { TrajectoryManager } from "./trajectoryManager";
 import { MAX_AGENT_ITERATIONS, hasReachedAgentIterationLimit } from "./agentSafety.cjs";
 import { stopCompanionDesktopSession } from "../../services/work/companionClient";
+import storageManager from "../../services/storage/storageManager";
+import { StorageCategoryEnum } from "../../services/storage/enums";
+import agentLimits from "../../utils/agentLimits.cjs";
+
+const { normalizeAgentMaxSteps, describeIterationLimit } = agentLimits;
 
 // Singleton instance
 let instance = null;
@@ -41,6 +46,16 @@ export class CUAgent {
         this.llmEngine = new PolicyEngine();
 
         console.log("[CUAgent] Agent instance initialized");
+    }
+
+    async getMaxSteps() {
+        try {
+            const stored = await storageManager.getValue(StorageCategoryEnum.Preferences, "agentMaxSteps");
+            return normalizeAgentMaxSteps(stored);
+        } catch (error) {
+            console.warn("[CUAgent] Could not read agentMaxSteps; using safe default:", error);
+            return normalizeAgentMaxSteps(null);
+        }
     }
 
     /**
@@ -83,6 +98,7 @@ export class CUAgent {
             this.cancelRequest = false;
             this.trajectory.append({ role: "user", content: text });
 
+            this.maxIterations = await this.getMaxSteps();
             let iterationCount = 0;
             let hitIterationLimit = false;
             while (!this.cancelRequest) {
@@ -145,9 +161,7 @@ export class CUAgent {
                 });
             }
             if (hitIterationLimit && !this.cancelRequest) {
-                this.communications.sendTextToSidePanel(
-                    `The browser task was stopped after reaching its safety limit of ${this.maxIterations} steps. You can give Trust5 a more specific instruction to continue.`
-                );
+                this.communications.sendTextToSidePanel(describeIterationLimit(this.maxIterations));
             }
         } catch (error) {
             console.error("[CUAgent] Browser task failed:", error);
