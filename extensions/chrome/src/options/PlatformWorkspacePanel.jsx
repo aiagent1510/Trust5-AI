@@ -130,7 +130,7 @@ export default function PlatformWorkspacePanel() {
         if (agentSecretName.trim() && !/^agent_[A-Za-z0-9_-]{1,48}$/.test(agentSecretName.trim())) throw new Error("Secret name must start with agent_ and contain only letters, numbers, underscores or hyphens.");
         if (agentSecret.trim()) await setCompanionSecret(agentSecretName.trim(), agentSecret.trim());
         const input = { threadId: crypto.randomUUID(), runId: crypto.randomUUID(), messages: [{ id: crypto.randomUUID(), role: "user", content: "Reply with a short greeting and identify your agent runtime." }] };
-        const result = await runCompanionAgUiAgent(agentEndpoint.trim(), input, { secretName: agentSecretName.trim() || null });
+        const result = await runCompanionAgUiAgent(agentEndpoint.trim(), input, { secretName: agentSecretName.trim() || null, name: agentName.trim() || "External AG-UI agent" });
         setAgentRunStatus(result.failed ? "Agent returned an error event." : "Agent run completed · " + result.eventCount + " events received.");
         setAgentSecret("");
         return result;
