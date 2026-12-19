@@ -232,7 +232,7 @@ const ChatApp = () => {
             setCompanionUpdateAvailable(false);
             setCompanionUpdateVersion("");
             setCompanionUpdateStatus(needsBootstrap
-                ? "One-time setup required: download Companion 1.0.1, extract it, and run upgrade-companion.ps1. This enables future one-click updates without replacing your data."
+                ? "One-time setup required: download Companion 1.0.1, extract it to a permanent folder (not Downloads), and run upgrade-companion.ps1. This enables future one-click updates without replacing your data."
                 : "");
         });
     };
