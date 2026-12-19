@@ -96,6 +96,33 @@ async function stopAll() {
     await writeTasks(next);
     return stopped;
 }
+async function attachTaskAction(id, input) {
+    const action = require("./desktopActions").validateAction(input);
+    const tasks = await readTasks();
+    const index = tasks.findIndex((task) => task.id === id);
+    if (index < 0) return null;
+    const task = tasks[index];
+    if (task.action) {
+        const error = new Error("This task already has a desktop action.");
+        error.code = "CONFLICT";
+        throw error;
+    }
+    if (!["queued", "paused"].includes(task.status)) {
+        const error = new Error("Only queued or paused tasks can accept a desktop action.");
+        error.code = "CONFLICT";
+        throw error;
+    }
+    const now = Date.now();
+    const updated = {
+        ...task,
+        action,
+        updatedAt: now,
+        logs: [...(task.logs || []), { at: now, event: "action-attached", type: action.type }].slice(-100),
+    };
+    tasks[index] = updated;
+    await writeTasks(tasks);
+    return updated;
+}
 async function claimNextActionTask() {
     const tasks = await readTasks();
     const candidates = tasks.filter((task) => task.status === "queued" && task.action && typeof task.action.type === "string" && (task.attempts || 0) < (task.maxAttempts || 2));
@@ -159,4 +186,4 @@ async function failTask(id, message) {
     await writeTasks(tasks);
     return failed;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextActionTask, finishTask, failTask };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, attachTaskAction, claimNextActionTask, finishTask, failTask };
