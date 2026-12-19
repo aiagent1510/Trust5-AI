@@ -4,7 +4,7 @@ Trust5 is a Chrome side-panel assistant built from the OpenSidekick Apache-2.0 p
 
 ## Current build
 
-Current product version: **0.1.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
+Current product version: **0.2.0**. CI installs locked dependencies, runs the Node regression suite, performs a dependency security audit and builds the unpacked Chrome extension.
 
 - Trust5-branded Chrome extension and settings page.
 - Provider router for local Ollama, OpenAI, Anthropic, Gemini, and OpenAI-compatible gateways including OpenRouter, DeepSeek, xAI/Grok, Mistral, Groq, Z.ai/GLM, OpenCode Zen, Together AI, Fireworks AI and Cerebras.
@@ -41,6 +41,10 @@ npm run build
 The build now copies the manifest, icons and PDF worker into `dist`, making that folder a self-contained unpacked extension. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extensions/chrome/dist`. The GitHub Actions artifact contains the same ready-to-load folder. Download the newest successful `trust5-chrome-extension` artifact from [GitHub Actions](https://github.com/aiagent1510/Trust5-AI/actions). Open a successful Chrome extension build, expand **Artifacts**, and download the ZIP.
 
 To update after pulling changes, run the build again and press Reload on the extension card.
+
+### Chrome Web Store package
+
+The store submission pack is in `extensions/chrome/store/`: `LISTING.md` (store texts, permission justifications and reviewer notes), `PRIVACY.md` (privacy policy) and `SUBMIT-CHECKLIST.md` (the manual dashboard steps). On a fresh install, Trust5 opens its settings page once. The toolbar icon or Alt+Shift+T opens the side panel.
 
 ### Run regression tests
 
@@ -113,7 +117,7 @@ Memory notes are created only when the user explicitly adds them in the Memory p
 - Knowledge Library document text and search indexes are stored in this Chrome profile's IndexedDB database; they are not uploaded to a Trust5 server by the library feature. When you ask a question, matching excerpts are included in the prompt sent to your selected AI provider. Indexed document contents are not currently encrypted at rest, so protect your Windows account and Chrome profile accordingly.
 - Local models keep inference on your own machine, subject to the local server and its configuration.
 - The browser agent requires powerful Chrome debugging permissions to interact with websites. Use it only on sites and tasks you trust.
-- The current manifest retains broad website access required by the original browser-agent implementation. A least-privilege permission redesign is required before public distribution.
+- The manifest has no broad host permissions and no static content scripts. Each website is requested one at a time as an optional permission. `debugger` stays required for browser control and is disclosed in the store listing.
 - Do not paste credentials, private keys or confidential data into a provider unless you are comfortable with that provider processing it.
 
 ## Important implementation status
