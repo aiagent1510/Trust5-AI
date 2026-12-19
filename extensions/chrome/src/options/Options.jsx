@@ -1036,7 +1036,9 @@ export default function Options() {
         try {
             const voiceSettings = await getProviderSettings();
             const keyName = voiceSettings.voiceProvider === "elevenlabs" ? "elevenlabs" : "openai";
-            const key = await getCompanionSecret(keyName) || await storageManager.getValue(C.ApiKeys, keyName);
+            let key = null;
+            try { key = await getCompanionSecret(keyName); } catch (_) { /* use a legacy local credential if the Companion is offline */ }
+            if (!key) key = await storageManager.getValue(C.ApiKeys, keyName);
             await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
             setVoiceTestStatus("Voice test completed.");
         } catch (error) { setVoiceTestStatus("Voice test failed: " + error.message); }
