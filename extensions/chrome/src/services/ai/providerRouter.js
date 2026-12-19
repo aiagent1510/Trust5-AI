@@ -4,6 +4,7 @@ import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
 import modelIntelligence from "./modelIntelligence.cjs";
+import openAiResponses from "./openAiResponses.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -16,6 +17,18 @@ const {
 } = imagePayloadUtils;
 
 const { classifyFailoverError } = providerUtils;
+const { buildResponsesRequest, extractResponsesText, extractResponsesToolCalls, parseResponsesEvent } = openAiResponses;
+
+
+function getOpenAiApiMode(settings, provider) {
+    const profiles = Array.isArray(settings?.modelProfiles) ? settings.modelProfiles : [];
+    const active = profiles.find((profile) => profile?.id === settings?.activeModelProfileId && profile.provider === provider);
+    const candidate = active || profiles.find((profile) => profile?.provider === provider);
+    const mode = candidate?.apiMode || (active ? settings?.apiMode : null);
+    if (mode === "responses") return "responses";
+    if (mode === "chat-completions") return "chat-completions";
+    return provider === "openai" ? "responses" : "chat-completions";
+}
 
 const PREF = StorageCategoryEnum.Preferences;
 const KEYS = StorageCategoryEnum.ApiKeys;
@@ -92,6 +105,7 @@ export async function getProviderSettings() {
         openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
         systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
         liveVoiceEnabled, liveVoiceSessionUrl, memoryEnabled,
+        voiceProvider, voiceModelId, openAiVoice, openAiTtsModel, elevenLabsVoiceId, elevenLabsModel,
     ] = await Promise.all([
         preference("provider"), preference("model"), preference("modelProfiles"),
         preference("activeModelProfileId"), preference("autoFailover"),
@@ -104,6 +118,8 @@ export async function getProviderSettings() {
         preference("voiceName"), preference("voiceRate"), preference("voiceVolume"),
         preference("handsFree"), preference("liveVoiceEnabled"),
         preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
+        preference("voiceProvider"), preference("voiceModelId"), preference("openAiVoice"),
+        preference("openAiTtsModel"), preference("elevenLabsVoiceId"), preference("elevenLabsModel"),
     ]);
     const settings = {
         provider,
@@ -130,6 +146,12 @@ export async function getProviderSettings() {
         liveVoiceEnabled,
         liveVoiceSessionUrl,
         memoryEnabled,
+        voiceProvider: voiceProvider || "browser",
+        voiceModelId: voiceModelId || "browser-default",
+        openAiVoice: openAiVoice || "alloy",
+        openAiTtsModel: openAiTtsModel || "gpt-4o-mini-tts",
+        elevenLabsVoiceId: elevenLabsVoiceId || "",
+        elevenLabsModel: elevenLabsModel || "eleven_multilingual_v2",
         activeModelProfileId: activeId,
         modelProfiles: Array.isArray(profiles) ? profiles : [],
     };
@@ -321,6 +343,32 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         body: JSON.stringify(body),
         signal,
     }, label);
+    const openAiRequest = async (messages, { tools = [], toolChoice = "auto", maxTokens: outputLimit = 32 } = {}) => {
+        if (selected.apiMode === "responses") {
+            const data = await request(base + "/responses", buildResponsesRequest({
+                model, messages, maxTokens: outputLimit, temperature: 0, tools, toolChoice,
+            }), "OpenAI Responses API", auth);
+            return { text: extractResponsesText(data), toolCalls: extractResponsesToolCalls(data) };
+        }
+        const body = { model, messages: messages.map(imagesForOpenAI), temperature: 0, max_tokens: outputLimit };
+        if (tools.length) {
+            body.tools = tools;
+            body.tool_choice = toolChoice === "required"
+                ? { type: "function", function: { name: tools[0].function.name } }
+                : toolChoice;
+        }
+        const data = await request(base + "/chat/completions", body, "OpenAI-compatible provider", auth);
+        const message = data.choices?.[0]?.message || {};
+        return {
+            text: message.content || "",
+            toolCalls: (message.tool_calls || []).map((call) => {
+                let args = {};
+                try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
+                return { id: call.id, name: call.function?.name, arguments: args };
+            }),
+        };
+    };
+
 
     if (selected.requiresKey && !key) {
         throw new Error("Add the " + provider + " API key before running the capability test.");
@@ -347,10 +395,8 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
             }, "Ollama");
             reply = d.message?.content || d.response || "";
         } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-            const d = await request(base + "/chat/completions", {
-                model, messages: [{ role: "user", content: prompt }], temperature: 0, max_tokens: 32,
-            }, provider, auth);
-            reply = d.choices?.[0]?.message?.content || "";
+            const result = await openAiRequest([{ role: "user", content: prompt }], { maxTokens: 32 });
+            reply = result.text;
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 32, temperature: 0, messages: [{ role: "user", content: prompt }],
@@ -384,13 +430,13 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 128 },
             }, "Ollama");
             called = Boolean(d.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
-        } else if (provider === "openai" || provider === "openai-compatible") {
-            const d = await request(base + "/chat/completions", {
-                model, messages: [{ role: "user", content: toolPrompt }], temperature: 0, max_tokens: 128,
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+            const result = await openAiRequest([{ role: "user", content: toolPrompt }], {
+                maxTokens: 128,
+                toolChoice: "required",
                 tools: [{ type: "function", function: { name: "trust5_echo", description: "Return the supplied value.", parameters: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } } }],
-                tool_choice: { type: "function", function: { name: "trust5_echo" } },
-            }, provider, auth);
-            called = Boolean(d.choices?.[0]?.message?.tool_calls?.some(x => x.function?.name === "trust5_echo"));
+            });
+            called = result.toolCalls.some((call) => call.name === "trust5_echo");
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 128, messages: [{ role: "user", content: toolPrompt }],
@@ -428,15 +474,13 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
                 options: { temperature: 0, num_predict: 24 },
             }, "Ollama");
             reply = d.message?.content || "";
-        } else if (provider === "openai" || provider === "openai-compatible") {
-            const d = await request(base + "/chat/completions", {
-                model, max_tokens: 32, temperature: 0,
-                messages: [{ role: "user", content: [
-                    { type: "text", text: "What is the dominant colour in this image? Answer with one colour." },
-                    { type: "image_url", image_url: { url: "data:image/png;base64," + redPng } },
-                ] }],
-            }, provider, auth);
-            reply = d.choices?.[0]?.message?.content || "";
+        } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+            const result = await openAiRequest([{
+                role: "user",
+                content: "What is the dominant colour in this image? Answer with one colour.",
+                images: [{ mimeType: "image/png", data: redPng }],
+            }], { maxTokens: 32 });
+            reply = result.text;
         } else if (provider === "anthropic") {
             const d = await request("https://api.anthropic.com/v1/messages", {
                 model, max_tokens: 32, temperature: 0,
@@ -522,23 +566,34 @@ export async function toolCompletion(messages, tools, overrides = {}) {
         calls = (data.message?.tool_calls || []).map((call, index) => ({
             id: call.id || "ollama_call_" + index, name: call.function?.name, arguments: call.function?.arguments || {},
         }));
-    } else if (provider === "openai" || provider === "openai-compatible") {
-        const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
-            method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-            body: JSON.stringify({ model, messages: history.map((message) => ({
-                ...message,
-                ...imagesForOpenAI(message),
-                ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
-            })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
-        }, provider);
-        raw = data;
-        const message = data.choices?.[0]?.message || {};
-        text = message.content || "";
-        calls = (message.tool_calls || []).map((call) => {
-            let args = {};
-            try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
-            return { id: call.id, name: call.function?.name, arguments: args };
-        });
+    } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
+        const headers = { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) };
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
+                method: "POST", headers,
+                body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature, tools: normalizedTools })),
+            }, provider + " Responses API");
+            raw = data;
+            text = extractResponsesText(data);
+            calls = extractResponsesToolCalls(data);
+        } else {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
+                method: "POST", headers,
+                body: JSON.stringify({ model, messages: history.map((message) => ({
+                    ...message,
+                    ...imagesForOpenAI(message),
+                    ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
+                })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
+            }, provider);
+            raw = data;
+            const message = data.choices?.[0]?.message || {};
+            text = message.content || "";
+            calls = (message.tool_calls || []).map((call) => {
+                let args = {};
+                try { args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call.function?.arguments || {}); } catch (_) {}
+                return { id: call.id, name: call.function?.name, arguments: args };
+            });
+        }
     } else if (provider === "anthropic") {
         const system = history.find((m) => m.role === "system")?.content || settings.systemPrompt;
         const data = await requestJson("https://api.anthropic.com/v1/messages", {
@@ -622,14 +677,19 @@ export async function chatCompletion(messages, overrides = {}) {
         const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
         if (requiresKey && !key) throw new Error("Add the " + (settings.activeModelProfileLabel || provider) + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
+        const headers = { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) };
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
+                method: "POST", headers,
+                body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature })),
+            }, provider + " Responses API");
+            return extractResponsesText(data);
+        }
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(key ? { Authorization: "Bearer " + key } : {}),
-            },
+            headers,
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
-        }, "OpenAI-compatible provider");
+        }, provider + " Chat Completions");
         return data.choices?.[0]?.message?.content || "";
     }
 
@@ -732,7 +792,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 }
 
 
-async function consumeProviderStream(response, provider, onChunk, label) {
+async function consumeProviderStream(response, provider, onChunk, label, protocol = "chat-completions") {
     if (!response.ok) {
         const raw = await response.text();
         let detail = raw;
@@ -769,6 +829,11 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!payload || payload === "[DONE]") return;
         let event;
         try { event = JSON.parse(payload); } catch (_) { return; }
+        if (protocol === "responses") {
+            const parsed = parseResponsesEvent(event);
+            emit(parsed.text || "");
+            return;
+        }
         if (provider === "anthropic") {
             if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
             if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
@@ -823,8 +888,13 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
         const key = keyName ? await apiKey(keyName) : "";
         const requiresKey = provider === settings.provider && typeof settings.apiKeyRequired === "boolean" ? settings.apiKeyRequired : providerRequiresApiKey(provider);
         if (requiresKey && !key) throw new Error("No " + provider + " API key is configured.");
-        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
+        if (getOpenAiApiMode(settings, provider) === "responses") {
+            url = trimSlash(settings.openaiBaseUrl) + "/responses";
+            body = buildResponsesRequest({ model: settings.openaiModel, messages: history, maxTokens, temperature, stream: true });
+            return { url, headers, body, protocol: "responses" };
+        }
+        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
@@ -940,7 +1010,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             const result = await consumeProviderStream(response, provider, (chunk) => {
                 emitted = true;
                 onChunk(chunk);
-            }, provider);
+            }, provider, request.protocol);
             providerCooldowns.delete(provider);
             return result;
         } catch (error) {

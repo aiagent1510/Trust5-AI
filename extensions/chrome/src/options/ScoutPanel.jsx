@@ -2,6 +2,12 @@ import React, { useMemo, useState } from "react";
 import scoutUtils from "../services/ai/scoutUtils.cjs";
 import { toolCompletion } from "../services/ai/providerRouter";
 import "./ScoutPanel.css";
+import freeApiDirectory from "../services/ai/freeApiDirectory.cjs";
+import freeApiRanking from "../services/ai/freeApiRanking.cjs";
+import { requestOriginAccess } from "../services/work/sitePermissionClient";
+
+const { DEFAULT_FREE_API_SOURCE, fetchFreeApiDirectory, probeFreeApiEndpoint } = freeApiDirectory;
+const { TASKS, rankFreeApiProviders } = freeApiRanking;
 
 const {
     MAX_SCOUT_ROUNDS,
@@ -32,9 +38,24 @@ export default function ScoutPanel({ onAddProvider = () => {}, hasActiveModel = 
     const [error, setError] = useState("");
     const [addedIds, setAddedIds] = useState([]);
     const [directoryQuery, setDirectoryQuery] = useState("");
+    const [liveProviders, setLiveProviders] = useState([]);
+    const [liveDirectoryMeta, setLiveDirectoryMeta] = useState(null);
+    const [liveDirectoryBusy, setLiveDirectoryBusy] = useState(false);
+    const [liveDirectoryStatus, setLiveDirectoryStatus] = useState("Not loaded yet. Refresh to retrieve the current community directory.");
+    const [endpointChecks, setEndpointChecks] = useState({});
+    const [checkingProviderId, setCheckingProviderId] = useState("");
+    const [rankingTask, setRankingTask] = useState("chat");
 
     const providers = useMemo(() => searchCatalog(query, { freeOnly, limit: 40 }), [query, freeOnly]);
     const directoryEntries = useMemo(() => searchDirectory(directoryQuery, { limit: 30 }), [directoryQuery]);
+    const liveRankedProviders = useMemo(() => {
+        const queryText = directoryQuery.trim().toLowerCase();
+        const filtered = liveProviders.filter((provider) => !queryText || [
+            provider.name, provider.bestFor, provider.freeTier, provider.notes, provider.baseUrl,
+            ...(provider.models || []),
+        ].join(" ").toLowerCase().includes(queryText));
+        return rankFreeApiProviders(filtered, endpointChecks, rankingTask);
+    }, [liveProviders, directoryQuery, endpointChecks, rankingTask]);
 
     const askScout = async () => {
         const request = String(prompt || "").trim().slice(0, 1800);
@@ -104,6 +125,58 @@ export default function ScoutPanel({ onAddProvider = () => {}, hasActiveModel = 
         }
     };
 
+
+    const refreshLiveDirectory = async () => {
+        setLiveDirectoryBusy(true);
+        setLiveDirectoryStatus("Requesting permission and refreshing the community directory…");
+        try {
+            await requestOriginAccess(DEFAULT_FREE_API_SOURCE);
+            const directory = await fetchFreeApiDirectory();
+            setLiveProviders(directory.providers || []);
+            setLiveDirectoryMeta({ version: directory.version, generated: directory.generated });
+            setEndpointChecks({});
+            setLiveDirectoryStatus("Loaded " + (directory.providers || []).length + " OpenAI-compatible provider records. Directory metadata is community-maintained and may be out of date.");
+        } catch (cause) {
+            setLiveDirectoryStatus(cause?.message || "Could not refresh the live directory.");
+        } finally {
+            setLiveDirectoryBusy(false);
+        }
+    };
+
+    const checkLiveProvider = async (provider) => {
+        setCheckingProviderId(provider.id);
+        try {
+            // This is an unauthenticated /models probe. Trust5 never sends a
+            // stored API key to a community-directory endpoint.
+            await requestOriginAccess(provider.baseUrl);
+            const result = await probeFreeApiEndpoint(provider);
+            setEndpointChecks((current) => ({ ...current, [provider.id]: result }));
+        } catch (cause) {
+            setEndpointChecks((current) => ({ ...current, [provider.id]: {
+                status: cause?.code === "PERMISSION_DENIED" ? "permission-denied" : "error",
+                message: String(cause?.message || cause).slice(0, 200),
+                latencyMs: null,
+                models: [],
+            } }));
+        } finally {
+            setCheckingProviderId("");
+        }
+    };
+
+    const addLiveProvider = async (provider) => {
+        const endpointCheck = endpointChecks[provider.id];
+        await addProvider({
+            id: provider.id,
+            name: provider.name,
+            baseUrl: provider.baseUrl,
+            model: provider.models?.[0] || "custom-model",
+            models: provider.models || [],
+            protocol: "openai-compatible",
+            requiresKey: endpointCheck?.status === "online" ? false : true,
+            tags: [],
+            keyUrl: provider.signupUrl,
+        });
+    };
     const addProvider = async (entry) => {
         try {
             await onAddProvider(entry);
@@ -171,6 +244,46 @@ export default function ScoutPanel({ onAddProvider = () => {}, hasActiveModel = 
                     ))}
                     {directoryEntries.length === 0 && <p className="trust5-scout-empty">No directory entries match that search.</p>}
                 </div>
+
+            <div className="trust5-scout-live-directory">
+                <div className="trust5-scout-catalog-heading">
+                    <div><h3>Live free LLM API directory · {liveProviders.length || "—"} providers</h3><p>Community-maintained metadata only. Refreshing imports no credentials. Endpoint checks send an unauthenticated GET to /models; Trust5 never sends stored keys to these directory endpoints.</p></div>
+                    <button type="button" className="secondary" onClick={refreshLiveDirectory} disabled={liveDirectoryBusy}>{liveDirectoryBusy ? "Refreshing…" : "Refresh live directory"}</button>
+                </div>
+                <div className="trust5-scout-live-controls">
+                    <label>Rank for task<select value={rankingTask} onChange={(event) => setRankingTask(event.target.value)}>{Object.entries(TASKS).map(([id, task]) => <option key={id} value={id}>{task.label}</option>)}</select></label>
+                    <span>{liveDirectoryMeta?.generated ? "Directory generated " + liveDirectoryMeta.generated : "Source: public community directory"}</span>
+                </div>
+                <p className="trust5-scout-live-status" role="status">{liveDirectoryStatus}</p>
+                <div className="trust5-scout-live-list">
+                    {liveRankedProviders.map((provider) => {
+                        const check = endpointChecks[provider.id];
+                        return <article className="trust5-scout-live-entry" key={provider.id}>
+                            <div className="trust5-scout-provider-head"><strong>{provider.name}</strong><span>{provider.ranking.score}/100 · {provider.ranking.confidence}</span></div>
+                            <p>{provider.bestFor || provider.freeTier || provider.notes || "No provider description supplied."}</p>
+                            {provider.freeTier && provider.bestFor && <small>{provider.freeTier}</small>}
+                            <small>{provider.baseUrl}</small>
+                            <div className="trust5-scout-live-meta">
+                                <span>{provider.category === "trial" ? "Trial credit" : "Ongoing free tier"} · {provider.freeType}</span>
+                                <span>{provider.verified ? "Directory marked verified " + (provider.lastVerified || "") : "Not marked verified"}</span>
+                                <span>Card: {provider.cardRequired === null ? "unknown" : provider.cardRequired ? "required" : "not required"} · Phone: {provider.phoneRequired === null ? "unknown" : provider.phoneRequired ? "required" : "not required"}</span>
+                                <span>Commercial use: {provider.commercialOk === null ? "check terms" : provider.commercialOk ? "listed as allowed" : "listed as restricted"}</span>
+                            </div>
+                            {provider.rateLimits && <small>Rate limits: {provider.rateLimits}</small>}
+                            {provider.models?.length > 0 && <small>Listed models: {provider.models.slice(0, 6).join(", ")}</small>}
+                            {check && <p className="trust5-scout-live-check" role="status">{check.status}{check.httpStatus ? " · HTTP " + check.httpStatus : ""}{check.latencyMs ? " · " + check.latencyMs + " ms" : ""}{check.models?.length ? " · " + check.models.length + " model(s)" : ""}{check.message ? " · " + check.message : ""}</p>}
+                            <div className="trust5-scout-provider-actions">
+                                {provider.signupUrl && <a href={provider.signupUrl} target="_blank" rel="noreferrer">Provider signup</a>}
+                                {provider.docsUrl && <a href={provider.docsUrl} target="_blank" rel="noreferrer">Documentation</a>}
+                                <button type="button" className="secondary" onClick={() => checkLiveProvider(provider)} disabled={checkingProviderId === provider.id}>{checkingProviderId === provider.id ? "Checking…" : "Check endpoint (no key)"}</button>
+                                <button type="button" onClick={() => addLiveProvider(provider)} disabled={addedIds.includes(provider.id)}>{addedIds.includes(provider.id) ? "Added to models" : "Add model profile"}</button>
+                            </div>
+                        </article>;
+                    })}
+                    {!liveRankedProviders.length && <p className="trust5-scout-empty">{liveProviders.length ? "No live directory providers match this search." : "Refresh the live directory to browse current LLM API candidates."}</p>}
+                </div>
+                <p className="trust5-scout-live-warning">A live endpoint check proves only that /models responded. It does not prove model quality, free-tier availability, commercial rights or provider trustworthiness. Review the official terms before adding credentials.</p>
+            </div>
             </div>
         </section>
     );

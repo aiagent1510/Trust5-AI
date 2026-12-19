@@ -282,3 +282,106 @@ export async function applyPairedCompanionUpdate() {
     const result = await request(baseUrl, token, "/v1/update/apply", { method: "POST", body: "{}" });
     return result.update || null;
 }
+
+// Agent-platform APIs: project history, external AG-UI adapters, diagnostics and
+// Windows DPAPI-backed secrets. These use the same paired loopback Companion.
+export async function listCompanionProjects() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/projects");
+    return Array.isArray(result.projects) ? result.projects : [];
+}
+export async function createCompanionProject(project) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/projects", { method: "POST", body: JSON.stringify(project) });
+    return result.project || null;
+}
+export async function getCompanionProject(projectId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId));
+    return result.project || null;
+}
+export async function updateCompanionProject(projectId, patch) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId), { method: "POST", body: JSON.stringify(patch) });
+    return result.project || null;
+}
+export async function addCompanionProjectEvent(projectId, event) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/projects/" + encodeURIComponent(projectId) + "/events", { method: "POST", body: JSON.stringify(event) });
+    return result.event || null;
+}
+export async function listCompanionAgentAdapters() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/agents/catalog");
+    return Array.isArray(result.agents) ? result.agents : [];
+}
+export async function runCompanionAgUiAgent(endpoint, input, options = {}) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const response = await fetch(normalizeBaseUrl(baseUrl) + "/v1/agents/ag-ui/run", {
+        method: "POST",
+        headers: { Accept: "text/event-stream", Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint, name: options.name || "External AG-UI agent", secretName: options.secretName || null, input }),
+        signal: options.signal,
+        cache: "no-store",
+    });
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "External agent returned HTTP " + response.status + ".");
+    }
+    const raw = await response.text();
+    if (raw.length > 2_000_000) throw new Error("External agent response exceeded the 2 MB limit.");
+    const events = [];
+    for (const block of raw.split(/\r?\n\r?\n/)) {
+        const data = block.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+        if (!data || data === "[DONE]") continue;
+        try { events.push(JSON.parse(data)); } catch (_) { throw new Error("External agent returned malformed AG-UI event data."); }
+    }
+    return { events, eventCount: events.length, finished: events.some((event) => event.type === "RUN_FINISHED"), failed: events.some((event) => event.type === "RUN_ERROR") };
+}
+export async function runCompanionDiagnostics() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/diagnostics/run", { method: "POST", body: "{}" });
+    return result.report || null;
+}
+export async function planCompanionRepairs(reportId) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/repairs/plan", { method: "POST", body: JSON.stringify({ reportId }) });
+    return Array.isArray(result.repairs) ? result.repairs : [];
+}
+export async function applyCompanionRepair(repairId, approved = false) {
+    if (approved !== true) throw new Error("A repair must be explicitly approved before it can run.");
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/repairs/" + encodeURIComponent(repairId) + "/apply", { method: "POST", body: JSON.stringify({ approved: true }) });
+}
+export async function listCompanionRecoveryJournal() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/recovery/journal");
+    return Array.isArray(result.events) ? result.events : [];
+}
+export async function getCompanionSecret(name) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    try {
+        const result = await request(baseUrl, token, "/v1/secrets/" + encodeURIComponent(name));
+        return result.value ?? null;
+    } catch (error) {
+        if (/HTTP 404|secret_not_found|not_found/i.test(error.message)) return null;
+        throw error;
+    }
+}
+export async function setCompanionSecret(name, value) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/secrets/" + encodeURIComponent(name), { method: "PUT", body: JSON.stringify({ value }) });
+}
+export async function deleteCompanionSecret(name) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/secrets/" + encodeURIComponent(name), { method: "DELETE" });
+}
+
+export async function dispatchPlannedDesktopAction(task, plan) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/actions", {
+        method: "POST",
+        body: JSON.stringify(plan),
+    });
+    return { paired: true, dispatched: true, taskId: task?.id || "", result: result.result || null };
+}

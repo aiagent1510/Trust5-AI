@@ -1,6 +1,6 @@
 {
     "name": "trust5-ai-assistant",
-    "version": "0.1.0",
+    "version": "0.1.4",
     "description": "Trust5 AI assistant for Chrome with local and online model support",
     "main": "index.js",
     "scripts": {

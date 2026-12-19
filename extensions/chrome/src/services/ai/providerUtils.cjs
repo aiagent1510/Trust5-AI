@@ -5,13 +5,26 @@
  */
 function classifyFailoverError(error) {
     const message = String(error?.message || error || "").toLowerCase();
-    const status = Number((message.match(/\b(\d{3})\b/) || [])[1] || 0);
-    if (status === 429 || status === 402) return { retry: true, reason: "rate limit or quota reached" };
-    if (status >= 500 && status <= 599) return { retry: true, reason: "provider service error" };
-    if (/resource_exhausted|quota|billing|rate.?limit|too many requests|capacity|overloaded|temporarily unavailable|failed to fetch|networkerror|could not connect|cannot reach ollama|timed? ?out|timeout/.test(message)) {
-        return { retry: true, reason: "provider unavailable or quota reached" };
+    const status = Number(error?.status || error?.statusCode || error?.response?.status || (message.match(/\b(\d{3})\b/) || [])[1] || 0);
+    if (status === 401 || status === 403 || /invalid api key|unauthorized|authentication failed|permission denied/.test(message)) {
+        return { retry: false, kind: "authentication", reason: "provider credentials or permissions were rejected" };
     }
-    return { retry: false, reason: "request rejected; check provider credentials, model and settings" };
+    if (status === 400 || status === 404 || status === 422 || /invalid model|unknown model|bad request|unsupported parameter|invalid request/.test(message)) {
+        return { retry: false, kind: "invalid-request", reason: "provider rejected the model or request parameters" };
+    }
+    if (status === 429 || status === 402 || /resource_exhausted|quota|billing|rate.?limit|too many requests|capacity/.test(message)) {
+        return { retry: true, kind: "rate-limit", reason: "provider rate limit or quota reached" };
+    }
+    if (status >= 500 && status <= 599 || /temporarily unavailable|overloaded|provider service error/.test(message)) {
+        return { retry: true, kind: "server-error", reason: "provider service is temporarily unavailable" };
+    }
+    if (/timed? ?out|timeout|deadline exceeded|etimedout/.test(message)) {
+        return { retry: true, kind: "timeout", reason: "provider request timed out" };
+    }
+    if (/failed to fetch|networkerror|could not connect|cannot reach ollama|econnrefused|ehostunreach|enotfound|network request failed/.test(message)) {
+        return { retry: true, kind: "connection", reason: "provider endpoint could not be reached" };
+    }
+    return { retry: false, kind: "unknown", reason: "request failed for an unclassified reason; inspect provider diagnostics" };
 }
 
 function cosineSimilarity(left, right) {

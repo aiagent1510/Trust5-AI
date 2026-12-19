@@ -6,12 +6,16 @@ import ActionMessage from "./ActionMessage";
 import Loader from "./Loader";
 import ChatBox from "./ChatBox";
 import "./ChatApp.css";
+
+const { getModelProfileDefaults } = modelProfileUtils;
 import CopilotDoneMessage from "./CopilotDoneMessage";
 import CopilotWaitMessage from "./CopilotWaitMessage";
 import { mapActionToTitle } from "../utils/actionResponseHandler";
 import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
+import { hasOriginAccess, requestCurrentTabSiteAccess } from "../services/work/sitePermissionClient";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import voiceUtils from "../services/voice/voiceUtils.cjs";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
@@ -39,9 +43,15 @@ const ChatApp = () => {
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
     const [activeTabId, setActiveTabId] = useState(null);
+    const [activeTabInfo, setActiveTabInfo] = useState(null);
+    const [siteAccessSupported, setSiteAccessSupported] = useState(false);
+    const [siteAccessGranted, setSiteAccessGranted] = useState(false);
+    const [siteAccessStatus, setSiteAccessStatus] = useState("");
+    const [siteAccessBusy, setSiteAccessBusy] = useState(false);
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeModelLabel, setActiveModelLabel] = useState("Loading model…");
+    const [activeProviderEndpoint, setActiveProviderEndpoint] = useState("");
     const messagesEndRef = useRef(null);
     const messagesRef = useRef([]);
     const activeTabIdRef = useRef(null);
@@ -56,6 +66,21 @@ const ChatApp = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     };
 
+    const grantCurrentSiteAccess = async () => {
+        if (!activeTabInfo) return;
+        setSiteAccessBusy(true);
+        setSiteAccessStatus("Waiting for Chrome permission…");
+        try {
+            const result = await requestCurrentTabSiteAccess(activeTabInfo);
+            setSiteAccessGranted(true);
+            setSiteAccessStatus("Granted for " + result.host);
+        } catch (error) {
+            setSiteAccessStatus(error?.message || "Site access was not granted.");
+        } finally {
+            setSiteAccessBusy(false);
+        }
+    };
+
     const openOptionsPage = () => {
         console.log("[ChatApp] Opening options page");
         chrome.runtime.openOptionsPage();
@@ -66,9 +91,17 @@ const ChatApp = () => {
             const settings = await getProviderSettings();
             await speakVoice(text, {
                 enabled: settings.voiceOutput,
+                voiceProvider: settings.voiceProvider || "browser",
+                voiceModelId: settings.voiceModelId || "browser-default",
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
+                openAiVoice: settings.openAiVoice,
+                openAiTtsModel: settings.openAiTtsModel,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
+                elevenLabsModel: settings.elevenLabsModel,
+                modelProfiles: settings.modelProfiles,
+                activeModelProfileId: settings.activeModelProfileId,
             });
         } catch (error) {
             console.warn("[Trust5] Speech output unavailable:", error);
@@ -92,7 +125,7 @@ const ChatApp = () => {
     useEffect(() => {
         const updateActiveTab = () => {
             chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
-                if (tabs && tabs[0] && tabs[0].id !== undefined) setActiveTabId(tabs[0].id);
+                if (tabs && tabs[0] && tabs[0].id !== undefined) { setActiveTabId(tabs[0].id); setActiveTabInfo(tabs[0]); }
             });
         };
         updateActiveTab();
@@ -117,10 +150,56 @@ const ChatApp = () => {
             }
             activeTabIdRef.current = activeInfo.tabId;
             setActiveTabId(activeInfo.tabId);
+            chrome.tabs.get(activeInfo.tabId, (tab) => { if (tab) setActiveTabInfo(tab); });
+        };
+        const tabUpdated = (tabId, changeInfo, tab) => {
+            if (tabId === activeTabIdRef.current && tab) setActiveTabInfo(tab);
         };
         chrome.tabs.onActivated.addListener(listener);
-        return () => chrome.tabs.onActivated.removeListener(listener);
+        chrome.tabs.onUpdated.addListener(tabUpdated);
+        return () => { chrome.tabs.onActivated.removeListener(listener); chrome.tabs.onUpdated.removeListener(tabUpdated); };
     }, []);
+
+    useEffect(() => {
+        let disposed = false;
+        const url = activeTabInfo?.url || "";
+        if (!/^https?:\/\//i.test(url)) {
+            setSiteAccessSupported(false);
+            setSiteAccessGranted(false);
+            setSiteAccessStatus("");
+            return () => { disposed = true; };
+        }
+        setSiteAccessSupported(true);
+        hasOriginAccess(url).then((granted) => {
+            if (!disposed) {
+                setSiteAccessGranted(Boolean(granted));
+                setSiteAccessStatus(granted ? "Site access enabled" : "");
+            }
+        }).catch((error) => {
+            if (!disposed) { setSiteAccessGranted(false); setSiteAccessStatus(error.message || "Could not check site access."); }
+        });
+        const onMessage = (message) => {
+            if (message?.type === "TRUST5_SITE_ACCESS_REVOKED") {
+                setSiteAccessGranted(false);
+                setSiteAccessStatus("Site access was revoked in Chrome.");
+            }
+        };
+        const onPermissionsAdded = () => {
+            hasOriginAccess(url).then((granted) => {
+                if (!disposed) {
+                    setSiteAccessGranted(Boolean(granted));
+                    setSiteAccessStatus(granted ? "Site access enabled" : "");
+                }
+            }).catch(() => {});
+        };
+        chrome.runtime.onMessage.addListener(onMessage);
+        chrome.permissions.onAdded.addListener(onPermissionsAdded);
+        return () => {
+            disposed = true;
+            chrome.runtime.onMessage.removeListener(onMessage);
+            chrome.permissions.onAdded.removeListener(onPermissionsAdded);
+        };
+    }, [activeTabInfo?.url]);
 
     useEffect(() => {
         let disposed = false;
@@ -130,7 +209,12 @@ const ChatApp = () => {
                 const model = settings.activeModelName || settings.model ||
                     settings.openaiModel || settings.anthropicModel || settings.geminiModel || "model not selected";
                 const profile = settings.activeModelProfileName;
-                if (!disposed) setActiveModelLabel(profile ? profile + " · " + model : settings.provider + " · " + model);
+                const activeProfile = (settings.modelProfiles || []).find((item) => item.id === settings.activeModelProfileId);
+                const endpoint = activeProfile?.baseUrl || settings.ollamaBaseUrl || settings.openaiBaseUrl || getModelProfileDefaults(settings.provider || activeProfile?.provider || "ollama").baseUrl || "";
+                if (!disposed) {
+                    setActiveModelLabel(profile ? profile + " · " + model : settings.provider + " · " + model);
+                    setActiveProviderEndpoint(endpoint);
+                }
             } catch (error) {
                 if (!disposed) setActiveModelLabel("Model settings unavailable");
                 console.warn("[Trust5] Could not read active model profile:", error);
@@ -537,6 +621,23 @@ const ChatApp = () => {
         setIsOperating(true);
         isOperatingRef.current = true;
 
+        try {
+            if (isAssistantMode && activeProviderEndpoint) {
+                // The send click is the user gesture for the provider's exact API origin.
+                await requestOriginAccess(activeProviderEndpoint);
+            } else if (!isAssistantMode && siteAccessSupported && !siteAccessGranted && activeTabInfo) {
+                await requestCurrentTabSiteAccess(activeTabInfo);
+                setSiteAccessGranted(true);
+                setSiteAccessStatus("Site access enabled");
+            }
+        } catch (error) {
+            const blocked = [...messagesRef.current, { type: "action", content: "Trust5 needs the relevant site permission before it can continue: " + (error?.message || "permission was not granted") }];
+            messagesRef.current = blocked;
+            setMessages(blocked);
+            setIsOperating(false);
+            isOperatingRef.current = false;
+            return;
+        }
         if (isAssistantMode) {
             await sendAssistantRequest(text, history, imageAttachment);
         } else {
@@ -633,21 +734,28 @@ const ChatApp = () => {
         <div
             className={`chat-app ${initializedChat ? "chat-initialized" : ""}`}
         >
-            <div className="options-button-container">
-                <div
-                    className="options-button"
-                    onClick={openOptionsPage}
-                    title={`Trust5 settings · ${activeModelLabel}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Open Trust5 settings"
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") openOptionsPage();
-                    }}
-                >
-                    <SettingsSvg />
+            <header className="trust5-chat-header">
+                <div className="trust5-chat-brand">
+                    <span className="trust5-chat-brand-mark" aria-hidden="true">T5</span>
+                    <span className="trust5-chat-brand-copy">
+                        <strong>Trust5</strong>
+                        <small title={activeModelLabel}>{activeModelLabel}</small>
+                    </span>
                 </div>
-            </div>
+                <div className="trust5-chat-header-actions">
+                    {siteAccessSupported && !siteAccessGranted && (
+                        <button type="button" className="trust5-site-access-trigger" onClick={grantCurrentSiteAccess} disabled={siteAccessBusy}
+                            title={siteAccessStatus || "Grant Trust5 access to this website"}>
+                            {siteAccessBusy ? "Requesting…" : "Allow this site"}
+                        </button>
+                    )}
+                    {siteAccessSupported && siteAccessGranted && <span className="trust5-site-access-granted" title={siteAccessStatus}>Site access on</span>}
+                    <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage}
+                        title="Open Trust5 settings" aria-label="Open Trust5 settings">
+                        <SettingsSvg />
+                    </button>
+                </div>
+            </header>
 
             {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired) && (
                 <div className="trust5-update-banner" role="status" aria-live="polite">
