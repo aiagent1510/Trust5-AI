@@ -33,11 +33,11 @@ try {
  if((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ExpectedSha256.ToUpperInvariant()){throw 'SHA-256 verification failed; installed files were not changed.'}
  Set-UpdateStatus 'verifying' 'Checking release archive.'
  $payload=Join-Path $stage 'payload'; Expand-Archive $zip $payload -Force
- $server=Get-ChildItem $payload -Filter 'server.js' -Recurse | Where-Object {$_.FullName -match '[\\/]src[\\/]server\.js$'} | Select-Object -First 1
- $manifest=Get-ChildItem $payload -Filter 'manifest.json' -Recurse | Select-Object -First 1
- if(-not $server -or -not $manifest){throw 'Release is missing Companion server or extension manifest.'}
- $companionSource=Split-Path -Parent (Split-Path -Parent $server.FullName); $extensionSource=Split-Path -Parent $manifest.FullName
- $manifestData=Get-Content $manifest.FullName -Raw | ConvertFrom-Json
+ $server=Join-Path $payload 'tools\trust5-companion\src\server.js'
+ $manifest=Join-Path $payload 'extensions\chrome\manifest.json'
+ if(-not (Test-Path $server) -or -not (Test-Path $manifest)){throw 'Release ZIP must contain tools/trust5-companion/src/server.js and extensions/chrome/manifest.json at its root.'}
+ $companionSource=Join-Path $payload 'tools\trust5-companion'; $extensionSource=Join-Path $payload 'extensions\chrome'
+ $manifestData=Get-Content $manifest -Raw | ConvertFrom-Json
  if(-not $manifestData.version){throw 'Extension manifest version is missing.'}
  $task=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
  if(-not $task){throw 'Companion scheduled task is not installed. Run install-startup.ps1 first.'}
