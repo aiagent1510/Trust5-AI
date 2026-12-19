@@ -13,7 +13,7 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { requestOriginAccess } from "../services/work/sitePermissionClient";
-import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, runCompanionDiagnostics, planCompanionRepairs, applyCompanionRepair, listCompanionRecoveryJournal } from "../services/work/companionClient";
+import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, runCompanionDiagnostics, planCompanionRepairs, applyCompanionRepair, listCompanionRecoveryJournal, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 import "./PlatformWorkspacePanel.css";
 
 const { buildGrowthSummary } = growthInsights;
@@ -128,6 +128,7 @@ export default function PlatformWorkspacePanel() {
     const runExternalAgent = () => run("Running external agent", async () => {
         if (!agentEndpoint.trim()) throw new Error("Enter the external agent HTTPS endpoint.");
         if (agentSecretName.trim() && !/^agent_[A-Za-z0-9_-]{1,48}$/.test(agentSecretName.trim())) throw new Error("Secret name must start with agent_ and contain only letters, numbers, underscores or hyphens.");
+        await requestOriginAccess(DEFAULT_COMPANION_URL);
         if (agentSecret.trim()) await setCompanionSecret(agentSecretName.trim(), agentSecret.trim());
         const input = { threadId: crypto.randomUUID(), runId: crypto.randomUUID(), messages: [{ id: crypto.randomUUID(), role: "user", content: "Reply with a short greeting and identify your agent runtime." }] };
         const result = await runCompanionAgUiAgent(agentEndpoint.trim(), input, { secretName: agentSecretName.trim() || null, name: agentName.trim() || "External AG-UI agent" });
@@ -136,13 +137,16 @@ export default function PlatformWorkspacePanel() {
         return result;
     });
     const runDiagnostics = () => run("Running Companion diagnostics", async () => {
+        await requestOriginAccess(DEFAULT_COMPANION_URL);
         const report = await runCompanionDiagnostics(); setDiagnosticReport(report); setRepairPlans([]); return report;
     });
     const planRecovery = () => run("Planning recovery", async () => {
         if (!diagnosticReport?.id) throw new Error("Run diagnostics first.");
+        await requestOriginAccess(DEFAULT_COMPANION_URL);
         const plans = await planCompanionRepairs(diagnosticReport.id); setRepairPlans(plans); return plans;
     });
     const applyRecovery = (repair) => run("Applying approved repair", async () => {
+        await requestOriginAccess(DEFAULT_COMPANION_URL);
         if (!window.confirm("Apply this repair? Trust5 will record the action and attempt rollback if it fails.")) return null;
         return applyCompanionRepair(repair.id, true);
     });
@@ -184,7 +188,7 @@ export default function PlatformWorkspacePanel() {
     });
     const discoverMcpTools = async (server) => {
         setBusy(true); setStatus("Connecting to " + server.name + "…");
-        try { const result = await listMcpTools({ ...server, token: mcpTokens[server.id] || "" }); setMcpResults((current) => ({ ...current, [server.id]: result.tools || result })); setStatus("MCP tools loaded for " + server.name + "."); }
+        try { await requestOriginAccess(server.url); const result = await listMcpTools({ ...server, token: mcpTokens[server.id] || "" }); setMcpResults((current) => ({ ...current, [server.id]: result.tools || result })); setStatus("MCP tools loaded for " + server.name + "."); }
         catch (error) { setStatus("MCP discovery failed: " + error.message); }
         finally { setBusy(false); }
     };
@@ -268,6 +272,6 @@ export default function PlatformWorkspacePanel() {
 
         {section === "recovery" && <section className="trust5-platform-card"><h3>Companion diagnostics and recovery</h3><p>Run read-only checks against the task store, paired network inventory and local system scanner. Any future repair action must be explicitly approved and is journalled.</p><div className="actions"><button onClick={runDiagnostics} disabled={busy}>Run diagnostics</button><button className="secondary" onClick={planRecovery} disabled={busy || !diagnosticReport?.id}>Plan repairs</button></div>{diagnosticReport && <div className="trust5-platform-list"><article><div><strong>Report · {diagnosticReport.status}</strong><small>{new Date(diagnosticReport.createdAt).toLocaleString()}</small></div></article>{(diagnosticReport.results || []).map((item) => <article key={item.checkId}><div><strong>{item.name} · {item.status}</strong><small>{item.detail?.detail || item.detail?.error || "Check completed."}</small></div></article>)}</div>}{repairPlans.map((repair) => <article key={repair.id}><div><strong>{repair.title}</strong><small>{repair.description} · Risk: {repair.risk}</small></div><button className="danger" onClick={() => applyRecovery(repair)} disabled={busy}>Approve and apply</button></article>)}<div className="trust5-platform-divider" /><h3>Recent recovery journal</h3>{recoveryEvents.map((event, index) => <article key={event.id || event.recordedAt || index}><div><strong>{event.type || "Recovery event"}</strong><small>{event.recordedAt || event.createdAt || ""}</small></div></article>)}{!recoveryEvents.length && <p className="empty">No recovery events recorded yet.</p>}</section>}
 
-        {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector(connectorName.trim(), connectorUrl.trim()); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", () => checkAndMarkConnector(item.id))}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
+        {section === "connectors" && <section className="trust5-platform-card"><h3>Connected services</h3><p>Save service endpoints you use with Trust5 and check whether they respond. This registry does not grant permissions or store credentials.</p><div className="trust5-platform-form"><label>Service name<input value={connectorName} onChange={(e) => setConnectorName(e.target.value)} placeholder="Local service" /></label><label>Service URL<input value={connectorUrl} onChange={(e) => setConnectorUrl(e.target.value)} placeholder="https://service.example" /></label><button onClick={() => run("Adding connector", async () => { if (!connectorName.trim()) throw new Error("Enter a service name."); const item = await addConnector(connectorName.trim(), connectorUrl.trim()); setConnectorName(""); setConnectorUrl(""); return item; })} disabled={busy}>Add service</button></div><div className="trust5-platform-list">{connectors.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.url} · {item.status || "not checked"}</small></div><div className="actions"><button className="secondary" onClick={() => run("Checking connector", async () => { await requestOriginAccess(item.url); return checkAndMarkConnector(item.id); })}>Check</button><button className="danger" onClick={() => run("Removing connector", () => removeConnector(item.id))}>Remove</button></div></article>)}</div></section>}
     </div>;
 }
