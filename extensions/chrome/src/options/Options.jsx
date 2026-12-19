@@ -14,7 +14,7 @@ import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
 import { summarizeChatHistory, getChatKeysOlderThan } from "../services/work/chatHistory.cjs";
 import { testCompanionConnection, stopAllCompanionTasks, getCompanionSecret, setCompanionSecret, deleteCompanionSecret, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
-import { requestCurrentTabSiteAccess } from "../services/work/sitePermissionClient";
+import { requestCurrentTabSiteAccess, requestOriginAccess } from "../services/work/sitePermissionClient";
 
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
 const { getProviderCapabilities, getProvidersByFamily, getKeyRequiredProviders } = providerCapabilities;
@@ -910,6 +910,24 @@ export default function Options() {
         catch (error) { setStatus("Could not remove prompt: " + error.message); }
     };
 
+    const grantProviderAccess = async (profile) => {
+        setBusy(true);
+        try {
+            const defaultsByProvider = {
+                anthropic: "https://api.anthropic.com",
+                gemini: "https://generativelanguage.googleapis.com"
+            };
+            const endpoint = profile.baseUrl || providerPresets[profile.provider]?.baseUrl || defaultsByProvider[profile.provider];
+            if (!endpoint) throw new Error("Set a provider URL before granting access.");
+            const result = await requestOriginAccess(endpoint);
+            setStatus("Chrome granted API access for " + result.originPattern + ". You can revoke it in Chrome extension site access.");
+        } catch (error) {
+            setStatus("Provider permission not granted: " + error.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const grantCurrentSiteAccess = async () => {
         setBusy(true);
         setSiteAccessStatus("Requesting Chrome permission for the active website…");
@@ -1169,7 +1187,7 @@ export default function Options() {
                     <div className="trust5-section-heading"><div><h2>AI provider</h2><p>Save as many model connections as you need, then select the one Trust5 should use.</p></div></div>
                     <div className="trust5-model-profiles">
                         {modelProfiles.map((profile) => <article className={`trust5-model-profile ${profile.id === activeProfileId ? "is-active" : ""}`} key={profile.id}>
-                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
+                            <header><label className="trust5-profile-choice"><input type="radio" name="active-model-profile" checked={profile.id === activeProfileId} onChange={() => selectModelProfile(profile)} /><span><strong>{profile.name || providerPresets[profile.provider]?.label || profile.provider}</strong><small>{profile.model || "Model not set"}</small></span></label><div className="trust5-inline"><button type="button" className="secondary" onClick={() => grantProviderAccess(profile)} disabled={busy}>Grant API access</button><button type="button" className="secondary" onClick={save} disabled={busy}>Save</button><button type="button" className="danger" onClick={() => removeModelProfile(profile.id)} aria-label={`Delete ${profile.name || profile.provider} connection`}>Delete</button></div></header>
                             <div className="trust5-profile-fields">
                                 <label>Connection name<input value={profile.name || ""} onChange={(e) => updateModelProfile(profile.id, { name: e.target.value })} placeholder="e.g. Work Ollama" /></label>
                                 <label>Provider<select value={profile.provider} onChange={(e) => { const p = e.target.value; const preset = providerPresets[p]; updateModelProfile(profile.id, { provider: p, name: preset.label, baseUrl: preset.baseUrl || "", model: preset.model || "", apiKey: "" }); }}>{Object.entries(providerPresets).map(([id, preset]) => <option key={id} value={id}>{preset.label}</option>)}</select></label>
