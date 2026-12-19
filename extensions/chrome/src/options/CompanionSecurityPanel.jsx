@@ -3,6 +3,7 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { DEFAULT_URL, dispatchPlannedDesktopAction } from "../services/work/companionClient";
 import { listWorkTasks } from "../services/work/workQueue";
+import { requestOriginAccess } from "../services/work/sitePermissionClient";
 import { planWorkTaskAction, confirmedPlanPayload } from "../services/work/workTaskPlanner";
 import { describeAction, describePlan } from "../services/work/desktopActionPlanner.cjs";
 import "./Options.css";
@@ -59,7 +60,12 @@ export default function CompanionSecurityPanel() {
     };
 
     const companionRequest = async (endpoint, method = "GET", payload = null) => {
+        // Start the default loopback permission prompt synchronously from the
+        // button handler, before the asynchronous settings lookup.
+        const defaultPermission = requestOriginAccess(DEFAULT_URL);
         const { baseUrl, token } = await getContext();
+        await defaultPermission;
+        if (new URL(baseUrl).origin !== new URL(DEFAULT_URL).origin) await requestOriginAccess(baseUrl);
         const response = await fetch(baseUrl + endpoint, {
             method,
             headers: {
