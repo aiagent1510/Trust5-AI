@@ -12,8 +12,11 @@ Trust5 remains the owner-facing app, policy layer, identity, memory and coordina
 | [Skyvern](https://github.com/Skyvern-AI/skyvern) | Vision-led browser automation, Playwright, workflows and structured extraction | Separate browser worker/API process | AGPL-3.0; legal review before bundling, modifying or distributing |
 | [OpenHands](https://github.com/OpenHands/OpenHands) | Sandboxed software engineering and pluggable local/remote backends | Coding specialist in isolated worktrees/VMs | MIT core; check subcomponents |
 | [Open Interpreter](https://github.com/OpenInterpreter/openinterpreter) | Local code and computer operations with approvals | Optional computer/terminal worker | Apache-2.0 project; check subprojects |
+| [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) | Local-first agent primitives, hardware-aware inference, persistent memory, scheduled agents, trace learning and efficiency/quality evaluations | Optional separate Python service; its local server exposes an OpenAI-compatible API | Apache-2.0; requires Python 3.11–3.13 in its current pyproject and has a substantial optional-dependency footprint |
 | [Browser Use Harness](https://github.com/browser-use/browser-harness) | Reuse a logged-in Chrome session for coding agents | Research a local browser bridge with visible takeover | MIT repository metadata; verify release/security posture |
 | [AG-UI](https://github.com/ag-ui-protocol/ag-ui) | Typed streaming events between agent backends and user interface | Preferred agent-to-UI protocol | MIT |
+| [OpenClaw](https://github.com/openclaw/openclaw) | Large community skill/plugin ecosystem and multi-channel agent integrations | Treat as an import source for reviewed skills, not as a trusted executable marketplace | MIT core; every imported skill still needs independent provenance and security review |
+| [Personal Jarvis](https://github.com/Robee99/PersonalJarvis) | Desktop orchestration across coding CLIs, browser, apps, voice and background agents | Study its workspace/task UX; avoid bundling another desktop shell | Apache-2.0; inspect third-party dependencies |
 | MCP / A2A | Tools/data connectivity and agent-to-agent delegation | Keep MCP for tools; evaluate A2A for remote specialists | Check each server/implementation independently |
 
 ## Adapter contract
