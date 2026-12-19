@@ -377,6 +377,11 @@ export async function deleteCompanionSecret(name) {
     return request(baseUrl, token, "/v1/secrets/" + encodeURIComponent(name), { method: "DELETE" });
 }
 
-export async function dispatchPlannedDesktopAction(action) {
-    return sendCompanionDesktopAction(action);
+export async function dispatchPlannedDesktopAction(task, plan) {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const result = await request(baseUrl, token, "/v1/desktop/actions", {
+        method: "POST",
+        body: JSON.stringify(plan),
+    });
+    return { paired: true, dispatched: true, taskId: task?.id || "", result: result.result || null };
 }
