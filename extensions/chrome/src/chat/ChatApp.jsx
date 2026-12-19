@@ -195,9 +195,8 @@ const ChatApp = () => {
                 return;
             }
             if (result?.status === "update_available") {
-                setTrust5UpdateAvailable(true);
                 setTrust5UpdateVersion(result.version || "");
-                setTrust5UpdateStatus("Update downloaded and ready to install.");
+                setTrust5UpdateStatus("Chrome found an update" + (result.version ? " (version " + result.version + ")" : "") + " and is preparing it. The restart button will appear when the download is ready.");
             } else if (result?.status === "no_update") {
                 setTrust5UpdateStatus("Trust5 is up to date.");
             } else if (result?.status === "throttled") {
