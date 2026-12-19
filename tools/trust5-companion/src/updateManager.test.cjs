@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createUpdateManager, compareVersions, buildUpdaterScript } = require("./updateManager");
+const { createUpdateManager, compareVersions, buildUpdaterScript, verifyChecksum } = require("./updateManager");
 
 const tag = "v1.0.1";
 const release = {
@@ -53,4 +53,12 @@ test("PowerShell updater validates package identity and contains rollback path",
     assert.match(script, /Start-ScheduledTask/);
     assert.match(script, /restoring previous files/);
     assert.match(script, /Wait-Process/);
+});
+
+test("update package checksum accepts the exact archive and rejects tampering", () => {
+    const archive = Buffer.from("verified Trust5 package");
+    const hash = require("node:crypto").createHash("sha256").update(archive).digest("hex");
+    assert.equal(verifyChecksum(archive, hash + "  trust5-windows-companion.zip\n"), true);
+    assert.throws(() => verifyChecksum(archive, "0".repeat(64) + "  trust5-windows-companion.zip"), { code: "UPDATE_CHECKSUM_FAILED" });
+    assert.throws(() => verifyChecksum(archive, "malformed checksum"), { code: "UPDATE_CHECKSUM_FAILED" });
 });

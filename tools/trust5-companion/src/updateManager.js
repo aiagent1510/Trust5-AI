@@ -20,6 +20,15 @@ function compareVersions(a, b) {
     return 0;
 }
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
+function verifyChecksum(zip, sums) {
+    const line = String(sums).split(/\r?\n/).find((entry) => entry.trim().endsWith("  " + ZIP_NAME));
+    const expected = line && /^([a-f0-9]{64})\s+/.exec(line)?.[1];
+    const actual = crypto.createHash("sha256").update(zip).digest("hex");
+    if (!expected || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) {
+        throw codedError("Trust5 update checksum verification failed; installed files were not changed.", "UPDATE_CHECKSUM_FAILED");
+    }
+    return true;
+}
 
 function createUpdateManager(options = {}) {
     const root = path.resolve(options.installRoot || path.join(__dirname, ".."));
@@ -70,12 +79,7 @@ function createUpdateManager(options = {}) {
         const zip = Buffer.from(await zipResponse.arrayBuffer());
         if (!zip.length || zip.length > 100 * 1024 * 1024) throw codedError("Trust5 update package has an invalid size.", "UPDATE_PACKAGE_INVALID");
         const sums = await sumsResponse.text();
-        const line = sums.split(/\r?\n/).find((entry) => entry.trim().endsWith("  " + ZIP_NAME));
-        const expected = line && /^([a-f0-9]{64})\s+/.exec(line)?.[1];
-        const actual = crypto.createHash("sha256").update(zip).digest("hex");
-        if (!expected || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) {
-            throw codedError("Trust5 update checksum verification failed; installed files were not changed.", "UPDATE_CHECKSUM_FAILED");
-        }
+        verifyChecksum(zip, sums);
         const temp = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-update-"));
         const zipPath = path.join(temp, ZIP_NAME);
         const scriptPath = path.join(temp, "apply-update.ps1");
@@ -110,7 +114,8 @@ function buildUpdaterScript({ root, temp, zipPath, version, pid }) {
         '    $manifest = Get-Content -LiteralPath (Join-Path $stage "package.json") -Raw | ConvertFrom-Json',
         '    if ($manifest.name -ne "trust5-windows-companion" -or $manifest.version -ne $expectedVersion) { throw "Update package identity or version did not match." }',
         '    if (-not (Test-Path -LiteralPath (Join-Path $stage "src\\server.js"))) { throw "Update package is incomplete." }',
-        "    Copy-Item -LiteralPath $root -Destination $backup -Recurse -Force",
+        "    New-Item -ItemType Directory -Path $backup | Out-Null",
+        '    Copy-Item -Path (Join-Path $root "*") -Destination $backup -Recurse -Force',
         "    Get-ChildItem -LiteralPath $root -Force | Remove-Item -Recurse -Force",
         '    Copy-Item -Path (Join-Path $stage "*") -Destination $root -Recurse -Force',
         "    Start-ScheduledTask -TaskName $taskName",
@@ -130,4 +135,4 @@ function buildUpdaterScript({ root, temp, zipPath, version, pid }) {
     ].join("\n");
 }
 
-module.exports = { createUpdateManager, compareVersions, buildUpdaterScript };
+module.exports = { createUpdateManager, compareVersions, buildUpdaterScript, verifyChecksum };
