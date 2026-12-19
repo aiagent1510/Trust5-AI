@@ -627,15 +627,35 @@ export default function Options() {
         setStatus("Saving securely…");
         try {
             const activeProfile = modelProfiles.find((profile) => profile.id === activeProfileId);
-            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
-            setSettings(settingsToSave);
-            await storageManager.setValue(C.Preferences, "modelProfiles", modelProfiles);
-            for (const [key, value] of Object.entries(settingsToSave)) {
-                await storageManager.setValue(C.Preferences, key, value);
-            }
             const pairingToken = (draftKeys.companion_token || keys.companion_token || "").trim();
             const saved = { ...keys };
             let usedLegacyKeyStorage = false;
+            const safeProfiles = [];
+            for (const profile of modelProfiles) {
+                const { apiKey: profileKey, ...safeProfile } = profile;
+                if (typeof profileKey === "string" && profileKey.trim()) {
+                    const keyName = apiKeyNameForProvider(profile.provider);
+                    if (keyName) {
+                        if (pairingToken) {
+                            await setCompanionSecret(keyName, profileKey.trim());
+                            await storageManager.removeValue(C.ApiKeys, keyName);
+                            saved[keyName] = true;
+                        } else {
+                            await storageManager.setValue(C.ApiKeys, keyName, profileKey.trim());
+                            saved[keyName] = profileKey.trim();
+                            usedLegacyKeyStorage = true;
+                        }
+                    }
+                }
+                safeProfiles.push(safeProfile);
+            }
+            const settingsToSave = { ...settings, ...(activeProfile ? { provider: activeProfile.provider } : {}), activeModelProfileId: activeProfileId, fallbackProviders: parseFallbackProviders(fallbackProviderText) };
+            setSettings(settingsToSave);
+            setModelProfiles(safeProfiles);
+            await storageManager.setValue(C.Preferences, "modelProfiles", safeProfiles);
+            for (const [key, value] of Object.entries(settingsToSave)) {
+                await storageManager.setValue(C.Preferences, key, value);
+            }
             for (const field of keyFields) {
                 const key = field.key;
                 if (key === "companion_token") continue;
