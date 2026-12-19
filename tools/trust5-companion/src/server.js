@@ -9,10 +9,10 @@ const networkScannerModule = require("./networkScanner");
 const systemInventoryModule = require("./systemInventory");
 const dpapiConfig = require("./dpapiConfig");
 const secretVaultModule = require("./secretVault");
-const agentAdapters = require("./agentAdapters");
-const recoveryEngineModule = require("./recoveryEngine");
-const recoveryJournalModule = require("./recoveryJournal");
-const projectStoreModule = require("./projectStore");
+const agentAdapters = require("./agentAdapters.cjs");
+const recoveryEngineModule = require("./recoveryEngine.cjs");
+const recoveryJournalModule = require("./recoveryJournal.cjs");
+const projectStoreModule = require("./projectStore.cjs");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
