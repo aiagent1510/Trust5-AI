@@ -117,8 +117,19 @@ if ([string]::IsNullOrWhiteSpace($token)) {
 # DPAPI CurrentUser encryption binds the pairing secret to this Windows user profile.
 $config = @{ schemaVersion = 2; token = $token; extensionId = $ExtensionId }
 $json = $config | ConvertTo-Json -Compress
-$secureString = ConvertTo-SecureString -String $json -AsPlainText -Force
-$protectedConfig = ConvertFrom-SecureString -SecureString $secureString
+$dpapiScript = Join-Path $sourceRoot "Dpapi-Config.ps1"
+if (-not (Test-Path $dpapiScript)) { throw "Trust5 DPAPI helper is missing: $dpapiScript" }
+$previousPayload = $env:TRUST5_DPAPI_PAYLOAD
+try {
+    $env:TRUST5_DPAPI_PAYLOAD = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+    $protectedConfig = & powershell.exe -NoLogo -NoProfile -NonInteractive -File $dpapiScript -Mode protect
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($protectedConfig -join ""))) {
+        throw "Windows DPAPI could not protect the Trust5 Companion configuration."
+    }
+    $protectedConfig = ($protectedConfig -join "").Trim()
+} finally {
+    $env:TRUST5_DPAPI_PAYLOAD = $previousPayload
+}
 $tempConfig = $secureConfigPath + ".tmp"
 [System.IO.File]::WriteAllText($tempConfig, $protectedConfig + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
 Move-Item -Path $tempConfig -Destination $secureConfigPath -Force
