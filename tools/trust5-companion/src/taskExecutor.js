@@ -15,15 +15,23 @@ function createTaskExecutor(options = {}) {
         try {
             const task = await store.claimNextActionTask();
             if (!task) return null;
-            try {
-                const result = await actions.execute(task.action);
-                await store.finishTask(task.id, result);
-                return { taskId: task.id, status: "completed", result };
-            } catch (error) {
-                const message = String(error && error.message ? error.message : "Desktop action failed.").slice(0, 1000);
-                await store.failTask(task.id, message);
-                return { taskId: task.id, status: "failed", error: message };
+            const steps = Array.isArray(task.actions) && task.actions.length ? task.actions : [task.action];
+            const results = [];
+            for (let index = 0; index < steps.length; index++) {
+                const step = steps[index];
+                try {
+                    const result = await actions.execute(step);
+                    results.push({ index, type: step.type, result });
+                } catch (error) {
+                    const base = String(error && error.message ? error.message : "Desktop action failed.").slice(0, 900);
+                    const message = steps.length > 1 ? "Step " + (index + 1) + " of " + steps.length + " (" + step.type + ") failed: " + base : base;
+                    await store.failTask(task.id, message.slice(0, 1000));
+                    return { taskId: task.id, status: "failed", error: message };
+                }
             }
+            const result = steps.length > 1 ? { steps: results } : results[0].result;
+            await store.finishTask(task.id, result);
+            return { taskId: task.id, status: "completed", result };
         } finally {
             busy = false;
         }

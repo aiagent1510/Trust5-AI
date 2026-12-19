@@ -34,6 +34,8 @@ const ACTIONS = {
     },
 };
 
+const MAX_PLAN_STEPS = 3;
+
 const APP_EXECUTABLES = {
     notepad: "notepad.exe",
     calculator: "calc.exe",
@@ -112,6 +114,18 @@ function validateAction(input, options = {}) {
     }
     if (definition.confirmation) action.confirmed = true;
     return action;
+}
+
+// Validate an ordered plan of 1 to MAX_PLAN_STEPS confirmed allowlisted
+// actions. Each step uses the same allowlist and confirmation rules.
+function validatePlan(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.steps)) {
+        throw validationError("A desktop action plan must be an object with a steps array.");
+    }
+    if (input.steps.length < 1 || input.steps.length > MAX_PLAN_STEPS) {
+        throw validationError("A desktop action plan needs 1 to " + MAX_PLAN_STEPS + " steps.");
+    }
+    return { steps: input.steps.map((step) => validateAction(step)) };
 }
 
 function defaultRunCommand(command, args, options = {}) {
@@ -222,8 +236,10 @@ module.exports = {
     ACTIONS,
     APP_EXECUTABLES,
     FOLDER_NAMES,
+    MAX_PLAN_STEPS,
     WINDOWS_WINDOW_SCRIPT,
     validateAction,
+    validatePlan,
     validateUrl,
     createDesktopActions,
 };

@@ -97,12 +97,15 @@ async function stopAll() {
     return stopped;
 }
 async function attachTaskAction(id, input) {
-    const action = require("./desktopActions").validateAction(input);
+    const desktopActions = require("./desktopActions");
+    const isPlan = input && typeof input === "object" && Array.isArray(input.steps);
+    const plan = isPlan ? desktopActions.validatePlan(input) : null;
+    const action = plan ? null : desktopActions.validateAction(input);
     const tasks = await readTasks();
     const index = tasks.findIndex((task) => task.id === id);
     if (index < 0) return null;
     const task = tasks[index];
-    if (task.action) {
+    if (task.action || (Array.isArray(task.actions) && task.actions.length)) {
         const error = new Error("This task already has a desktop action.");
         error.code = "CONFLICT";
         throw error;
@@ -115,17 +118,26 @@ async function attachTaskAction(id, input) {
     const now = Date.now();
     const updated = {
         ...task,
-        action,
+        ...(plan ? { actions: plan.steps } : { action }),
         updatedAt: now,
-        logs: [...(task.logs || []), { at: now, event: "action-attached", type: action.type }].slice(-100),
+        logs: [...(task.logs || []), {
+            at: now,
+            event: "action-attached",
+            type: plan ? "plan" : action.type,
+            ...(plan ? { steps: plan.steps.length } : {}),
+        }].slice(-100),
     };
     tasks[index] = updated;
     await writeTasks(tasks);
     return updated;
 }
+function hasAction(task) {
+    return Boolean((task.action && typeof task.action.type === "string") ||
+        (Array.isArray(task.actions) && task.actions.length && task.actions.every((step) => step && typeof step.type === "string")));
+}
 async function claimNextActionTask() {
     const tasks = await readTasks();
-    const candidates = tasks.filter((task) => task.status === "queued" && task.action && typeof task.action.type === "string" && (task.attempts || 0) < (task.maxAttempts || 2));
+    const candidates = tasks.filter((task) => task.status === "queued" && hasAction(task) && (task.attempts || 0) < (task.maxAttempts || 2));
     candidates.sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.createdAt || 0) - (b.createdAt || 0));
     const task = candidates[0];
     if (!task) return null;

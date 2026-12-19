@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { validateAction, createDesktopActions, ACTIONS } = require("./desktopActions");
+const { validateAction, validatePlan, createDesktopActions, ACTIONS, MAX_PLAN_STEPS } = require("./desktopActions");
 
 test("desktop actions reject unknown actions, shell text and missing confirmation", () => {
     assert.throws(() => validateAction({ type: "desktop.shell", command: "whoami", confirmed: true }), /Unsupported desktop action/);
@@ -19,6 +19,27 @@ test("desktop actions reject unknown actions, shell text and missing confirmatio
     const readOnly = validateAction({ type: "desktop.list_windows" });
     assert.equal(readOnly.type, "desktop.list_windows");
     assert.equal(Object.keys(ACTIONS).length, 6);
+});
+
+test("desktop action plans accept 1 to 3 confirmed allowlisted steps and reject anything else", () => {
+    const plan = validatePlan({ steps: [
+        { type: "desktop.open_app", app: "notepad", confirmed: true },
+        { type: "desktop.open_folder", folder: "documents", confirmed: true },
+        { type: "desktop.list_windows" },
+    ] });
+    assert.equal(plan.steps.length, 3);
+    assert.equal(plan.steps[2].type, "desktop.list_windows");
+    assert.equal(MAX_PLAN_STEPS, 3);
+    assert.throws(() => validatePlan(null), /steps array/);
+    assert.throws(() => validatePlan({ steps: [] }), /1 to 3 steps/);
+    assert.throws(() => validatePlan({ steps: [
+        { type: "desktop.lock_screen", confirmed: true },
+        { type: "desktop.lock_screen", confirmed: true },
+        { type: "desktop.lock_screen", confirmed: true },
+        { type: "desktop.lock_screen", confirmed: true },
+    ] }), /1 to 3 steps/);
+    assert.throws(() => validatePlan({ steps: [{ type: "desktop.open_app", app: "notepad" }] }), /explicit user confirmation/);
+    assert.throws(() => validatePlan({ steps: [{ type: "desktop.shell", command: "calc", confirmed: true }] }), /Unsupported desktop action/);
 });
 
 test("desktop action runner uses only fixed commands and records a bounded audit log", async () => {

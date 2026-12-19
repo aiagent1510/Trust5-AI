@@ -10,7 +10,7 @@ function memoryStore(initialTasks = []) {
     return {
         tasks: () => tasks,
         claimNextActionTask: async () => {
-            const next = tasks.find((task) => task.status === "queued" && task.action);
+            const next = tasks.find((task) => task.status === "queued" && (task.action || (Array.isArray(task.actions) && task.actions.length)));
             if (!next) return null;
             const running = { ...next, status: "running", attempts: next.attempts + 1 };
             tasks = tasks.map((task) => task.id === next.id ? running : task);
@@ -58,6 +58,57 @@ test("task executor records action failures without crashing the queue", async (
     assert.equal(outcome.status, "failed");
     assert.equal(store.tasks()[0].status, "failed");
     assert.equal(store.tasks()[0].lastError, "window not found");
+});
+
+test("task executor runs a multi-step plan in order and stops at the first failure", async () => {
+    const store = memoryStore([
+        {
+            id: "work_plan_ok",
+            status: "queued",
+            attempts: 0,
+            actions: [
+                { type: "desktop.open_app", app: "notepad", confirmed: true },
+                { type: "desktop.open_folder", folder: "downloads", confirmed: true },
+            ],
+        },
+    ]);
+    const called = [];
+    const executor = createTaskExecutor({
+        store,
+        actions: { execute: async (action) => { called.push(action.type); return { ok: true }; } },
+    });
+    const outcome = await executor.runOnce();
+    assert.equal(outcome.status, "completed");
+    assert.deepEqual(called, ["desktop.open_app", "desktop.open_folder"]);
+    assert.equal(store.tasks()[0].result.steps.length, 2);
+    assert.equal(store.tasks()[0].result.steps[1].type, "desktop.open_folder");
+
+    const failingStore = memoryStore([
+        {
+            id: "work_plan_fail",
+            status: "queued",
+            attempts: 0,
+            actions: [
+                { type: "desktop.open_app", app: "notepad", confirmed: true },
+                { type: "desktop.focus_window", pid: 99, confirmed: true },
+                { type: "desktop.lock_screen", confirmed: true },
+            ],
+        },
+    ]);
+    const failCalls = [];
+    const failing = createTaskExecutor({
+        store: failingStore,
+        actions: { execute: async (action) => {
+            failCalls.push(action.type);
+            if (action.type === "desktop.focus_window") throw new Error("No matching window was found.");
+            return { ok: true };
+        } },
+    });
+    const failed = await failing.runOnce();
+    assert.equal(failed.status, "failed");
+    assert.equal(failingStore.tasks()[0].status, "failed");
+    assert.match(failingStore.tasks()[0].lastError, /^Step 2 of 3 \(desktop\.focus_window\) failed: No matching window was found\.$/);
+    assert.deepEqual(failCalls, ["desktop.open_app", "desktop.focus_window"]);
 });
 
 test("store claims action tasks in priority order and stores bounded results", async () => {
