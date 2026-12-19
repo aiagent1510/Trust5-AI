@@ -15,7 +15,9 @@ function defaultVaultPath() {
   return path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "secrets.dpapi");
 }
 function validateName(name) {
-  if (typeof name !== "string" || !SECRET_NAME_RE.test(name) || (!ALLOWED_SECRET_NAMES.has(name) && !/^profile_[A-Za-z0-9_-]{1,100}$/.test(name))) {
+  const validStaticName = typeof name === "string" && SECRET_NAME_RE.test(name) && ALLOWED_SECRET_NAMES.has(name);
+  const validProfileName = typeof name === "string" && /^profile_[A-Za-z0-9_-]{1,100}$/.test(name);
+  if (!validStaticName && !validProfileName) {
     const error = new Error("Unsupported secret name.");
     error.code = "VALIDATION_ERROR";
     throw error;
