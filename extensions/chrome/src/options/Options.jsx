@@ -1072,7 +1072,8 @@ export default function Options() {
             let key = null;
             try { key = await getCompanionSecret(keyName); } catch (_) { /* use a legacy local credential if the Companion is offline */ }
             if (!key) key = await storageManager.getValue(C.ApiKeys, keyName);
-            await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
+            const played = await speakVoice("Hello, this is TrustFive. Your voice connection is working.", { ...voiceSettings, [keyName]: key, enabled: true });
+            if (!played) throw new Error("Speech playback was unavailable or was cancelled.");
             setVoiceTestStatus("Voice test completed.");
         } catch (error) { setVoiceTestStatus("Voice test failed: " + error.message); }
         finally { setBusy(false); }
