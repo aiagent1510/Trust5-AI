@@ -63,8 +63,8 @@ function createUpdateManager(options = {}) {
         const latest = await fetchLatest();
         if (compareVersions(latest.version, currentVersion) <= 0) return { updateAvailable: false, currentVersion, latestVersion: latest.version };
         const [zipResponse, sumsResponse] = await Promise.all([
-            fetchImpl(latest.zipUrl, { redirect: "error", signal: AbortSignal.timeout(60000) }),
-            fetchImpl(latest.checksumUrl, { redirect: "error", signal: AbortSignal.timeout(15000) })
+            fetchImpl(latest.zipUrl, { signal: AbortSignal.timeout(60000) }),
+            fetchImpl(latest.checksumUrl, { signal: AbortSignal.timeout(15000) })
         ]);
         if (!zipResponse.ok || !sumsResponse.ok) throw codedError("Could not download the Trust5 update package and checksum.", "UPDATE_DOWNLOAD_FAILED");
         const zip = Buffer.from(await zipResponse.arrayBuffer());
