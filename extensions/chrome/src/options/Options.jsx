@@ -56,7 +56,7 @@ const defaults = {
 
 const providerPresets = {
     ollama: { label: "Ollama · local", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e4b" },
-    lmstudio: { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
+    "lm-studio": { label: "LM Studio · local", baseUrl: "http://127.0.0.1:1234/v1", model: "" },
     openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
     anthropic: { label: "Anthropic Claude", model: "claude-3-7-sonnet-20250219" },
     gemini: { label: "Google Gemini", model: "gemini-2.5-flash" },
@@ -79,7 +79,7 @@ const compatibleEndpointDefaults = Object.fromEntries(Object.entries(providerPre
 defaults.compatibleEndpoints = compatibleEndpointDefaults;
 const fallbackProviderNames = Object.keys(providerPresets);
 const cloudKeyRequiredProviders = new Set(getKeyRequiredProviders());
-const compatibleProviderNames = new Set(getProvidersByFamily("openai-compatible").filter((provider) => provider !== "lmstudio"));
+const compatibleProviderNames = new Set(getProvidersByFamily("openai-compatible").filter((provider) => provider !== "lm-studio"));
 const parseFallbackProviders = (value) => [...new Set(String(value || "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => fallbackProviderNames.includes(item)))];
 const localDateTimeValue = (date) => { const d = new Date(date); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
@@ -203,7 +203,9 @@ export default function Options() {
                 Object.keys(defaults).forEach((key) => {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
+                loaded.provider = loaded.provider === "lmstudio" ? "lm-studio" : loaded.provider;
                 loaded.compatibleEndpoints = { ...compatibleEndpointDefaults, ...(prefs.compatibleEndpoints || {}) };
+                if (loaded.compatibleEndpoints.lmstudio && !loaded.compatibleEndpoints["lm-studio"]) loaded.compatibleEndpoints["lm-studio"] = loaded.compatibleEndpoints.lmstudio;
                 if (loaded.compatibleEndpoints[loaded.provider]) {
                     loaded.openaiBaseUrl = loaded.compatibleEndpoints[loaded.provider].baseUrl || loaded.openaiBaseUrl;
                     loaded.openaiModel = loaded.compatibleEndpoints[loaded.provider].model ?? loaded.openaiModel;
@@ -230,7 +232,7 @@ export default function Options() {
                     }
                 }
                 const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
-                const rawProfiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                const rawProfiles = Array.isArray(storedProfiles) ? storedProfiles.map((profile) => profile?.provider === "lmstudio" ? { ...profile, provider: "lm-studio" } : profile).filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
                 let profileSecretsMigrated = false;
                 const profiles = [];
                 for (const profile of rawProfiles) {
@@ -270,7 +272,7 @@ export default function Options() {
                     const provider = loaded.provider;
                     const endpoint = ["ollama"].includes(provider) ? loaded.ollamaBaseUrl : provider === "zai" ? loaded.zaiBaseUrl : loaded.compatibleEndpoints?.[provider]?.baseUrl || loaded.openaiBaseUrl;
                     const model = provider === "ollama" ? loaded.model : provider === "zai" ? loaded.zaiModel : provider === "anthropic" ? loaded.anthropicModel : provider === "gemini" ? loaded.geminiModel : loaded.compatibleEndpoints?.[provider]?.model || loaded.openaiModel;
-                    const keyName = ["openai-compatible", "lmstudio"].includes(provider) ? "openai_compatible" : provider;
+                    const keyName = ["openai-compatible", "lm-studio"].includes(provider) ? "openai_compatible" : provider;
                     const migrated = [{ id: crypto.randomUUID(), provider, name: providerPresets[provider]?.label || provider, baseUrl: endpoint || providerPresets[provider]?.baseUrl || "", model: model || "", apiKey: saved[keyName] || "" }];
                     setModelProfiles(migrated);
                     setActiveProfileId(migrated[0].id);
@@ -572,7 +574,7 @@ export default function Options() {
     const refreshProfileModels = async (profile) => {
         setProfileStatus((current) => ({ ...current, [profile.id]: "Checking " + (providerPresets[profile.provider]?.label || profile.provider) + "…" }));
         const candidates = [profile.baseUrl].filter(Boolean);
-        if (["ollama", "lmstudio", "openai-compatible"].includes(profile.provider)) {
+        if (["ollama", "lm-studio", "openai-compatible"].includes(profile.provider)) {
             try {
                 const configured = new URL(profile.baseUrl || (profile.provider === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1"));
                 if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(configured.hostname)) {
@@ -620,7 +622,7 @@ export default function Options() {
         setModels([]);
     };
 
-    const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lmstudio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", lmstudio: "openai_compatible" })[settings.provider] : settings.provider;
+    const activeApiKeyName = ["openai", "zai", "anthropic", "gemini", "openai-compatible", "lm-studio"].includes(settings.provider) ? ({ openai: "openai", zai: "zai", anthropic: "anthropic", gemini: "gemini", "openai-compatible": "openai_compatible", "lm-studio": "openai_compatible" })[settings.provider] : settings.provider;
     const keyForSelectedProvider = () => draftKeys[activeApiKeyName]?.trim() || (typeof keys[activeApiKeyName] === "string" ? keys[activeApiKeyName] : "");
     const save = async () => {
         setBusy(true);
@@ -1018,7 +1020,7 @@ export default function Options() {
             const activateDetectedLocalProfile = async (provider, baseUrl, model) => {
                 const existing = modelProfiles.find((profile) => profile.id === activeProfileId && profile.provider === provider) || modelProfiles.find((profile) => profile.provider === provider);
                 const preset = providerPresets[provider];
-                const keyName = provider === "lmstudio" ? "openai_compatible" : provider;
+                const keyName = provider === "lm-studio" ? "openai_compatible" : provider;
                 const profile = { ...(existing || {}), id: existing?.id || crypto.randomUUID(), provider, name: existing?.name || preset.label, baseUrl, model, apiKey: existing?.apiKey || keys[keyName] || "" };
                 setModelProfiles((current) => existing ? current.map((item) => item.id === existing.id ? profile : item) : [...current, profile]);
                 await selectModelProfile(profile);
@@ -1037,8 +1039,8 @@ export default function Options() {
                 setLocalScanStatus("Ollama found at " + detectedOllama.baseUrl + " · " + ollamaModels.length + " model(s). Selected " + selectedModel + ". Click Save settings to keep this configuration.");
             } else if (studioModels.length) {
                 const endpoint = detectedStudio.baseUrl;
-                await activateDetectedLocalProfile("lmstudio", endpoint, studioModels[0].name);
-                setSettings((current) => ({ ...current, provider: "lmstudio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, lmstudio: { baseUrl: endpoint, model: studioModels[0].name } } }));
+                await activateDetectedLocalProfile("lm-studio", endpoint, studioModels[0].name);
+                setSettings((current) => ({ ...current, provider: "lm-studio", openaiBaseUrl: endpoint, openaiModel: studioModels[0].name, compatibleEndpoints: { ...current.compatibleEndpoints, "lm-studio": { baseUrl: endpoint, model: studioModels[0].name } } }));
                 setModels(studioModels);
                 setLocalScanStatus("LM Studio found at " + endpoint + " · " + studioModels.length + " model(s). Selected " + studioModels[0].name + ". Click Save settings to keep this configuration.");
             } else {
@@ -1091,7 +1093,7 @@ export default function Options() {
             { label: "Memory privacy", ok: true, detail: settings.memoryEnabled ? "Saved notes can be sent with matching prompts" : "Saved notes are not included in prompts" },
             { label: "Voice setup", ok: settings.voiceProvider === "browser" || (settings.voiceProvider === "elevenlabs" ? Boolean(keys.elevenlabs || draftKeys.elevenlabs) && Boolean(settings.elevenLabsVoiceId.trim()) : Boolean(keys.openai || draftKeys.openai)), detail: settings.voiceProvider === "browser" ? "Built-in browser voice selected" : settings.voiceProvider === "elevenlabs" ? "ElevenLabs key and voice ID are required" : "OpenAI API key is required for TTS" },
         ];
-        if (["ollama", "lmstudio"].includes(provider)) {
+        if (["ollama", "lm-studio"].includes(provider)) {
             try {
                 const found = provider === "ollama" ? await listOllamaModels(settings.ollamaBaseUrl) : await listProviderModels({ id: "active-local", name: "Active local model", provider: "lm-studio", model: settings.openaiModel, baseUrl: settings.openaiBaseUrl });
                 results.push({ label: "Local model server", ok: found.length > 0, detail: found.length ? found.length + " model(s) detected" : "Server answered but no models were listed" });
@@ -1149,7 +1151,7 @@ export default function Options() {
                                 </>}
                                 <label>Model ID<input value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })} placeholder="Choose a model or enter its ID" />{profileModels[profile.id]?.length > 0 && <select aria-label={`Available models for ${profile.name || profile.provider}`} value={profile.model || ""} onChange={(e) => updateModelProfile(profile.id, { model: e.target.value })}>{profileModels[profile.id].map((item) => <option key={item.name} value={item.name}>{item.name}{item.parameterSize ? " · " + item.parameterSize : ""}{item.isFree ? " · free" : ""}</option>)}</select>}</label>
                                 {(() => { const caps = getProviderCapabilities(profile.provider); return caps && <small className="trust5-provider-capabilities">Trust5 adapter: {profile.protocol === "responses" ? "OpenAI Responses" : caps.protocol}; model list: {caps.models}; auth {caps.auth}; streaming {caps.streaming ? "yes" : "no"}; image support depends on the selected model.{caps.tools && profile.protocol !== "responses" ? " Compatible MCP tool-call format is supported; calls still require your approval." : ""}</small>; })()}
-                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lmstudio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={(keys[apiKeyNameForProvider(profile.provider)] || profile.apiKey) ? "Saved in Trust5 secure storage · enter to replace" : "Paste API key"} /></label>}
+                                {(cloudKeyRequiredProviders.has(profile.provider) || profile.provider === "openai-compatible" || profile.provider === "lm-studio" || profile.provider === "ovhcloud") && <label>API key{profile.provider === "lmstudio" || profile.provider === "openai-compatible" || profile.provider === "ovhcloud" ? " (optional)" : ""}<input type="password" autoComplete="off" value={profile.apiKey || ""} onChange={(e) => updateModelProfile(profile.id, { apiKey: e.target.value })} placeholder={(keys[apiKeyNameForProvider(profile.provider)] || profile.apiKey) ? "Saved in Trust5 secure storage · enter to replace" : "Paste API key"} /></label>}
                             </div>
                             <div className="trust5-profile-actions">{(profile.provider === "ollama" || compatibleProviderNames.has(profile.provider) || profile.provider === "lmstudio") && <button type="button" className="secondary" onClick={() => refreshProfileModels(profile)} disabled={busy}>Refresh models</button>}{compatibleProviderNames.has(profile.provider) && <><button type="button" className="secondary" onClick={() => scanOpenApiSpec(profile)} disabled={busy || !profile.openApiSpecUrl?.trim()}>Scan API spec</button><button type="button" className="secondary" onClick={() => discoverGitHubSpecs(profile)} disabled={busy || !profile.githubRepoUrl?.trim()}>Discover GitHub spec</button></>}<button type="button" className="secondary" onClick={() => testModelProfile(profile)} disabled={busy || !profile.model?.trim()}>Test connection</button>{profile.provider === "ollama" && <button type="button" className="danger" onClick={() => uninstallOllamaModel(profile)} disabled={busy || !profile.model?.trim()}>Uninstall model</button>}<span role="status">{profileStatus[profile.id] || (profile.provider === "ollama" ? "Local Ollama connection" : profile.provider === "lmstudio" ? "Local LM Studio connection" : "Credentials stored in Windows DPAPI vault when Companion is paired")}</span></div>
                             {githubCandidates[profile.id] && <div className="trust5-discovery-result" role="status"><strong>Public GitHub repository reviewed: {githubCandidates[profile.id].repoUrl}</strong><span>License: {githubCandidates[profile.id].license} · Last pushed: {githubCandidates[profile.id].updatedAt}</span>{githubCandidates[profile.id].candidates.length ? githubCandidates[profile.id].candidates.map((candidate) => <button key={candidate.downloadUrl} type="button" className="secondary" onClick={() => chooseGitHubSpec(profile, candidate)}>Select spec: {candidate.path}</button>) : <span>No recognized root-level OpenAPI JSON files. Nested repositories are not crawled.</span>}</div>}
