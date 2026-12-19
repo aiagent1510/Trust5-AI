@@ -40,3 +40,30 @@
 .trust5-growth-stats strong{color:#b85f2b;font-size:22px;line-height:1}
 .trust5-growth-stats small{color:#7b858e;font-size:10px}
 @media(max-width:700px){.trust5-platform-intro{flex-direction:column}.trust5-platform-form,.trust5-platform-grid{grid-template-columns:1fr}.trust5-growth-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.trust5-platform-list article{flex-direction:column}.trust5-platform-list .actions{align-self:flex-start}}
+
+/* Match the main Trust5 charcoal/orange settings surfaces. */
+.trust5-platform-intro { border-color:#34485b; background:linear-gradient(135deg,#172432,#1b2b3a); }
+.trust5-platform-intro h2 { color:#f4f7fa; }
+.trust5-platform-intro p,.trust5-platform-card>p { color:#9eacba; }
+.trust5-platform-tabs { border-color:#34485b; background:#111e2a; }
+.trust5-platform-tabs button { color:#aebbc7; }
+.trust5-platform-tabs button:hover { background:#1d2e3e; color:#fff; }
+.trust5-platform-tabs button.active { border-color:#9d5c37; background:rgba(233,130,69,.12); color:#ffb27e; box-shadow:none; }
+.trust5-platform-status { color:#ffb27e; }
+.trust5-platform-card { border-color:#34485b; background:#172432; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+.trust5-platform-card h3,.trust5-platform-list article strong { color:#f1f5f8; }
+.trust5-platform-card label { color:#c5d0da; }
+.trust5-platform-card input,.trust5-platform-card textarea,.trust5-platform-card select { border-color:#3a4f63; background:#101c28; color:#edf2f7; }
+.trust5-platform-card input::placeholder,.trust5-platform-card textarea::placeholder { color:#8292a2; }
+.trust5-platform-list article { border-color:#34485b; background:#142230; }
+.trust5-platform-list article small,.trust5-platform-card .empty { color:#9eacba; }
+.trust5-platform-card button.secondary { border-color:#3a4e62; background:#1b2a38; color:#c6d1dc; }
+.trust5-platform-card button.secondary:hover:not(:disabled) { background:#26394b; color:#fff; }
+.trust5-platform-card button.danger { border-color:#754044; background:#3a2224; color:#ffc1b8; }
+.trust5-platform-card button.danger:hover:not(:disabled) { background:#4a292c; }
+.trust5-platform-divider { background:#34485b; }
+.trust5-platform-result { border-color:#34485b; background:#101c28; color:#dce5ed; }
+.trust5-platform-card a { color:#ffad79; }
+.trust5-growth-stats>div { border-color:#34485b; background:#142230; }
+.trust5-growth-stats strong { color:#f49a60; }
+.trust5-growth-stats small { color:#9eacba; }
