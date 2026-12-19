@@ -13,6 +13,10 @@ The updater replaces the same stable Companion and Chrome extension folders used
 ## Authenticated local endpoints
 
 - `GET /v1/system/scan`: read-only local CPU, memory, OS, uptime and network-interface inventory.
+- `GET /v1/secrets`: list names of secrets stored in the Windows DPAPI vault (never returns values).
+- `GET /v1/secrets/:name`: retrieve one allowlisted provider, profile or MCP credential for the paired extension.
+- `PUT /v1/secrets/:name`: store or replace one allowlisted credential in the DPAPI vault.
+- `DELETE /v1/secrets/:name`: remove one allowlisted credential from the DPAPI vault.
 - `GET /v1/updates/check?channel=stable|beta`: stable/beta release check.
 - `GET /v1/updates/status`: last updater state.
 - `POST /v1/updates/install?channel=stable|beta`: starts the Windows updater after checking for an available release.
@@ -21,7 +25,7 @@ The updater replaces the same stable Companion and Chrome extension folders used
 - `DELETE /v1/network/hosts/:alias`: unpair a host.
 - `POST /v1/network/scan`: scan only paired aliases.
 
-The Companion remains bound to loopback. The updater requires the Trust5 Windows Companion scheduled task to be installed and running. It downloads into staging, verifies SHA-256 and the detached Ed25519 publisher signature using the pinned `release-public-key.pem`, then backs up the Companion and unpacked extension, replaces files, restarts the task, and checks `/v1/health`; failure attempts rollback. Custom update feeds must provide both `packageUrl` and `signatureUrl` over HTTPS.
+The Companion remains bound to loopback. Provider keys, per-profile credentials and MCP bearer tokens are encrypted at rest in `%LOCALAPPDATA%\\Trust5\\secrets.dpapi` with DPAPI CurrentUser. Secret routes require the paired bearer token and only accept fixed provider names, MCP token maps or namespaced profile credentials. The updater requires the Trust5 Windows Companion scheduled task to be installed and running. It downloads into staging, verifies SHA-256 and the detached Ed25519 publisher signature using the pinned `release-public-key.pem`, then backs up the Companion and unpacked extension, replaces files, restarts the task, and checks `/v1/health`; failure attempts rollback. Custom update feeds must provide both `packageUrl` and `signatureUrl` over HTTPS.
 
 The release workflow signs tagged ZIPs with Ed25519 and publishes a detached `.sig` asset. It ignores unsigned releases. The private signing key must be stored as the GitHub Actions secret `TRUST5_RELEASE_PRIVATE_KEY`; never commit it. The first signed release must be installed manually so existing installations receive the signature verifier and pinned public key.
 
