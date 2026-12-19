@@ -1,43 +1,74 @@
+"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const directory = require("../src/services/ai/freeApiDirectory.cjs");
-const scout = require("../src/services/ai/scoutUtils.cjs");
 
-test("ported Free API Directory has 50+ unique, complete entries", () => {
-    const entries = directory.FREE_API_DIRECTORY;
-    assert.ok(entries.length >= 50);
-    assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length);
-    for (const entry of entries) {
-        assert.ok(entry.id && entry.name && entry.category && entry.api && entry.freeWhat);
-        assert.ok(Array.isArray(entry.tags));
-        assert.match(entry.api, /^https?:\/\//);
-        if (entry.signupUrl) assert.match(entry.signupUrl, /^https?:\/\//);
-    }
+const fixture = {
+    version: "2.0.0",
+    generated: "2026-12-11",
+    providers: [
+        { slug: "groq", name: "Groq", is_text_llm: true, openai_compatible: true, openai_base_url: "https://api.groq.com/openai/v1/", signup_url: "https://console.groq.com/keys", docs_url: "https://console.groq.com/docs", category: "ongoing", verified: true, last_verified: "2026-12-10", models_free: ["llama-3.3-70b"] },
+        { slug: "retired", name: "Retired", is_text_llm: true, openai_compatible: true, openai_base_url: "https://retired.example/v1", signup_url: "https://retired.example", verified: true, status: "retired" },
+        { slug: "native-only", name: "Native", is_text_llm: true, openai_compatible: false, openai_base_url: "https://native.example/v1", signup_url: "https://native.example" },
+        { slug: "bad-url", name: "Bad", is_text_llm: true, openai_compatible: true, openai_base_url: "http://127.0.0.1:1234/v1", signup_url: "https://bad.example" },
+        { slug: "github-models", name: "Retired GitHub Models", is_text_llm: true, openai_compatible: true, openai_base_url: "https://models.github.ai/inference", signup_url: "https://github.com", verified: true },
+    ],
+};
+
+test("normalizes only HTTPS OpenAI-compatible text providers and filters retired IDs", () => {
+    const result = directory.normalizeFreeApiDirectory(fixture);
+    assert.equal(result.generated, "2026-12-11");
+    assert.equal(result.providers.length, 1);
+    assert.equal(result.providers[0].id, "groq");
+    assert.equal(result.providers[0].baseUrl, "https://api.groq.com/openai/v1");
+    assert.deepEqual(result.providers[0].models, ["llama-3.3-70b"]);
 });
 
-test("directory search AND-matches terms and ranks keyless candidates first", () => {
-    const hits = directory.searchDirectory("weather keyless");
-    assert.ok(hits.length > 0);
-    assert.ok(hits.every((entry) => entry.keyless));
-    assert.equal(hits[0].keyless, true);
-    assert.equal(directory.searchDirectory("weather missing-needle").length, 0);
+test("rejects malformed directory data", () => {
+    assert.throws(() => directory.normalizeFreeApiDirectory({ providers: "no" }), /providers list/);
 });
 
-test("directory search supports category filters and bounded result counts", () => {
-    const hits = directory.searchDirectory("", { category: "finance", limit: 2 });
-    assert.equal(hits.length, 2);
-    assert.ok(hits.every((entry) => entry.category === "finance"));
-    assert.ok(directory.searchDirectory("", { limit: 1000 }).length <= 60);
+test("directory fetch is restricted to approved GitHub raw source", async () => {
+    await assert.rejects(
+        directory.fetchFreeApiDirectory(async () => { throw new Error("should not fetch"); }, { sourceUrl: "https://evil.example/data.json" }),
+        /approved HTTPS GitHub dataset URL/,
+    );
 });
 
-test("Scout directory tool returns count, entries and a formatted result", async () => {
-    const result = await scout.executeScoutTool("directory_search", { query: "weather", limit: 5 });
-    assert.equal(result.count, directory.directoryCount());
-    assert.ok(result.entries.length > 0);
-    assert.match(result.formatted, /DIRECTORY:/);
+test("directory fetch parses bounded public data without credentials", async () => {
+    let request;
+    const fakeFetch = async (url, options) => {
+        request = { url, options };
+        return { ok: true, status: 200, headers: { get: () => "100" }, text: async () => JSON.stringify(fixture) };
+    };
+    const result = await directory.fetchFreeApiDirectory(fakeFetch);
+    assert.equal(result.providers[0].id, "groq");
+    assert.equal(request.options.credentials, "omit");
+    assert.equal(request.options.method, "GET");
+    assert.equal(request.options.headers.Authorization, undefined);
 });
 
-test("Scout parser recognises directory_search tool calls", () => {
-    const parsed = scout.parseScoutReply('{"type":"tool_call","tool":"directory_search","arguments":{"query":"currency"}}');
-    assert.equal(parsed.tool, "directory_search");
+test("endpoint probe reports auth required without exposing or inventing a key", async () => {
+    let request;
+    const result = await directory.probeFreeApiEndpoint({ baseUrl: "https://api.groq.com/openai/v1" }, "", async (url, options) => {
+        request = { url, options };
+        return { status: 401, ok: false };
+    });
+    assert.equal(result.status, "needs-key");
+    assert.equal(request.options.headers.Authorization, undefined);
+});
+
+test("endpoint probe classifies online models and rate limits", async () => {
+    const online = await directory.probeFreeApiEndpoint({ baseUrl: "https://api.groq.com/openai/v1" }, "user-key", async (_url, options) => {
+        assert.equal(options.headers.Authorization, "Bearer user-key");
+        return { status: 200, ok: true, json: async () => ({ data: [{ id: "model-a" }, { id: "model-b" }] }) };
+    });
+    assert.equal(online.status, "online");
+    assert.deepEqual(online.models, ["model-a", "model-b"]);
+    const limited = await directory.probeFreeApiEndpoint({ baseUrl: "https://api.groq.com/openai/v1" }, "", async () => ({ status: 429, ok: false }));
+    assert.equal(limited.status, "rate-limited");
+});
+
+test("endpoint probe refuses non-HTTPS endpoints", async () => {
+    await assert.rejects(directory.probeFreeApiEndpoint({ baseUrl: "http://example.com/v1" }), /Only HTTPS/);
 });
