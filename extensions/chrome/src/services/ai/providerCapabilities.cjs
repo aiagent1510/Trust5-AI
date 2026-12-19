@@ -16,8 +16,6 @@ const PROVIDER_CAPABILITIES = Object.freeze({
     together: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     fireworks: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     cerebras: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
-    perplexity: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
-    arena: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     opencode: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     ovhcloud: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "optional", streaming: true, images: "adapter payload; model-dependent", tools: true },
     anthropic: { family: "anthropic", protocol: "Anthropic Messages", models: "manual model ID", auth: "required", streaming: true, images: "Anthropic image blocks; model-dependent", tools: false },
