@@ -50,6 +50,7 @@ window.addEventListener("unhandledrejection", (event) => {
 // index.js main logic
 if (isSidebarContext()) {
     initializeSidebar();
-} else {
+} else if (!globalThis.__TRUST5_CONTENT_ACTIVE__) {
+    globalThis.__TRUST5_CONTENT_ACTIVE__ = true;
     initializeContentScript();
 }
