@@ -1,4 +1,4 @@
-import sitePermissions from "./agent/sitePermissions.cjs";
+import sitePermissions from "../../background/agent/sitePermissions.cjs";
 
 export async function requestOriginAccess(value) {
     const originPattern = sitePermissions.getOriginPattern(value);
