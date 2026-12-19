@@ -101,6 +101,7 @@ function applyModelProfile(settings, profile) {
         apiKeyName: selected.keyName,
         apiKeyRequired: selected.requiresKey,
         activeModelProfileLabel: selected.providerLabel,
+        apiMode: selected.apiMode,
     };
     if (selected.provider === "ollama") next.ollamaBaseUrl = selected.baseUrl;
     if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
