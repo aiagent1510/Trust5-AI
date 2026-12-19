@@ -21,8 +21,8 @@ function compareVersions(a, b) {
 }
 function codedError(message, code) { const error = new Error(message); error.code = code; return error; }
 function verifyChecksum(zip, sums) {
-    const line = String(sums).split(/\\r?\\n/).find((entry) => entry.trim().endsWith("  " + ZIP_NAME));
-    const expected = line && /^([a-f0-9]{64})\\s+/.exec(line)?.[1];
+    const line = String(sums).split(/\r?\n/).find((entry) => entry.trim().endsWith("  " + ZIP_NAME));
+    const expected = line && /^([a-f0-9]{64})\s+/.exec(line)?.[1];
     const actual = crypto.createHash("sha256").update(zip).digest("hex");
     if (!expected || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual))) {
         throw codedError("Trust5 update checksum verification failed; installed files were not changed.", "UPDATE_CHECKSUM_FAILED");
