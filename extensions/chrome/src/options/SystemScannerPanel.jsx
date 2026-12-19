@@ -1,5 +1,8 @@
-import React, { useState } from "react";
-import { scanPairedCompanionSystem } from "../services/work/companionClient";
+import React, { useEffect, useState } from "react";
+import { scanPairedCompanionSystem, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
+import storageManager from "../services/storage/storageManager";
+import { StorageCategoryEnum as C } from "../services/storage/enums";
+import { requestOriginAccess } from "../services/work/sitePermissionClient";
 import "./SystemScannerPanel.css";
 function formatBytes(value) {
     const bytes = Number(value);
@@ -17,10 +20,17 @@ export default function SystemScannerPanel() {
     const [scan, setScan] = useState(null);
     const [status, setStatus] = useState("Ready to scan this computer.");
     const [busy, setBusy] = useState(false);
+    const [companionBaseUrl, setCompanionBaseUrl] = useState(DEFAULT_COMPANION_URL);
+    useEffect(() => {
+        storageManager.getValue(C.Preferences, "companionBaseUrl").then((value) => {
+            if (value) setCompanionBaseUrl(value);
+        }).catch(() => {});
+    }, []);
     const runScan = async () => {
         setBusy(true);
         setStatus("Scanning the computer running Windows Companion…");
         try {
+            await requestOriginAccess(companionBaseUrl || DEFAULT_COMPANION_URL);
             const result = await scanPairedCompanionSystem();
             setScan(result);
             setStatus("Scan completed · " + new Date(result.scannedAt).toLocaleString());
@@ -44,7 +54,11 @@ export default function SystemScannerPanel() {
                         <p><strong>Logical cores:</strong> {scan.hardware?.cpu?.logicalCores ?? "Unknown"}</p>
                         <p><strong>Memory:</strong> {formatBytes(scan.hardware?.memory?.totalBytes)} total · {formatBytes(scan.hardware?.memory?.freeBytes)} available</p>
                         <h4>Graphics</h4><InventoryList items={scan.hardware?.gpu} empty="No GPU details detected." render={(gpu) => <span>{gpu.name}{gpu.driverVersion ? " · driver " + gpu.driverVersion : ""}{gpu.memoryBytes ? " · " + formatBytes(gpu.memoryBytes) : ""}</span>} />
-                        <h4>Storage</h4><InventoryList items={scan.hardware?.disks} empty="Disk details unavailable on this system." render={(disk) => <span>{disk.name || disk.mount} · {formatBytes(disk.freeBytes)} free of {formatBytes(disk.totalBytes)}</span>} />
+                        <h4>Volumes</h4><InventoryList items={scan.hardware?.volumes?.length ? scan.hardware.volumes : scan.hardware?.disks} empty="Disk details unavailable on this system." render={(disk) => <span>{disk.device || disk.name || disk.mount}{disk.label ? " · " + disk.label : ""} · {formatBytes(disk.freeBytes)} free of {formatBytes(disk.sizeBytes ?? disk.totalBytes)}</span>} />
+                        <h4>Physical disks</h4><InventoryList items={scan.hardware?.physicalDisks} empty="Physical disk details unavailable." render={(disk) => <span>{disk.model || "Unknown disk"} · {disk.status || disk.healthStatus || "Status unknown"} · {disk.interface || disk.mediaType || "Type unknown"} · {formatBytes(disk.sizeBytes)}</span>} />
+                        <h4>Storage health and temperature</h4><InventoryList items={scan.hardware?.storageDevices} empty="Detailed storage health is not exposed by this system." render={(disk) => <span>{disk.model || "Unknown device"} · {disk.healthStatus || "Health unknown"} · {disk.operationalStatus || "Operational status unknown"}{disk.temperatureC != null ? " · " + disk.temperatureC + "°C" : ""}</span>} />
+                        {scan.hardware?.battery && <><h4>Battery</h4><p><strong>{scan.hardware.battery.name || "Battery"}:</strong> {scan.hardware.battery.chargePercent == null ? "Charge unknown" : scan.hardware.battery.chargePercent + "% remaining"} · status {scan.hardware.battery.status}</p></>}
+                        {scan.hardware?.storageInventoryAvailable === false && <p className="trust5-footnote">Detailed physical storage health is unavailable on this computer; standard disk and volume details are shown where possible.</p>}
                     </section>
                     <section><h3>AI services and models</h3><InventoryList items={scan.aiServices} empty="No local AI services were checked." render={(service) => <div><strong>{service.name}</strong><span className={service.available ? "trust5-scan-state online" : "trust5-scan-state"}>{service.available ? "Available" : "Not detected"}</span>{service.models?.length > 0 && <small>{service.models.join(" · ")}</small>}</div>} /></section>
                     <section><h3>Installed applications</h3><InventoryList items={scan.installedApps} empty="No known AI/development applications found in standard install locations." render={(app) => <div><strong>{app.name}</strong><small>{app.location}</small></div>} /></section>
