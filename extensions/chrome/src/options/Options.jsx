@@ -194,6 +194,13 @@ export default function Options() {
     const [diagnosticReport, setDiagnosticReport] = useState(null);
     const [repairPlan, setRepairPlan] = useState([]);
     const [diagnosticStatus, setDiagnosticStatus] = useState("");
+    const [projects, setProjects] = useState([]);
+    const [selectedProject, setSelectedProject] = useState(null);
+    const [projectName, setProjectName] = useState("");
+    const [projectGoal, setProjectGoal] = useState("");
+    const [projectEventType, setProjectEventType] = useState("note");
+    const [projectEventText, setProjectEventText] = useState("");
+    const [projectStatus, setProjectStatus] = useState("");
 
     useEffect(() => {
         if (!("speechSynthesis" in window)) return;
@@ -350,6 +357,53 @@ export default function Options() {
         if (!response.ok) throw new Error(body.error || ("Companion returned HTTP " + response.status));
         return body;
     };
+    const refreshProjects = async () => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects");
+            setProjects(Array.isArray(result.projects) ? result.projects : []);
+            setProjectStatus("Loaded " + (result.projects || []).length + " saved project(s) from the Windows Companion.");
+        } catch (error) { setProjectStatus("Could not load projects: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const createProject = async () => {
+        if (!projectName.trim()) return;
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects", "POST", { name: projectName.trim(), goal: projectGoal });
+            setSelectedProject(result.project || null);
+            setProjectName("");
+            setProjectGoal("");
+            await refreshProjects();
+            setProjectStatus("Project created and saved to the Companion.");
+        } catch (error) { setProjectStatus("Could not create project: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const openProject = async (id) => {
+        setBusy(true);
+        try {
+            const result = await companionRequest("/v1/projects/" + encodeURIComponent(id));
+            setSelectedProject(result.project || null);
+        } catch (error) { setProjectStatus("Could not open project: " + error.message); }
+        finally { setBusy(false); }
+    };
+
+    const saveProjectEvent = async () => {
+        if (!selectedProject?.id || !projectEventText.trim()) return;
+        setBusy(true);
+        try {
+            await companionRequest("/v1/projects/" + encodeURIComponent(selectedProject.id) + "/events", "POST", { type: projectEventType, content: projectEventText });
+            const result = await companionRequest("/v1/projects/" + encodeURIComponent(selectedProject.id));
+            setSelectedProject(result.project || null);
+            setProjectEventText("");
+            await refreshProjects();
+            setProjectStatus("Project history saved.");
+        } catch (error) { setProjectStatus("Could not save project history: " + error.message); }
+        finally { setBusy(false); }
+    };
+
     const discoverAgentEngines = async () => {
         setBusy(true);
         try {
@@ -1346,6 +1400,14 @@ export default function Options() {
                     <div className="trust5-feature-list">{pairedHosts.map(alias => <div className="trust5-feature-row" key={alias}><strong>{alias}</strong><button type="button" className="danger" onClick={() => unpairNetworkHost(alias)} disabled={busy}>Unpair</button></div>)}{!pairedHosts.length && <p className="trust5-footnote">No SSH computers paired yet.</p>}</div>
                     {networkScanResults.length > 0 && <div className="trust5-check-results">{networkScanResults.map(host => <div className="trust5-check-result" key={host.alias}><span className={host.status === "online" ? "trust5-check-ok" : "trust5-check-warn"}>{host.status === "online" ? "✓" : "!"}</span><div><strong>{host.alias} · {host.status}</strong><p>{host.computer || host.error || "No additional information returned."}{host.os ? " · " + host.os : ""}{host.cpu ? " · " + host.cpu : ""}</p><details><summary>Full inventory</summary><pre>{JSON.stringify(host, null, 2)}</pre></details></div></div>)}</div>}
                     <p className="trust5-footnote">Network Scan does not sweep the LAN. It connects only to the SSH aliases you pair here, using strict host-key checking and non-interactive key authentication.</p>
+                </section>
+                <section id="projects" className="trust5-card">
+                    <div className="trust5-section-heading"><div><h2>Project intelligence</h2><p>Keep project goals, decisions, notes, tasks and handovers in the Windows Companion so they can be shared across Trust5 agents and sessions.</p></div></div>
+                    <div className="trust5-grid"><div><label>Project name</label><input value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Trust5 development" /></div><div><label>Project goal</label><input value={projectGoal} onChange={(event) => setProjectGoal(event.target.value)} placeholder="What are we trying to achieve?" /></div></div>
+                    <div className="trust5-inline"><button type="button" onClick={createProject} disabled={busy || !projectName.trim()}>Create project</button><button type="button" className="secondary" onClick={refreshProjects} disabled={busy}>Refresh projects</button></div>
+                    <p className="trust5-footnote" role="status">{projectStatus}</p>
+                    <div className="trust5-feature-list">{projects.map((project) => <div className="trust5-feature-row" key={project.id}><div><strong>{project.name}</strong><p>{project.goal || "No goal recorded."} · {project.eventCount || 0} history item(s) · {project.status}</p></div><button type="button" className="secondary" onClick={() => openProject(project.id)} disabled={busy}>Open</button></div>)}{!projects.length && <p className="trust5-footnote">No projects loaded yet. Select Refresh projects to read the Companion workspace.</p>}</div>
+                    {selectedProject && <div className="trust5-check-results"><strong>{selectedProject.name}</strong><p>{selectedProject.goal}</p><div className="trust5-grid"><div><label>History type</label><select value={projectEventType} onChange={(event) => setProjectEventType(event.target.value)}><option value="note">Note</option><option value="decision">Decision</option><option value="task">Task</option><option value="artifact">Artifact</option><option value="handoff">Agent handover</option><option value="observation">Observation</option></select></div><div><label>Add to project history</label><textarea value={projectEventText} onChange={(event) => setProjectEventText(event.target.value)} rows={3} placeholder="Record a decision, task result, important context or handover…" /></div></div><button type="button" onClick={saveProjectEvent} disabled={busy || !projectEventText.trim()}>Save project history</button><div className="trust5-feature-list">{(selectedProject.events || []).slice().reverse().map((event) => <div className="trust5-feature-row" key={event.id}><div><strong>{event.type} · {new Date(event.createdAt).toLocaleString()}</strong><p>{event.content}</p></div></div>)}</div></div>}
                 </section>
                 <section id="generation" className="trust5-card">
                     <div className="trust5-section-heading"><div><h2>Generation</h2><p>Control response length and creativity.</p></div></div>
