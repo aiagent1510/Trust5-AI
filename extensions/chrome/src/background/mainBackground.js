@@ -102,7 +102,7 @@ async function injectPageControlsWhenGranted(tabId, url) {
         func: () => Boolean(globalThis.__TRUST5_CONTENT_ACTIVE__),
     });
     if (!existing?.[0]?.result) {
-        await chrome.scripting.executeScript({ target: { tabId }, files: ["dist/main.bundle.js"] });
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["main.bundle.js"] });
     }
 }
 
