@@ -38,7 +38,7 @@ Invoke-RestMethod http://127.0.0.1:43127/v1/tasks -Headers $headers
 ## Important limits
 
 - Desktop control is an allowlist of controlled operations, not full keyboard and mouse automation or screen capture.
-- Free-text work tasks do not execute as AI tasks yet. The executor runs tasks that contain a validated structured action. A future planner can add those actions.
+- Free-text work tasks do not execute automatically. In Trust5 settings, **Work task desktop actions**, **Plan action** asks the active model for one allowlisted desktop action. Trust5 validates the reply against the same allowlist, shows it to the user and sends it to `POST /v1/tasks/:id/action` only after explicit confirmation. Multi-step AI planning is still not built.
 - The DPAPI vault protects provider API keys at rest for the current Windows user. The extension pairing token stays in Chrome as a bootstrap secret.
 - The Chrome extension has no all-site host permission. It asks Chrome for one-site access when the browser agent is used. The `debugger` permission remains required for browser control and is disclosed in `WEBSTORE.md`.
 - The unpacked extension can be staged by the updater, but Chrome Web Store distribution is required for Chrome-managed silent extension updates.
