@@ -172,9 +172,11 @@ function createServer(options = {}) {
                 send(res, result.accepted ? 202 : 200, { update: result }, origin, extensionId);
                 if (result.accepted && exitOnUpdate) {
                     setTimeout(() => {
-                        Promise.resolve(worker.stop()).catch(() => {});
-                        desktop.stop();
-                        server.close(() => process.exit(0));
+                        void (async () => {
+                            try { await worker.stop(); } catch {}
+                            desktop.stop();
+                            server.close(() => process.exit(0));
+                        })();
                     }, 200).unref();
                 }
                 return;
