@@ -12,6 +12,7 @@ import { mapActionToTitle } from "../utils/actionResponseHandler";
 import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
+import { hasOriginAccess, requestCurrentTabSiteAccess } from "../services/work/sitePermissionClient";
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import voiceUtils from "../services/voice/voiceUtils.cjs";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
@@ -39,6 +40,11 @@ const ChatApp = () => {
     const [isWaitingForUser, setIsWaitingForUser] = useState(false);
     const [messages, setMessages] = useState([]);
     const [activeTabId, setActiveTabId] = useState(null);
+    const [activeTabInfo, setActiveTabInfo] = useState(null);
+    const [siteAccessSupported, setSiteAccessSupported] = useState(false);
+    const [siteAccessGranted, setSiteAccessGranted] = useState(false);
+    const [siteAccessStatus, setSiteAccessStatus] = useState("");
+    const [siteAccessBusy, setSiteAccessBusy] = useState(false);
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeModelLabel, setActiveModelLabel] = useState("Loading model…");
@@ -54,6 +60,21 @@ const ChatApp = () => {
     // Scroll to bottom of messages
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    };
+
+    const grantCurrentSiteAccess = async () => {
+        if (!activeTabInfo) return;
+        setSiteAccessBusy(true);
+        setSiteAccessStatus("Waiting for Chrome permission…");
+        try {
+            const result = await requestCurrentTabSiteAccess(activeTabInfo);
+            setSiteAccessGranted(true);
+            setSiteAccessStatus("Granted for " + result.host);
+        } catch (error) {
+            setSiteAccessStatus(error?.message || "Site access was not granted.");
+        } finally {
+            setSiteAccessBusy(false);
+        }
     };
 
     const openOptionsPage = () => {
@@ -92,7 +113,7 @@ const ChatApp = () => {
     useEffect(() => {
         const updateActiveTab = () => {
             chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
-                if (tabs && tabs[0] && tabs[0].id !== undefined) setActiveTabId(tabs[0].id);
+                if (tabs && tabs[0] && tabs[0].id !== undefined) { setActiveTabId(tabs[0].id); setActiveTabInfo(tabs[0]); }
             });
         };
         updateActiveTab();
@@ -117,10 +138,43 @@ const ChatApp = () => {
             }
             activeTabIdRef.current = activeInfo.tabId;
             setActiveTabId(activeInfo.tabId);
+            chrome.tabs.get(activeInfo.tabId, (tab) => { if (tab) setActiveTabInfo(tab); });
+        };
+        const tabUpdated = (tabId, changeInfo, tab) => {
+            if (tabId === activeTabIdRef.current && tab) setActiveTabInfo(tab);
         };
         chrome.tabs.onActivated.addListener(listener);
-        return () => chrome.tabs.onActivated.removeListener(listener);
+        chrome.tabs.onUpdated.addListener(tabUpdated);
+        return () => { chrome.tabs.onActivated.removeListener(listener); chrome.tabs.onUpdated.removeListener(tabUpdated); };
     }, []);
+
+    useEffect(() => {
+        let disposed = false;
+        const url = activeTabInfo?.url || "";
+        if (!/^https?:\\/\\//i.test(url)) {
+            setSiteAccessSupported(false);
+            setSiteAccessGranted(false);
+            setSiteAccessStatus("");
+            return () => { disposed = true; };
+        }
+        setSiteAccessSupported(true);
+        hasOriginAccess(url).then((granted) => {
+            if (!disposed) {
+                setSiteAccessGranted(Boolean(granted));
+                setSiteAccessStatus(granted ? "Site access enabled" : "");
+            }
+        }).catch((error) => {
+            if (!disposed) { setSiteAccessGranted(false); setSiteAccessStatus(error.message || "Could not check site access."); }
+        });
+        const onMessage = (message) => {
+            if (message?.type === "TRUST5_SITE_ACCESS_REVOKED") {
+                setSiteAccessGranted(false);
+                setSiteAccessStatus("Site access was revoked in Chrome.");
+            }
+        };
+        chrome.runtime.onMessage.addListener(onMessage);
+        return () => { disposed = true; chrome.runtime.onMessage.removeListener(onMessage); };
+    }, [activeTabInfo?.url]);
 
     useEffect(() => {
         let disposed = false;
@@ -641,10 +695,19 @@ const ChatApp = () => {
                         <small title={activeModelLabel}>{activeModelLabel}</small>
                     </span>
                 </div>
-                <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage}
-                    title="Open Trust5 settings" aria-label="Open Trust5 settings">
-                    <SettingsSvg />
-                </button>
+                <div className="trust5-chat-header-actions">
+                    {siteAccessSupported && !siteAccessGranted && (
+                        <button type="button" className="trust5-site-access-trigger" onClick={grantCurrentSiteAccess} disabled={siteAccessBusy}
+                            title={siteAccessStatus || "Grant Trust5 access to this website"}>
+                            {siteAccessBusy ? "Requesting…" : "Allow this site"}
+                        </button>
+                    )}
+                    {siteAccessSupported && siteAccessGranted && <span className="trust5-site-access-granted" title={siteAccessStatus}>Site access on</span>}
+                    <button type="button" className="trust5-settings-trigger" onClick={openOptionsPage}
+                        title="Open Trust5 settings" aria-label="Open Trust5 settings">
+                        <SettingsSvg />
+                    </button>
+                </div>
             </header>
 
             {(trust5UpdateAvailable || companionUpdateAvailable || companionBootstrapRequired) && (
