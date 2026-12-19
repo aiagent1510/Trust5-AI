@@ -12,6 +12,7 @@ const {
     PROVIDER_DEFINITIONS,
     isOpenAICompatibleProvider,
     providerRequiresApiKey,
+    modelProfileSecretName,
 } = require("../src/services/ai/modelProfiles.cjs");
 
 const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "perplexity", "arena"];
@@ -125,4 +126,11 @@ test("LM Studio profiles retain a remote server URL and route through OpenAI-com
     assert.equal(settings.provider, "lm-studio");
     assert.equal(settings.openaiBaseUrl, "http://192.168.1.70:1234/v1");
     assert.equal(settings.openaiModel, "loaded-model-id");
+});
+
+test("profile secret names are canonical, provider-scoped and reject unsafe IDs", () => {
+    assert.equal(modelProfileSecretName("lmstudio", "profile-1"), "profile_lm-studio_profile-1");
+    assert.equal(modelProfileSecretName("openai-compatible", "work_profile"), "profile_openai-compatible_work_profile");
+    assert.equal(modelProfileSecretName("unknown-provider", "profile-1"), "");
+    assert.equal(modelProfileSecretName("openai", "../secrets"), "");
 });
