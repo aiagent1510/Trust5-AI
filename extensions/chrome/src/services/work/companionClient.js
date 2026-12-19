@@ -65,7 +65,7 @@ export async function getCompanionSecret(name) {
         const result = await request(baseUrl || DEFAULT_URL, token, "/v1/secrets/" + encodeURIComponent(name));
         return typeof result.value === "string" || (result.value && typeof result.value === "object") ? result.value : null;
     } catch (error) {
-        if (/HTTP 404|secret_not_found/.test(error.message)) return null;
+        if (/HTTP 404|secret_not_found|not_found/.test(error.message)) return null;
         throw error;
     }
 }
@@ -110,7 +110,7 @@ export async function syncWorkTaskToCompanion(task) {
 export async function syncCompanionTaskAction(taskId, action) {
     const [baseUrl, token] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
-        storageManager.getValue(C.ApiKeys, "companion"),
+        storageManager.getValue(C.ApiKeys, "companion_token").then((value) => value || storageManager.getValue(C.ApiKeys, "companion")),
     ]);
     if (!token) return { paired: false };
     await controlCompanionTask(baseUrl || DEFAULT_URL, token, taskId, action);
