@@ -12,7 +12,8 @@ const { createDesktopController } = require("./desktopControl");
 const { createProfileVault } = require("./profileVault");
 const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
-const HOST = "127.0.0.1";
+const { createNetworkScanner } = require("./networkScanner");
+const HOST = process.env.TRUST5_COMPANION_BIND || "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
@@ -111,6 +112,7 @@ function createServer(options = {}) {
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
     const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
     const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
+    const networkScanner = options.networkScanner || createNetworkScanner(options.networkScanOptions);
     const agentToolHandler = options.agentToolHandler || (async (name, args = {}) => {
         if (name === "list_workspaces") {
             const roots = await getWorkspaces(workspaceOptions);
@@ -154,10 +156,37 @@ function createServer(options = {}) {
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
                 return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory"],
+                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            if (req.url === "/v1/network/machines" && req.method === "GET") {
+                return send(res, 200, { machines: await networkScanner.listMachines() }, origin, extensionId);
+            }
+            if (req.url === "/v1/network/discover" && req.method === "POST") {
+                const body = await bodyJson(req);
+                return send(res, 200, { discovery: await networkScanner.discover(String(body.cidr || "")) }, origin, extensionId);
+            }
+            if (req.url === "/v1/network/machines/ssh" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const machine = await networkScanner.addSshMachine(body);
+                return send(res, 201, { machine }, origin, extensionId);
+            }
+            if (req.url === "/v1/network/machines/companion" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const machine = await networkScanner.addCompanionMachine(body);
+                return send(res, 201, { machine }, origin, extensionId);
+            }
+            const networkMachineMatch = /^\\/v1\\/network\\/machines\\/([^/]+)(?:\\/(scan))?$/.exec(req.url.split("?")[0]);
+            if (networkMachineMatch && req.method === "POST" && networkMachineMatch[2] === "scan") {
+                const body = await bodyJson(req);
+                const result = await networkScanner.scanMachine(decodeURIComponent(networkMachineMatch[1]), { companionToken: body.companionToken });
+                return send(res, 200, result, origin, extensionId);
+            }
+            if (networkMachineMatch && req.method === "DELETE" && !networkMachineMatch[2]) {
+                const removed = await networkScanner.removeMachine(decodeURIComponent(networkMachineMatch[1]));
+                return removed ? send(res, 200, { removed: true }, origin, extensionId) : send(res, 404, { error: "machine_not_found" }, origin, extensionId);
+            }
             if (req.url === "/v1/system/scan" && req.method === "GET") {
                 const scan = await systemScanner.scan();
                 return send(res, 200, { scan }, origin, extensionId);
@@ -339,7 +368,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "UPSTREAM_FAILED" ? 502 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" ? 501 : error.code === "UPSTREAM_FAILED" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
