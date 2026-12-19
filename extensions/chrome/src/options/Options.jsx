@@ -800,7 +800,12 @@ export default function Options() {
         Object.keys(tokenMap).forEach((id) => { if (!allowedIds.has(id)) delete tokenMap[id]; });
         try {
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
-            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+            if (keys.companion_token) {
+                await setCompanionSecret("mcpServerTokens", tokenMap);
+                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+            } else {
+                await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokenMap);
+            }
             setMcpServers(nextServers); setMcpTokens(tokenMap); setMcpName(""); setMcpUrl(""); setMcpToken("");
             setMcpStatus("Server saved. Connect to inspect its tools; no server request was made yet.");
         } catch (error) { setMcpStatus("Could not save MCP server: " + error.message); }
@@ -818,7 +823,12 @@ export default function Options() {
             const nextServers = mcpServers.filter((server) => server.id !== serverId);
             const nextTokens = { ...mcpTokens }; delete nextTokens[serverId];
             await storageManager.setValue(C.UserData, "mcpServers", nextServers);
-            await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+            if (keys.companion_token) {
+                await setCompanionSecret("mcpServerTokens", nextTokens);
+                await storageManager.removeValue(C.ApiKeys, "mcpServerTokens");
+            } else {
+                await storageManager.setValue(C.ApiKeys, "mcpServerTokens", nextTokens);
+            }
             setMcpServers(nextServers); setMcpTokens(nextTokens);
             setMcpToolLists((current) => { const next = { ...current }; delete next[serverId]; return next; });
             setMcpStatus("MCP server and its saved credential removed.");
