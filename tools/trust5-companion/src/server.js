@@ -108,7 +108,7 @@ function createServer(options = {}) {
             if (req.method === "GET" && requestPath === "/v1/secrets") {
                 return send(res, 200, { names: secretVault.list() }, origin);
             }
-            const secretMatch = requestPath.match(/^\\/v1\\/secrets\\/([^/]+)$/);
+            const secretMatch = requestPath.match(/^\/v1\/secrets\/([^/]+)$/);
             if (secretMatch) {
                 const name = decodeURIComponent(secretMatch[1]);
                 if (req.method === "GET") {
