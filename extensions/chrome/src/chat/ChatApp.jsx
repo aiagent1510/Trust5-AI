@@ -191,8 +191,9 @@ const ChatApp = () => {
         return () => chrome.runtime.onMessage.removeListener(onUpdateMessage);
     }, []);
 
-    const checkTrust5Updates = () => {
-        setTrust5UpdateStatus("Checking Chrome for Trust5 updates…");
+    const checkTrust5Updates = (options = {}) => {
+        const quiet = options.quiet === true;
+        if (!quiet) setTrust5UpdateStatus("Checking Chrome for Trust5 updates…");
         chrome.runtime.sendMessage({ type: "TRUST5_CHECK_FOR_UPDATES" }, (result) => {
             if (chrome.runtime.lastError) {
                 setTrust5UpdateStatus("Chrome could not check for an update: " + chrome.runtime.lastError.message);
@@ -201,12 +202,11 @@ const ChatApp = () => {
             if (result?.status === "update_available") {
                 setTrust5UpdateVersion(result.version || "");
                 setTrust5UpdateStatus("Chrome found an update" + (result.version ? " (version " + result.version + ")" : "") + " and is preparing it. The restart button will appear when the download is ready.");
-            } else if (result?.status === "no_update") {
-                setTrust5UpdateStatus("Chrome extension is up to date.");
-            } else if (result?.status === "throttled") {
-                setTrust5UpdateStatus("Chrome recently checked for updates. Try again later.");
-            } else {
-                setTrust5UpdateStatus(result?.message || "Chrome manages extension updates for this Trust5 installation.");
+            } else if (result?.status === "no_update" || result?.status === "throttled") {
+                if (quiet) setTrust5UpdateStatus((current) => current.startsWith("Chrome found an update") ? current : "");
+                else setTrust5UpdateStatus(result.status === "no_update" ? "Chrome extension is up to date." : "Chrome recently checked for updates. Try again later.");
+            } else if (!quiet) {
+                setTrust5UpdateStatus(result?.message || "Chrome manages updates for this Trust5 installation.");
             }
         });
         checkPairedCompanionUpdate().then((update) => {
@@ -214,7 +214,7 @@ const ChatApp = () => {
             setCompanionUpdateVersion(update?.latestVersion || "");
             setCompanionUpdateStatus(update?.updateAvailable
                 ? "Windows Companion " + update.latestVersion + " is ready to install."
-                : "Windows Companion is up to date (version " + (update?.currentVersion || "unknown") + ").");
+                : "");
         }).catch((error) => {
             // An unpaired or offline Companion must not block Chrome extension updates.
             setCompanionUpdateAvailable(false);
@@ -224,6 +224,28 @@ const ChatApp = () => {
                 : "");
         });
     };
+
+    // Check automatically when the Trust5 panel opens, then periodically while it is open.
+    // Chrome remains responsible for downloading extension updates; Trust5 only prompts
+    // the user to restart once Chrome reports that the package is ready.
+    useEffect(() => {
+        let disposed = false;
+        const runAutomaticCheck = () => {
+            if (disposed || document.visibilityState !== "visible") return;
+            checkTrust5Updates({ quiet: true });
+        };
+        runAutomaticCheck();
+        const interval = window.setInterval(runAutomaticCheck, 6 * 60 * 60 * 1000);
+        const onVisibilityChange = () => {
+            if (document.visibilityState === "visible") runAutomaticCheck();
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        return () => {
+            disposed = true;
+            window.clearInterval(interval);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+        };
+    }, []);
 
     const applyTrust5Update = async () => {
         if (companionUpdateAvailable) {
