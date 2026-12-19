@@ -12,7 +12,7 @@ import chatHistory from "../services/work/chatHistory.cjs";
 import providerCapabilities from "../services/ai/providerCapabilities.cjs";
 import openApiDiscovery from "../services/ai/openApiDiscovery.cjs";
 import githubApiDiscovery from "../services/ai/githubApiDiscovery.cjs";
-import { requestOriginAccess } from "../services/work/sitePermissionClient";
+import { requestOriginAccess, requestWebsiteAccess } from "../services/work/sitePermissionClient";
 import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, runCompanionDiagnostics, planCompanionRepairs, applyCompanionRepair, listCompanionRecoveryJournal, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 import "./PlatformWorkspacePanel.css";
 
@@ -25,7 +25,7 @@ const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscove
 const SECTIONS = [
     ["projects", "Projects"], ["memory", "Memory & goals"], ["agents", "Agents & skills"],
     ["reminders", "Reminders"], ["mcp", "MCP tools"], ["discovery", "API discovery"],
-    ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"], ["recovery", "Self-healing"],
+    ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"], ["permissions", "Site access"], ["recovery", "Self-healing"],
 ];
 
 function readUserData(key, fallback) {
@@ -75,6 +75,9 @@ export default function PlatformWorkspacePanel() {
     const [retentionDays, setRetentionDays] = useState("90");
     const [growth, setGrowth] = useState(null);
     const [connectors, setConnectors] = useState([]);
+    const [grantedOrigins, setGrantedOrigins] = useState([]);
+    const [siteUrl, setSiteUrl] = useState("");
+    const [sitePermissionStatus, setSitePermissionStatus] = useState("");
     const [agentCatalog, setAgentCatalog] = useState([]);
     const [agentEndpoint, setAgentEndpoint] = useState("");
     const [agentName, setAgentName] = useState("External AG-UI agent");
@@ -88,6 +91,11 @@ export default function PlatformWorkspacePanel() {
     const [connectorUrl, setConnectorUrl] = useState("");
     const [capabilityProvider, setCapabilityProvider] = useState("openai");
 
+    const refreshPermissions = async () => {
+        const permissions = await chrome.permissions.getAll();
+        setGrantedOrigins(Array.isArray(permissions.origins) ? permissions.origins : []);
+    };
+
     const refresh = async () => {
         const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows] = await Promise.all([
             listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
@@ -95,6 +103,7 @@ export default function PlatformWorkspacePanel() {
             readUserData("pinnedWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}), listCompanionAgentAdapters().catch(() => []), listCompanionRecoveryJournal().catch(() => []),
         ]);
         setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
+        await refreshPermissions().catch(() => {});
         setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
         setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
         setConnectors(Array.isArray(connectorRows) ? connectorRows : []); setMcpTokens(mcpTokenMap && typeof mcpTokenMap === "object" ? mcpTokenMap : {}); setAgentCatalog(Array.isArray(agentRowsRemote) ? agentRowsRemote : []); setRecoveryEvents(Array.isArray(journalRows) ? journalRows.slice(-30).reverse() : []);
@@ -119,6 +128,21 @@ export default function PlatformWorkspacePanel() {
         finally { setBusy(false); }
     };
 
+
+    const grantWebsiteAccess = () => run("Granting website access", async () => {
+        const result = await requestWebsiteAccess(siteUrl.trim());
+        setSitePermissionStatus("Granted " + result.originPattern + " · injected into " + result.injectedCount + " open tab(s).");
+        setSiteUrl("");
+        await refreshPermissions();
+        return result;
+    });
+    const revokeWebsiteAccess = (originPattern) => run("Revoking website access", async () => {
+        if (!window.confirm("Revoke Trust5 access to " + originPattern + "? Browser controls on that site will be cleaned up.")) return null;
+        const removed = await chrome.permissions.remove({ origins: [originPattern] });
+        if (!removed) throw new Error("Chrome did not remove this site permission.");
+        await refreshPermissions();
+        return removed;
+    });
     const createNewProject = () => run("Creating project", async () => {
         if (!projectName.trim()) throw new Error("Enter a project name.");
         const project = await createProject(projectName.trim(), projectInstructions.trim());
@@ -269,6 +293,9 @@ export default function PlatformWorkspacePanel() {
 
         {section === "growth" && <section className="trust5-platform-card"><h3>Growth journal</h3><p>Private local summary based on your saved Trust5 conversation metadata. No conversation text is uploaded.</p>{growth ? <div className="trust5-growth-stats"><div><strong>{growth.sessionCount}</strong><small>Conversations</small></div><div><strong>{growth.userMessageCount}</strong><small>Your messages</small></div><div><strong>{growth.activeDayCount}</strong><small>Active days / year</small></div><div><strong>{growth.streakDays}</strong><small>Current streak</small></div></div> : <p className="empty">Open this section to calculate your local activity summary.</p>}</section>}
 
+
+
+        {section === "permissions" && <section className="trust5-platform-card"><h3>Per-site browser access</h3><p>Trust5 no longer has permanent access to every website. Grant only the sites where you want page reading and browser automation. Chrome controls the permission, and revoking it stops Trust5's page controls on that site.</p><div className="trust5-platform-form"><label>Website URL<input value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} placeholder="https://example.com" /></label><button onClick={grantWebsiteAccess} disabled={busy || !siteUrl.trim()}>Grant access to this website</button></div>{sitePermissionStatus && <p className="trust5-platform-status" role="status">{sitePermissionStatus}</p>}<div className="trust5-platform-list">{grantedOrigins.map((origin) => <article key={origin}><div><strong>{origin}</strong><small>Optional host permission granted in Chrome</small></div><button className="danger" onClick={() => revokeWebsiteAccess(origin)} disabled={busy}>Revoke</button></article>)}{!grantedOrigins.length && <p className="empty">No website permissions granted yet. Trust5 can still use local features and configured provider endpoints after you grant them.</p>}</div></section>}
 
         {section === "recovery" && <section className="trust5-platform-card"><h3>Companion diagnostics and recovery</h3><p>Run read-only checks against the task store, paired network inventory and local system scanner. Any future repair action must be explicitly approved and is journalled.</p><div className="actions"><button onClick={runDiagnostics} disabled={busy}>Run diagnostics</button><button className="secondary" onClick={planRecovery} disabled={busy || !diagnosticReport?.id}>Plan repairs</button></div>{diagnosticReport && <div className="trust5-platform-list"><article><div><strong>Report · {diagnosticReport.status}</strong><small>{new Date(diagnosticReport.createdAt).toLocaleString()}</small></div></article>{(diagnosticReport.results || []).map((item) => <article key={item.checkId}><div><strong>{item.name} · {item.status}</strong><small>{item.detail?.detail || item.detail?.error || "Check completed."}</small></div></article>)}</div>}{repairPlans.map((repair) => <article key={repair.id}><div><strong>{repair.title}</strong><small>{repair.description} · Risk: {repair.risk}</small></div><button className="danger" onClick={() => applyRecovery(repair)} disabled={busy}>Approve and apply</button></article>)}<div className="trust5-platform-divider" /><h3>Recent recovery journal</h3>{recoveryEvents.map((event, index) => <article key={event.id || event.recordedAt || index}><div><strong>{event.type || "Recovery event"}</strong><small>{event.recordedAt || event.createdAt || ""}</small></div></article>)}{!recoveryEvents.length && <p className="empty">No recovery events recorded yet.</p>}</section>}
 
