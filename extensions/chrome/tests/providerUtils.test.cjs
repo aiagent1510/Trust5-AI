@@ -123,3 +123,13 @@ test("browser agent iteration limit stops runaway action loops", () => {
     assert.equal(hasReachedAgentIterationLimit(1.5), false);
     assert.equal(hasReachedAgentIterationLimit(30, 0), false);
 });
+
+test("provider failures are classified by cause for accurate failover decisions", () => {
+    assert.equal(classifyFailoverError(Object.assign(new Error("unauthorized"), { status: 401 })).kind, "authentication");
+    assert.equal(classifyFailoverError(new Error("Provider returned 429: rate limit")).kind, "rate-limit");
+    assert.equal(classifyFailoverError(new Error("Provider returned 503: unavailable")).kind, "server-error");
+    assert.equal(classifyFailoverError(new Error("Request timed out")).kind, "timeout");
+    assert.equal(classifyFailoverError(new Error("ECONNREFUSED")).kind, "connection");
+    assert.equal(classifyFailoverError(new Error("Provider returned 400: invalid model")).kind, "invalid-request");
+    assert.equal(classifyFailoverError(new Error("Unexpected failure")).kind, "unknown");
+});
