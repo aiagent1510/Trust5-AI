@@ -68,6 +68,8 @@ export const STORAGE_SCHEMA = {
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
         embeddingModel: { description: "Local embedding model used by the Knowledge Library", defaultValue: "nomic-embed-text", sensitive: false },
         modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
+        modelProfileFavorites: { description: "Model profile IDs pinned as favourites in the chat model picker", defaultValue: [], sensitive: false },
+        modelProfileCapabilities: { description: "Capability test results for saved model profiles", defaultValue: {}, sensitive: false },
         activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
         autoFailover: { description: "Automatically switch providers after quota or service failures", defaultValue: false, sensitive: false },
         autoModelRouting: { description: "Automatically select the best recently tested model for text requests", defaultValue: false, sensitive: false },
