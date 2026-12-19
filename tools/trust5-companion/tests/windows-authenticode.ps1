@@ -17,7 +17,10 @@ try {
  $tokens=$null; $errors=$null
  [System.Management.Automation.Language.Parser]::ParseFile($signedCopy,[ref]$tokens,[ref]$errors)|Out-Null
  if($errors.Count){throw 'Signed PowerShell script no longer parses.'}
- Add-Content -Path $signedCopy -Value "`n# tampered test content" -Encoding UTF8
+ $newlineIndex=$signedText.IndexOf("`n")
+ if($newlineIndex -lt 0){throw 'Signed script has no line break to tamper.'}
+ $tamperedText=$signedText.Insert($newlineIndex+1,"# tampered test content`n")
+ Set-Content -Path $signedCopy -Value $tamperedText -Encoding utf8 -NoNewline
  $tampered=Get-AuthenticodeSignature -FilePath $signedCopy
  if($tampered.Status -ne 'HashMismatch'){throw "Tampering was not detected; signature status was $($tampered.Status)."}
  Write-Host 'Authenticode test passed: script signed and tampering detected.'
