@@ -35,6 +35,7 @@ function createSystemScanner(options = {}) {
     const os = options.os || osDefault;
     const fs = options.fs || fsDefault;
     const fetchImpl = options.fetch || globalThis.fetch;
+    const scanStorageImpl = options.scanStorage || scanStorage;
     const execFile = options.execFile || ((file, args, config) => execFilePromise(file, args, config));
     const platform = options.platform || os.platform();
     const env = options.env || process.env;
@@ -133,8 +134,9 @@ function createSystemScanner(options = {}) {
         const network = Object.entries(interfaces || {}).flatMap(([name, entries]) => (entries || [])
             .filter((entry) => !entry.internal)
             .map((entry) => ({ name: String(name).slice(0, 60), family: entry.family, address: entry.address })));
-        const [runtimes, installedApps, gpu, disks, aiServices] = await Promise.all([
-            detectRuntimes(), detectInstalledApps(), detectGpu(), detectDisks(), detectLocalAiServices()
+        const [runtimes, installedApps, gpu, disks, aiServices, storageInventory] = await Promise.all([
+            detectRuntimes(), detectInstalledApps(), detectGpu(), detectDisks(), detectLocalAiServices(),
+            Promise.resolve().then(() => scanStorageImpl()).catch(() => ({ available: false, volumes: [], physicalDisks: [], storageDevices: [], gpus: [], battery: null }))
         ]);
         return {
             schemaVersion: 1,
@@ -143,8 +145,13 @@ function createSystemScanner(options = {}) {
             hardware: {
                 cpu: { model: os.cpus()?.[0]?.model || "Unknown", logicalCores: os.cpus()?.length || 0 },
                 memory: { totalBytes: os.totalmem(), freeBytes: os.freemem() },
-                gpu,
-                disks
+                gpu: storageInventory.available && storageInventory.gpus?.length ? storageInventory.gpus : gpu,
+                disks,
+                volumes: storageInventory.volumes || [],
+                physicalDisks: storageInventory.physicalDisks || [],
+                storageDevices: storageInventory.storageDevices || [],
+                battery: storageInventory.battery || null,
+                storageInventoryAvailable: Boolean(storageInventory.available)
             },
             runtimes,
             installedApps,
