@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
-import { listOllamaModels, listCompatibleModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import { listOllamaModels, listCompatibleModels, listProviderModels, pullOllamaModel, deleteOllamaModel, chatCompletion, getProviderSettings } from "../services/ai/providerRouter";
+import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+const { apiKeyNameForProvider } = modelProfileUtils;
 import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
 import { listMemories, addMemory, updateMemory, deleteMemory } from "../services/memory/memoryStore";
 import { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } from "../services/work/reminderScheduler";
@@ -227,9 +229,39 @@ export default function Options() {
                         saved[field.key] = localValue;
                     }
                 }
-                setKeys(saved);
                 const storedProfiles = await storageManager.getValue(C.Preferences, "modelProfiles");
-                const profiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                const rawProfiles = Array.isArray(storedProfiles) ? storedProfiles.filter((profile) => profile && typeof profile.id === "string" && providerPresets[profile.provider]) : [];
+                let profileSecretsMigrated = false;
+                const profiles = [];
+                for (const profile of rawProfiles) {
+                    const { apiKey: legacyProfileKey, ...safeProfile } = profile;
+                    if (typeof legacyProfileKey === "string" && legacyProfileKey.trim()) {
+                        try {
+                            const keyName = apiKeyNameForProvider(profile.provider);
+                            if (keyName) {
+                                if (pairingToken) {
+                                    try {
+                                        await setCompanionSecret(keyName, legacyProfileKey.trim());
+                                        await storageManager.removeValue(C.ApiKeys, keyName);
+                                        saved[keyName] = true;
+                                    } catch (_) {
+                                        await storageManager.setValue(C.ApiKeys, keyName, legacyProfileKey.trim());
+                                        saved[keyName] = legacyProfileKey.trim();
+                                    }
+                                } else {
+                                    await storageManager.setValue(C.ApiKeys, keyName, legacyProfileKey.trim());
+                                    saved[keyName] = legacyProfileKey.trim();
+                                }
+                                profileSecretsMigrated = true;
+                            }
+                        } catch (_) { /* unsupported legacy provider IDs do not block settings recovery */ }
+                    }
+                    profiles.push(safeProfile);
+                }
+                if (profileSecretsMigrated || rawProfiles.some((profile) => Object.prototype.hasOwnProperty.call(profile, "apiKey"))) {
+                    await storageManager.setValue(C.Preferences, "modelProfiles", profiles);
+                }
+                setKeys(saved);
                 const activeId = prefs.activeModelProfileId || "";
                 if (profiles.length) {
                     setModelProfiles(profiles);
