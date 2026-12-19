@@ -53,6 +53,18 @@ Accepts a task object with an idempotency key:
 
 Repeated submissions with the same task ID must return the existing task and must not start duplicate work.
 
+### POST /v1/tasks/{id}/action
+
+Attach one confirmed, allowlisted desktop action to a queued or paused task:
+```json
+{
+  "type": "desktop.open_app",
+  "app": "notepad",
+  "confirmed": true
+}
+```
+The action is validated against the same allowlist as `POST /v1/desktop/actions`. A task accepts only one action; replacing it returns HTTP 409. Only the extension should send this request after the user explicitly confirms the proposed action.
+
 ### POST /v1/tasks/{id}/pause
 ### POST /v1/tasks/{id}/resume
 ### POST /v1/tasks/{id}/cancel
