@@ -22,7 +22,9 @@ function buildResponsesRequest({ model, messages, maxTokens, temperature, stream
         } else if (message.role === "assistant" && Array.isArray(message.tool_calls)) {
             for (const call of message.tool_calls) {
                 if (call?.type !== "function" || !call.id || !call.function?.name) throw new Error("OpenAI Responses function-call history is malformed.");
-                input.push({ type: "function_call", call_id: String(call.id), name: String(call.function.name), arguments: String(call.function.arguments || "{}") });
+                const rawArguments = call.function.arguments;
+                const argumentsText = typeof rawArguments === "string" ? rawArguments : JSON.stringify(rawArguments || {});
+                input.push({ type: "function_call", call_id: String(call.id), name: String(call.function.name), arguments: argumentsText });
             }
             if (message.content) input.push({ role: "assistant", content: String(message.content) });
         } else if (["user", "assistant"].includes(message.role)) {
