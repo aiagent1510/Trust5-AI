@@ -32,19 +32,19 @@ function validateManifest(m, channel="stable") {
   return { channel, version:m.version, packageUrl:u.toString(), sha256:m.sha256.toLowerCase(), notes:String(m.notes || "").slice(0,4000), publishedAt:m.publishedAt || null };
 }
 function compareVersions(a,b) {
-  const parse=v=>{const m=String(v).match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?$/);return m?{n:m.slice(1,4).map(Number),pre:m[4]?m[4].split("."):null}:null;};
+  const parse=v=>{const m=String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);return m?{n:m.slice(1,4).map(Number),pre:m[4]?m[4].split("."):null}:null;};
   const x=parse(a),y=parse(b); if(!x||!y) return 0;
   for(let i=0;i<3;i++) if(x.n[i]!==y.n[i]) return x.n[i]-y.n[i];
   if(!x.pre&&!y.pre)return 0; if(!x.pre)return 1; if(!y.pre)return -1;
-  for(let i=0;i<Math.max(x.pre.length,y.pre.length);i++){if(x.pre[i]===undefined)return -1;if(y.pre[i]===undefined)return 1;if(x.pre[i]===y.pre[i])continue;const xn=/^\\d+$/.test(x.pre[i]),yn=/^\\d+$/.test(y.pre[i]);if(xn&&yn)return Number(x.pre[i])-Number(y.pre[i]);if(xn!==yn)return xn?-1:1;return x.pre[i].localeCompare(y.pre[i]);} return 0;
+  for(let i=0;i<Math.max(x.pre.length,y.pre.length);i++){if(x.pre[i]===undefined)return -1;if(y.pre[i]===undefined)return 1;if(x.pre[i]===y.pre[i])continue;const xn=/^\d+$/.test(x.pre[i]),yn=/^\d+$/.test(y.pre[i]);if(xn&&yn)return Number(x.pre[i])-Number(y.pre[i]);if(xn!==yn)return xn?-1:1;return x.pre[i].localeCompare(y.pre[i]);} return 0;
 }
 function releaseManifest(releases,channel) {
   if(!Array.isArray(releases)) throw new Error("GitHub release feed returned an unexpected response.");
   const candidates=releases.filter(r=>r&&!r.draft&&(channel==="beta"||!r.prerelease)).map(r=>{
     const tag=String(r.tag_name||"").replace(/^v/,"");
-    const asset=(r.assets||[]).find(a=>{const m=String(a.name||"").match(/^Trust5-Release-v?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-([a-f0-9]{64})\\.zip$/i);return m&&m[1]===tag;});
+    const asset=(r.assets||[]).find(a=>{const m=String(a.name||"").match(/^Trust5-Release-v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-([a-f0-9]{64})\.zip$/i);return m&&m[1]===tag;});
     if(!asset||!asset.browser_download_url)return null;
-    const match=String(asset.name).match(/^Trust5-Release-v?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-([a-f0-9]{64})\\.zip$/i);
+    const match=String(asset.name).match(/^Trust5-Release-v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-([a-f0-9]{64})\.zip$/i);
     return {channel,version:tag,packageUrl:asset.browser_download_url,sha256:match[2],notes:String(r.body||"").slice(0,4000),publishedAt:r.published_at||null};
   }).filter(Boolean).sort((a,b)=>compareVersions(b.version,a.version));
   if(!candidates.length) throw new Error("No published Trust5 "+channel+" release with a verified SHA-256 asset was found.");
