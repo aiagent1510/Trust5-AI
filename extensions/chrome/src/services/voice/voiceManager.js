@@ -5,6 +5,13 @@ const { selectPreferredVoice, normalizeSpeechSettings, extractTranscript } = voi
 
 let recognitionInstance = null;
 let speechGeneration = 0;
+let speechWaiters = [];
+
+function settleSpeech(value) {
+    const waiters = speechWaiters;
+    speechWaiters = [];
+    waiters.forEach((resolve) => resolve(value));
+}
 
 export function getVoiceCapabilities() {
     if (typeof window === "undefined") return { speechInput: false, speechOutput: false };
@@ -98,24 +105,47 @@ export async function speak(text, settings = {}) {
     const synthesis = window.speechSynthesis;
     const generation = ++speechGeneration;
     synthesis.cancel();
+    settleSpeech(false);
 
     const voices = await loadVoices(synthesis);
     if (generation !== speechGeneration) return false;
     const speechSettings = normalizeSpeechSettings(settings);
     const preferred = selectPreferredVoice(voices, speechSettings.voiceName);
     const chunks = splitSpeechText(text);
-    for (const chunk of chunks) {
-        if (generation !== speechGeneration) return false;
-        const utterance = new window.SpeechSynthesisUtterance(chunk);
-        if (preferred) utterance.voice = preferred;
-        utterance.rate = speechSettings.rate;
-        utterance.volume = speechSettings.volume;
-        synthesis.speak(utterance);
-    }
-    return chunks.length > 0;
+    if (!chunks.length) return false;
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+        };
+        // Chrome can drop the end event for a cancelled or very long utterance.
+        // Resolve on a safe limit so voice chat can listen again.
+        const timer = setTimeout(() => {
+            const index = speechWaiters.indexOf(finish);
+            if (index >= 0) speechWaiters.splice(index, 1);
+            finish(false);
+        }, Math.min(120000, Math.max(15000, chunks.join(" ").length * 90)));
+        speechWaiters.push(finish);
+        chunks.forEach((chunk, index) => {
+            if (generation !== speechGeneration) return;
+            const utterance = new window.SpeechSynthesisUtterance(chunk);
+            if (preferred) utterance.voice = preferred;
+            utterance.rate = speechSettings.rate;
+            utterance.volume = speechSettings.volume;
+            if (index === chunks.length - 1) {
+                utterance.onend = () => { if (generation === speechGeneration) settleSpeech(true); };
+                utterance.onerror = () => { if (generation === speechGeneration) settleSpeech(true); };
+            }
+            synthesis.speak(utterance);
+        });
+    });
 }
 
 export function cancelSpeech() {
     speechGeneration += 1;
+    settleSpeech(false);
     if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
 }
