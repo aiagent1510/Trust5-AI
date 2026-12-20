@@ -39,6 +39,7 @@ export const STORAGE_SCHEMA = {
         openrouter: { description: "OpenRouter API key", defaultValue: "", sensitive: true },
         deepseek: { description: "DeepSeek API key", defaultValue: "", sensitive: true },
         xai: { description: "xAI API key", defaultValue: "", sensitive: true },
+        meta: { description: "Meta Model API key for Muse", defaultValue: "", sensitive: true },
         mistral: { description: "Mistral API key", defaultValue: "", sensitive: true },
         groq: { description: "Groq API key", defaultValue: "", sensitive: true },
         zai: { description: "Z.ai API key", defaultValue: "", sensitive: true },
@@ -102,6 +103,10 @@ export const STORAGE_SCHEMA = {
         handsFree: { description: "Keep microphone listening after user activation", defaultValue: false, sensitive: false },
         liveVoiceEnabled: { description: "Enable optional GPT-Live real-time speech-to-speech", defaultValue: false, sensitive: false },
         liveVoiceSessionUrl: { description: "Local or trusted GPT-Live session server URL", defaultValue: "http://127.0.0.1:3215/api/session", sensitive: false },
+        liveVoiceProvider: { description: "Live speech-to-speech provider: server (GPT-Live), muse or grok", defaultValue: "server", sensitive: false },
+        liveVoiceMuseVoice: { description: "Muse Realtime Voice voice ID", defaultValue: "jade", sensitive: false },
+        liveVoiceGrokVoice: { description: "Grok Voice voice ID", defaultValue: "eve", sensitive: false },
+        webSearchEnabled: { description: "Let supported providers search the web for answers", defaultValue: false, sensitive: false },
         companionBaseUrl: { description: "Local Windows Companion address", defaultValue: "http://127.0.0.1:43127", sensitive: false },
         updateChannel: { description: "Trust5 release channel (stable or beta)", defaultValue: "stable", sensitive: false },
         sitePermissionMode: { description: "Browser agent site access mode: any or allowlist", defaultValue: "any", sensitive: false },
@@ -139,7 +144,7 @@ export const STORAGE_SCHEMA = {
 /**
  * Check if a key is valid in a category
  * @param {string} category - Storage category
- * @param {string} key - Key to check
+ * @param {string} key - Storage key
  * @returns {boolean} - Whether the key is valid
  */
 export function isValidStorageKey(category, key) {
@@ -153,7 +158,7 @@ export function isValidStorageKey(category, key) {
  * Get the default value for a key
  * @param {string} category - Storage category
  * @param {string} key - Storage key
- * @returns {any} - Default value
+ * @returns {any} - The default value
  */
 export function getDefaultValueForKey(category, key) {
     if (!isValidStorageKey(category, key)) {
@@ -167,7 +172,7 @@ export function getDefaultValueForKey(category, key) {
  * Check if a key contains sensitive data
  * @param {string} category - Storage category
  * @param {string} key - Storage key
- * @returns {boolean} - Whether the key contains sensitive data
+ * @returns {boolean} - Whether the key is sensitive
  */
 export function isSensitiveKey(category, key) {
     if (!isValidStorageKey(category, key)) {
