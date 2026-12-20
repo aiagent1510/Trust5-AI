@@ -9,6 +9,7 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     openrouter: { label: "OpenRouter", model: "openrouter/auto", baseUrl: "https://openrouter.ai/api/v1", keyName: "openrouter", requiresKey: true, protocol: "openai-compatible" },
     deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1", keyName: "deepseek", requiresKey: true, protocol: "openai-compatible" },
     xai: { label: "xAI · Grok", model: "grok-4", baseUrl: "https://api.x.ai/v1", keyName: "xai", requiresKey: true, protocol: "openai-compatible" },
+    meta: { label: "Meta · Muse", model: "muse-spark-1.3", baseUrl: "https://api.meta.ai/v1", keyName: "meta", requiresKey: true, protocol: "openai-compatible" },
     mistral: { label: "Mistral", model: "mistral-large-latest", baseUrl: "https://api.mistral.ai/v1", keyName: "mistral", requiresKey: true, protocol: "openai-compatible" },
     groq: { label: "Groq", model: "llama-3.3-70b-versatile", baseUrl: "https://api.groq.com/openai/v1", keyName: "groq", requiresKey: true, protocol: "openai-compatible" },
     zai: { label: "Z.ai · GLM", model: "glm-5.4", baseUrl: "https://api.z.ai/api/paas/v4", keyName: "zai", requiresKey: true, protocol: "openai-compatible" },
@@ -117,6 +118,22 @@ function apiKeyNameForProvider(provider) {
     return getProviderDefinition(provider).keyName;
 }
 
+// Meta Model API profiles are saved as Custom OpenAI-compatible profiles so the
+// settings page can still edit them. Route their key to the separate Meta slot.
+function isMetaModelApi(baseUrl) {
+    try {
+        return new URL(String(baseUrl || "")).hostname.toLowerCase() === "api.meta.ai";
+    } catch (_) {
+        return false;
+    }
+}
+
+function apiKeyNameForBaseUrl(provider, baseUrl) {
+    const id = normalizeProviderId(provider);
+    if (isMetaModelApi(baseUrl) && (id === "openai-compatible" || id === "meta")) return "meta";
+    return apiKeyNameForProvider(provider);
+}
+
 module.exports = {
     PROVIDER_DEFINITIONS,
     PROVIDER_DEFAULTS,
@@ -132,4 +149,6 @@ module.exports = {
     resolveActiveModelProfile,
     applyModelProfile,
     apiKeyNameForProvider,
+    isMetaModelApi,
+    apiKeyNameForBaseUrl,
 };

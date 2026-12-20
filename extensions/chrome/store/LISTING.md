@@ -19,14 +19,18 @@ Trust5 is a private AI assistant that lives in the Chrome side panel. Ask questi
 **Use local or online models**
 
 - Run a local model with Ollama or LM Studio. Nothing leaves your computer.
-- Or connect your own account with OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Z.ai, Together AI, Fireworks AI, Cerebras, Perplexity, OVHcloud or any OpenAI-compatible endpoint.
+- Or connect your own account with OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI Grok, Meta Muse, Z.ai, Together AI, Fireworks AI, Cerebras, Perplexity, OVHcloud or any OpenAI-compatible endpoint.
 - Discover the model list from your account, test the connection and switch profiles.
+- Add Meta Muse in one step: save your Meta Model API key and pick `muse-spark-1.3`, `muse-wonder-1.0` or `muse-ember-1.1` in the settings page.
 - Optional failover to backup providers. Cloud backup stays off unless you turn it on.
 
 **Chat with context**
 
 - Chat in the side panel with Markdown answers, stopping a reply, and retrying.
-- Voice chat lets you talk back and forth: Trust5 speaks each reply aloud, then listens for your next sentence. It uses Chrome's built-in speech recognition and voices.
+- When a reasoning model sends its thinking, Trust5 shows it in a collapsible "Thinking" block above the answer.
+- Voice chat lets you talk back and forth: Trust5 speaks each reply aloud, then listens for your next sentence. It uses Chrome's built-in speech recognition and voices. You can also pick your own OpenAI TTS or ElevenLabs voice.
+- Live voice can talk directly to Meta Muse Realtime Voice or xAI Grok Voice with your own key, as well as the optional GPT-Live session server.
+- Turn on Web search to let OpenAI, Meta Muse, xAI Grok, Anthropic and Gemini ground answers in live web results. Source links are added at the end of the answer.
 - Add the current webpage, or attach text, code, PDF, DOCX, XLSX and ZIP files.
 - Build a local knowledge library and local memory notes you control.
 - Saved workflows, skills, assistant profiles and reminders help you repeat common tasks.

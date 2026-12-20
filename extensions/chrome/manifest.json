@@ -3,7 +3,7 @@
     "name": "Trust5 AI Assistant",
     "short_name": "Trust5",
     "description": "Your private AI assistant with local and online model support",
-    "version": "0.2.0",
+    "version": "0.4.0",
     "minimum_chrome_version": "116",
     "options_ui": {
         "page": "dist/options.html",

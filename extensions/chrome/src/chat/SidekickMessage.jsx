@@ -3,9 +3,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "./ChatStyles.css";
 
-const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
+const SidekickMessage = ({ text, reasoning = "", streaming = false, onRegenerate }) => {
     const [copied, setCopied] = useState(false);
     const content = String(text || "");
+    const thought = String(reasoning || "");
 
     const copyResponse = async () => {
         try {
@@ -20,6 +21,10 @@ const SidekickMessage = ({ text, streaming = false, onRegenerate }) => {
     return (
         <article className="sidekick-message" aria-label="Assistant response">
             <div className="message-content">
+                {thought && <details className="sidekick-thinking" open={streaming && !content}>
+                    <summary>{streaming && !content ? "Thinking…" : "Thinking"}</summary>
+                    <div className="sidekick-thinking-text">{thought}</div>
+                </details>}
                 <div className="sidekick-markdown">
                     <ReactMarkdown
                         remarkPlugins={[remarkGfm]}

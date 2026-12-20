@@ -3,8 +3,20 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
+import streamEventUtils from "./streamEventUtils.cjs";
+import responsesApiUtils from "./responsesApiUtils.cjs";
 
-const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
+const { extractProviderStreamDelta } = streamEventUtils;
+const {
+    isResponsesEndpoint,
+    buildResponsesRequest,
+    extractResponsesStreamDelta,
+    extractResponsesCitations,
+    formatResponsesSources,
+    extractResponsesText,
+} = responsesApiUtils;
+
+const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, apiKeyNameForBaseUrl, isMetaModelApi, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
     normalizeImageAttachments,
     imagesForOllama,
@@ -33,6 +45,7 @@ const DEFAULTS = {
     systemPrompt: "You are Trust5, a capable, clear and helpful AI assistant. Be accurate, practical and transparent about uncertainty.",
     liveVoiceEnabled: false,
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
+    webSearchEnabled: false,
     memoryEnabled: false,
 };
 
@@ -63,6 +76,25 @@ async function preference(key) {
 
 async function apiKey(provider) {
     return storageManager.getValue(KEYS, provider);
+}
+
+// Resolve the stored key for a request. Meta Model API profiles keep their key
+// in the Meta slot; a key saved through the generic compatible-endpoint field
+// is accepted as a fallback.
+async function providerApiKey(provider, baseUrl) {
+    const id = normalizeProviderId(provider);
+    const names = [];
+    if (id === "meta" || (isMetaModelApi(baseUrl) && id === "openai-compatible")) {
+        names.push("meta", "openai_compatible");
+    } else {
+        const name = apiKeyNameForProvider(provider);
+        if (name) names.push(name);
+    }
+    for (const name of names) {
+        const value = String(await apiKey(name) || "").trim();
+        if (value) return value;
+    }
+    return "";
 }
 
 async function requestJson(url, options, label) {
@@ -109,7 +141,7 @@ export async function getProviderSettings() {
         allowCloudFallback, embeddingModel, ollamaBaseUrl, openaiBaseUrl,
         openaiModel, anthropicModel, geminiModel, temperature, maxTokens,
         systemPrompt, voiceOutput, voiceName, voiceRate, voiceVolume, handsFree,
-        liveVoiceEnabled, liveVoiceSessionUrl, memoryEnabled,
+        liveVoiceEnabled, liveVoiceSessionUrl, webSearchEnabled, memoryEnabled,
     ] = await Promise.all([
         preference("provider"), preference("model"), preference("modelProfiles"),
         preference("activeModelProfileId"), preference("autoFailover"),
@@ -121,7 +153,7 @@ export async function getProviderSettings() {
         preference("systemPrompt"), preference("voiceOutput"),
         preference("voiceName"), preference("voiceRate"), preference("voiceVolume"),
         preference("handsFree"), preference("liveVoiceEnabled"),
-        preference("liveVoiceSessionUrl"), preference("memoryEnabled"),
+        preference("liveVoiceSessionUrl"), preference("webSearchEnabled"), preference("memoryEnabled"),
     ]);
     const settings = {
         provider,
@@ -145,13 +177,20 @@ export async function getProviderSettings() {
         handsFree,
         liveVoiceEnabled,
         liveVoiceSessionUrl,
+        webSearchEnabled,
         memoryEnabled,
         activeModelProfileId: activeId,
         modelProfiles: Array.isArray(profiles) ? profiles : [],
     };
     // The selected profile is authoritative for every assistant chat request.
     // Legacy provider/model preferences remain available only when no valid profile is selected.
-    return applyModelProfile(settings, resolveActiveModelProfile(profiles, activeId));
+    const applied = applyModelProfile(settings, resolveActiveModelProfile(profiles, activeId));
+    // A Meta Model API profile is stored as Custom OpenAI-compatible so the
+    // settings page can edit it. Route it through the dedicated Meta provider.
+    if (applied.provider === "openai-compatible" && isMetaModelApi(applied.openaiBaseUrl)) {
+        return { ...applied, provider: "meta" };
+    }
+    return applied;
 }
 
 export async function listOllamaModels(baseUrl) {
@@ -178,8 +217,8 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         return listOllamaModels(selected.baseUrl);
     }
 
-    const keyName = apiKeyNameForProvider(selected.provider);
-    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const keyName = apiKeyNameForBaseUrl(selected.provider, selected.baseUrl);
+    const key = String(apiKeyOverride || (keyName ? await providerApiKey(selected.provider, selected.baseUrl) : "") || "").trim();
     const authRequired = providerRequiresApiKey(selected.provider);
     if (authRequired && !key) {
         throw new Error("Add or enter the " + selected.provider + " API key, then discover available models.");
@@ -240,8 +279,8 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
  */
 export async function testModelProfile(profile, apiKeyOverride = "") {
     const selected = normalizeModelProfile(profile);
-    const keyName = apiKeyNameForProvider(selected.provider);
-    const key = String(apiKeyOverride || (keyName ? await apiKey(keyName) : "") || "").trim();
+    const keyName = apiKeyNameForBaseUrl(selected.provider, selected.baseUrl);
+    const key = String(apiKeyOverride || (keyName ? await providerApiKey(selected.provider, selected.baseUrl) : "") || "").trim();
     const prompt = "Reply with exactly: TRUST5_OK";
     let reply = "";
 
@@ -335,16 +374,25 @@ export async function chatCompletion(messages, overrides = {}) {
     }
 
     if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
-        const key = keyName ? await apiKey(keyName) : "";
+        const key = await providerApiKey(provider, settings.openaiBaseUrl);
         if (providerRequiresApiKey(provider) && !key) throw new Error("Add the " + provider + " API key in Trust5 settings.");
         const model = overrides.model || settings.openaiModel;
+        const headers = {
+            "Content-Type": "application/json",
+            ...(key ? { Authorization: "Bearer " + key } : {}),
+        };
+        if (settings.webSearchEnabled === true && isResponsesEndpoint(provider, settings.openaiBaseUrl)) {
+            const body = { ...buildResponsesRequest({ model, messages: history, maxTokens, webSearch: true }), stream: false };
+            const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
+                method: "POST",
+                headers,
+                body: JSON.stringify(body),
+            }, provider === "meta" ? "Meta Model API" : "OpenAI-compatible provider");
+            return extractResponsesText(data);
+        }
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(key ? { Authorization: "Bearer " + key } : {}),
-            },
+            headers,
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
         }, provider === "lm-studio" ? "LM Studio" : "OpenAI-compatible provider");
         return data.choices?.[0]?.message?.content || "";
@@ -450,7 +498,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 }
 
 
-async function consumeProviderStream(response, provider, onChunk, label) {
+async function consumeProviderStream(response, provider, onChunk, label, onReasoning = () => {}) {
     if (!response.ok) {
         const raw = await response.text();
         if (provider === "ollama" && response.status === 403) throw ollama403Help();
@@ -480,7 +528,9 @@ async function consumeProviderStream(response, provider, onChunk, label) {
             let event;
             try { event = JSON.parse(trimmed); } catch (_) { return; }
             if (event.error) throw new Error(event.error);
-            emit(event.message?.content || event.response || "");
+            const delta = extractProviderStreamDelta(provider, event);
+            if (delta.reasoning) onReasoning(delta.reasoning);
+            emit(delta.text);
             return;
         }
         if (!trimmed.startsWith("data:")) return;
@@ -488,16 +538,12 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!payload || payload === "[DONE]") return;
         let event;
         try { event = JSON.parse(payload); } catch (_) { return; }
-        if (provider === "anthropic") {
-            if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
-            if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
-        } else if (provider === "gemini") {
-            const text = (event.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
-            emit(text);
-        } else {
-            const text = event.choices?.[0]?.delta?.content;
-            if (typeof text === "string") emit(text);
+        if (provider === "anthropic" && event.type === "error") {
+            throw new Error(event.error?.message || "Anthropic stream error.");
         }
+        const delta = extractProviderStreamDelta(provider, event);
+        if (delta.reasoning) onReasoning(delta.reasoning);
+        if (delta.text) emit(delta.text);
     };
 
     while (true) {
@@ -512,16 +558,73 @@ async function consumeProviderStream(response, provider, onChunk, label) {
     return complete;
 }
 
+/**
+ * Read an OpenAI-compatible Responses stream. Used for web-search answers from
+ * Meta Model API, xAI and OpenAI. Answer text streams as it arrives, thinking
+ * text goes to the reasoning view, and cited source URLs are appended once.
+ */
+async function consumeResponsesStream(response, onChunk, onReasoning = () => {}, label = "Provider") {
+    if (!response.ok) {
+        const raw = await response.text();
+        let detail = raw;
+        try {
+            const data = JSON.parse(raw);
+            detail = data?.error?.message || data?.error || data?.message || raw;
+        } catch (_) { /* retain response text */ }
+        throw new Error(label + " returned " + response.status + ": " + detail);
+    }
+    if (!response.body) throw new Error(label + " does not support streamed responses in this browser.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let complete = "";
+    let finalResponse = null;
+
+    const parseLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") return;
+        let event;
+        try { event = JSON.parse(payload); } catch (_) { return; }
+        const delta = extractResponsesStreamDelta(event);
+        if (delta.error) throw new Error(delta.error);
+        if (delta.reasoning) onReasoning(delta.reasoning);
+        if (delta.text) {
+            complete += delta.text;
+            onChunk(delta.text);
+        }
+        if (event.type === "response.completed" && event.response) finalResponse = event.response;
+    };
+
+    while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) parseLine(line);
+        if (done) break;
+    }
+    if (buffer.trim()) parseLine(buffer);
+
+    const suffix = formatResponsesSources(extractResponsesCitations(finalResponse), complete);
+    if (suffix) {
+        complete += suffix;
+        onChunk(suffix);
+    }
+    return complete;
+}
+
 const PROVIDER_COOLDOWN_MS = 60 * 1000;
 const providerCooldowns = new Map();
 
 async function isProviderConfigured(provider, settings) {
     if (provider === "ollama") return Boolean(String(settings.ollamaBaseUrl || "").trim() && String(settings.model || "").trim());
     if (provider === "openai" || provider === "anthropic" || provider === "gemini" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
-        const hasKey = keyName ? Boolean(await apiKey(keyName)) : false;
+        const keyName = apiKeyNameForBaseUrl(provider, settings.openaiBaseUrl);
+        const hasKey = keyName ? Boolean(await providerApiKey(provider, settings.openaiBaseUrl)) : false;
         if (providerRequiresApiKey(provider) && !hasKey) return false;
-        if (provider === "anthropic" || provider === "gemini" || provider === "openai") return hasKey;
+        if (provider === "anthropic" || provider === "gemini" || provider === "openai" || provider === "meta") return hasKey;
         return Boolean(String(settings.openaiBaseUrl || "").trim() && String(settings.openaiModel || "").trim());
     }
     return false;
@@ -529,20 +632,26 @@ async function isProviderConfigured(provider, settings) {
 
 
 
-async function buildStreamRequest(provider, settings, history, temperature, maxTokens) {
+async function buildStreamRequest(provider, settings, history, temperature, maxTokens, webSearch = false) {
     let url;
     const headers = { "Content-Type": "application/json" };
     let body;
+    let protocol = "chat";
     if (provider === "ollama") {
         url = trimSlash(settings.ollamaBaseUrl) + "/api/chat";
         body = { model: settings.model, messages: history.map(imagesForOllama), stream: true, options: { temperature, num_predict: maxTokens } };
     } else if (provider === "openai" || isOpenAICompatibleProvider(provider)) {
-        const keyName = apiKeyNameForProvider(provider);
-        const key = keyName ? await apiKey(keyName) : "";
+        const key = await providerApiKey(provider, settings.openaiBaseUrl);
         if (providerRequiresApiKey(provider) && !key) throw new Error("No " + provider + " API key is configured.");
-        url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
         if (key) headers.Authorization = "Bearer " + key;
-        body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
+        if (webSearch && isResponsesEndpoint(provider, settings.openaiBaseUrl)) {
+            url = trimSlash(settings.openaiBaseUrl) + "/responses";
+            body = buildResponsesRequest({ model: settings.openaiModel, messages: history, maxTokens, webSearch: true });
+            protocol = "responses";
+        } else {
+            url = trimSlash(settings.openaiBaseUrl) + "/chat/completions";
+            body = { model: settings.openaiModel, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens, stream: true };
+        }
     } else if (provider === "anthropic") {
         const key = await apiKey("anthropic");
         if (!key) throw new Error("No Anthropic API key is configured.");
@@ -554,6 +663,7 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
             model: settings.anthropicModel, max_tokens: maxTokens, temperature,
             system: history.find((m) => m.role === "system")?.content || settings.systemPrompt,
             messages: history.filter((m) => m.role !== "system").map(imagesForAnthropic), stream: true,
+            ...(webSearch ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] } : {}),
         };
     } else if (provider === "gemini") {
         const key = await apiKey("gemini");
@@ -564,11 +674,12 @@ async function buildStreamRequest(provider, settings, history, temperature, maxT
             systemInstruction: { parts: [{ text: history.find((m) => m.role === "system")?.content || settings.systemPrompt }] },
             contents: history.filter((m) => m.role !== "system").map(imagesForGemini),
             generationConfig: { temperature, maxOutputTokens: maxTokens },
+            ...(webSearch ? { tools: [{ google_search: {} }] } : {}),
         };
     } else {
         throw new Error("Unsupported Trust5 provider: " + provider);
     }
-    return { url, headers, body };
+    return { url, headers, body, protocol };
 }
 
 /** Stream assistant output with optional automatic provider failover. */
@@ -616,7 +727,7 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
 
         let emitted = false;
         try {
-            const request = await buildStreamRequest(provider, attemptSettings, history, temperature, maxTokens);
+            const request = await buildStreamRequest(provider, attemptSettings, history, temperature, maxTokens, attemptSettings.webSearchEnabled === true);
             let response;
             try {
                 response = await fetch(request.url, {
@@ -631,10 +742,16 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                 }
                 throw new Error("Could not connect to " + provider + ": " + error.message);
             }
-            const result = await consumeProviderStream(response, provider, (chunk) => {
+            const onReasoningChunk = (reasoning) => {
+                if (typeof overrides.onReasoning === "function") overrides.onReasoning(reasoning);
+            };
+            const onTextChunk = (chunk) => {
                 emitted = true;
                 onChunk(chunk);
-            }, provider);
+            };
+            const result = request.protocol === "responses"
+                ? await consumeResponsesStream(response, onTextChunk, onReasoningChunk, provider)
+                : await consumeProviderStream(response, provider, onTextChunk, provider, onReasoningChunk);
             providerCooldowns.delete(provider);
             return result;
         } catch (error) {

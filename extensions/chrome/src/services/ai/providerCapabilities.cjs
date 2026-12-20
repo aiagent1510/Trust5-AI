@@ -13,6 +13,7 @@ const PROVIDER_CAPABILITIES = Object.freeze({
     deepseek: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     mistral: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     xai: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
+    meta: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     together: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     fireworks: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },
     cerebras: { family: "openai-compatible", protocol: "OpenAI Chat Completions", models: "OpenAI /models", auth: "required", streaming: true, images: "adapter payload; model-dependent", tools: true },

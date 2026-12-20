@@ -1,6 +1,6 @@
 # Trust5 AI Assistant — Privacy Policy
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
 
 Trust5 AI Assistant is a Chrome extension made by the Trust5 project. This policy explains what Trust5 does with your data.
 
@@ -30,10 +30,12 @@ You can delete this data at any time in Trust5 settings, or remove it all by rem
 Trust5 sends data only in these cases, and only when you start the action:
 
 - **AI provider:** the prompt, the chat context, attached text and any screenshot you explicitly send go to the provider you choose in settings, through that provider's API.
+- **Web search (off by default):** if you turn on Web search, the provider you chose may send your question and search terms to its own web search service to ground the answer. Those searches leave your browser and are billed by that provider.
 - **Automatic failover (off by default):** if you turn it on, Trust5 may send the current prompt to your backup providers.
 - **Optional Windows Companion:** if you install and pair it, Trust5 talks to the Companion on your own computer (`http://127.0.0.1:43127`). The Companion is optional and not part of the extension package.
-- **Voice chat and voice input (only when you start them):** Trust5 uses Chrome's built-in speech recognition. Chrome sends the microphone audio to Google's speech service to make text. Trust5 does not record or store your audio. Spoken replies use the browser's built-in voice on your computer.
+- **Voice chat and voice input (only when you start them):** Trust5 uses Chrome's built-in speech recognition. Chrome sends the microphone audio to Google's speech service to make text. Trust5 does not record or store your audio. Spoken replies use the browser's built-in voice on your computer. If you pick OpenAI TTS or ElevenLabs as your speech provider, Trust5 sends the reply text (not your microphone audio) to that provider to make the audio. The audio is played and not saved by Trust5.
 - **Optional local voice server:** if you set up the GPT-Live voice helper, Trust5 talks to a local server you run and that server sends audio to OpenAI for live voice.
+- **Direct live voice (Muse Realtime Voice or Grok Voice):** if you pick one of these engines in settings and start Live voice conversation, Trust5 streams your microphone audio directly to Meta or xAI for that session and plays the spoken reply. Trust5 does not record or store the audio. For Grok Voice, Trust5 first asks xAI for a short-lived token using your saved xAI key.
 - **Optional MCP servers:** if you add an MCP server in settings, Trust5 sends tool requests to the server address you entered.
 - **Optional public API discovery:** if you choose to scan an OpenAPI or public GitHub repository URL, Trust5 sends a read-only request to that address. Trust5 does not attach your provider keys to that request.
 - **Update check:** Trust5 asks GitHub for public Trust5 release information. No personal data or keys are sent.

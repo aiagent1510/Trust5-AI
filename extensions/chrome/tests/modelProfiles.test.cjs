@@ -12,12 +12,14 @@ const {
     PROVIDER_DEFINITIONS,
     isOpenAICompatibleProvider,
     providerRequiresApiKey,
+    isMetaModelApi,
+    apiKeyNameForBaseUrl,
 } = require("../src/services/ai/modelProfiles.cjs");
 
-const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
+const COMPATIBLE_PROVIDERS = ["openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "meta", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
 
 test("provider registry includes core models and ten discoverable OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 17);
+    assert.equal(SUPPORTED_PROVIDERS.length, 18);
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
@@ -35,6 +37,19 @@ test("provider registry includes core models and ten discoverable OpenAI-compati
     assert.equal(apiKeyNameForProvider("ovhcloud"), "ovhcloud");
     assert.equal(getModelProfileDefaults("zai").baseUrl, "https://api.z.ai/api/paas/v4");
     assert.equal(getModelProfileDefaults("opencode").baseUrl, "https://opencode.ai/zen/v1");
+    assert.equal(getModelProfileDefaults("meta").baseUrl, "https://api.meta.ai/v1");
+    assert.equal(getModelProfileDefaults("meta").model, "muse-spark-1.3");
+    assert.equal(getProviderLabel("meta"), "Meta · Muse");
+});
+
+test("Meta Model API profiles use the separate Meta key slot even when saved as OpenAI-compatible", () => {
+    assert.equal(isMetaModelApi("https://api.meta.ai/v1"), true);
+    assert.equal(isMetaModelApi("https://api.meta.ai/v1/"), true);
+    assert.equal(isMetaModelApi("https://api.example.com/v1"), false);
+    assert.equal(isMetaModelApi("not a url"), false);
+    assert.equal(apiKeyNameForBaseUrl("openai-compatible", "https://api.meta.ai/v1"), "meta");
+    assert.equal(apiKeyNameForBaseUrl("openai-compatible", "https://api.example.com/v1"), "openai_compatible");
+    assert.equal(apiKeyNameForBaseUrl("xai", "https://api.x.ai/v1"), "xai");
 });
 
 test("all hosted provider keys have a separate storage key and explicit key requirement", () => {
@@ -94,7 +109,7 @@ test("active profile resolution selects the requested ID and ignores missing or 
 });
 
 test("selected provider profiles route their model and endpoint into generic chat settings", () => {
-    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
+    for (const provider of ["ollama", "openai", "openai-compatible", "lm-studio", "ovhcloud", "openrouter", "deepseek", "xai", "meta", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "anthropic", "gemini"]) {
         const defaults = getModelProfileDefaults(provider);
         const profile = normalizeModelProfile({ id: provider, name: provider, provider, model: defaults.model, baseUrl: defaults.baseUrl });
         const result = applyModelProfile({ provider: "ollama", model: "old-model" }, profile);

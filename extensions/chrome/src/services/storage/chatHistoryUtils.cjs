@@ -1,6 +1,7 @@
 const MAX_MESSAGES = 200;
 const MAX_TOTAL_CHARACTERS = 300_000;
 const MAX_MESSAGE_CHARACTERS = 60_000;
+const MAX_REASONING_CHARACTERS = 20_000;
 const ALLOWED_TYPES = new Set(["user", "sidekick", "action", "copilot_wait", "copilot_done", "error"]);
 
 function normalizeChatHistory(history, limits = {}) {
@@ -15,6 +16,9 @@ function normalizeChatHistory(history, limits = {}) {
       type: message.type,
       content: typeof message.content === "string" ? message.content : "",
       ...(message.type === "sidekick" && message.streaming ? { streaming: false } : {}),
+      ...(message.type === "sidekick" && typeof message.reasoning === "string" && message.reasoning.trim()
+        ? { reasoning: message.reasoning.slice(-MAX_REASONING_CHARACTERS) }
+        : {}),
     }))
     .slice(-maxMessages);
 
@@ -33,9 +37,18 @@ function normalizeChatHistory(history, limits = {}) {
       : message.content;
     const boundedMessage = { ...message, content };
     remaining -= content.length;
+    if (boundedMessage.reasoning) {
+      const allowedReasoning = Math.min(boundedMessage.reasoning.length, remaining);
+      if (allowedReasoning > 0) {
+        boundedMessage.reasoning = boundedMessage.reasoning.slice(-allowedReasoning);
+        remaining -= allowedReasoning;
+      } else {
+        delete boundedMessage.reasoning;
+      }
+    }
     bounded.unshift(boundedMessage);
   }
   return bounded;
 }
 
-module.exports = { normalizeChatHistory, MAX_MESSAGES, MAX_TOTAL_CHARACTERS, MAX_MESSAGE_CHARACTERS };
+module.exports = { normalizeChatHistory, MAX_MESSAGES, MAX_TOTAL_CHARACTERS, MAX_MESSAGE_CHARACTERS, MAX_REASONING_CHARACTERS };

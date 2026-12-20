@@ -29,6 +29,15 @@ export async function handleTrust5Chat(message) {
             });
         }, {
             signal: controller.signal,
+            onReasoning: (reasoningChunk) => {
+                if (controller.signal.aborted || !reasoningChunk) return;
+                chrome.runtime.sendMessage({
+                    type: "TRUST5_CHAT_REASONING",
+                    reasoning: reasoningChunk,
+                    requestId,
+                    tabId: message.tabId,
+                });
+            },
             onProviderSwitch: ({ from, to, reason }) => {
                 if (controller.signal.aborted) return;
                 chrome.runtime.sendMessage({
