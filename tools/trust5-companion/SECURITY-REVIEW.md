@@ -2,7 +2,7 @@
 
 ## Controls added
 - Companion listens on loopback and authenticates protected routes with a bearer token compared using constant-time equality.
-- Windows setup stores the bearer token and validated Chrome extension ID in a current-user-ACL-protected configuration file; the Companion loads that file before accepting extension origins. CORS allows only the configured Chrome extension ID.
+- Windows setup stores the bearer token and validated Chrome extension ID in `companion-config.dpapi` using native Windows DPAPI `CurrentUser` protection and a current-user-only ACL. Legacy plaintext config is migrated only after the encrypted replacement is durable; decryption failure does not fall back to plaintext. CORS allows only the configured Chrome extension ID.
 - Companion task execution accepts only validated structured desktop actions. Consequential actions require `confirmed: true`. Commands use fixed executables or fixed encoded PowerShell scripts; task text never becomes shell command text. Desktop actions are Windows-only and write a local audit log.
 - Companion task queue stores results and failures, claims action tasks in priority order, and keeps text-only tasks queued for a future planner.
 - Windows DPAPI secret vault encrypts provider API keys for the current Windows user with `ProtectedData` (`CurrentUser` scope). The vault file never contains plaintext keys, rejects tampered blobs, and is available only through authenticated loopback routes. The extension can move provider API keys into the vault and removes them from Chrome storage while vault mode is on. The pairing token stays in Chrome as a bootstrap secret.

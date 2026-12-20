@@ -10,23 +10,13 @@ const systemInventoryModule = require("./systemInventory");
 const desktopActionsModule = require("./desktopActions");
 const taskExecutorModule = require("./taskExecutor");
 const secretVaultModule = require("./secretVault");
+const dpapiConfig = require("./dpapiConfig");
 const CURRENT_VERSION = require("../package.json").version;
 
 const MAX_BODY = 16 * 1024;
 
 function loadCompanionConfig(configPath) {
-    const file = configPath || path.join(process.env.LOCALAPPDATA || os.homedir(), "Trust5", "companion-config.json");
-    try {
-        const value = JSON.parse(fs.readFileSync(file, "utf8"));
-        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Trust5 Companion configuration must be a JSON object.");
-        return {
-            token: typeof value.token === "string" && value.token.length >= 32 ? value.token : "",
-            extensionId: typeof value.extensionId === "string" && /^[a-p]{32}$/.test(value.extensionId) ? value.extensionId : "",
-        };
-    } catch (error) {
-        if (error.code === "ENOENT") return {};
-        throw error;
-    }
+    return dpapiConfig.loadConfig({ configPath });
 }
 
 function authorized(req, token) {

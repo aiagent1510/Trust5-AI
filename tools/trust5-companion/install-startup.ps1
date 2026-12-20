@@ -6,6 +6,7 @@ $packageRoot = Split-Path -Parent (Split-Path -Parent $sourceRoot)
 $sourceExtension = Join-Path $packageRoot "extensions\chrome"
 $configDir = Join-Path $env:LOCALAPPDATA "Trust5"
 $configPath = Join-Path $configDir "companion-config.json"
+$secureConfigPath = Join-Path $configDir "companion-config.dpapi"
 $installRoot = Join-Path $configDir "Companion"
 $extensionRoot = Join-Path $configDir "Chrome-Extension"
 $node = (Get-Command node.exe -ErrorAction Stop).Source
@@ -88,7 +89,24 @@ if ($ExtensionId -notmatch '^[a-p]{32}$') {
 }
 
 $token = ""
-if (Test-Path $configPath) {
+if (Test-Path $secureConfigPath) {
+    try {
+        $dpapiScript = Join-Path $sourceRoot "Dpapi-Config.ps1"
+        $previousPayload = $env:TRUST5_DPAPI_PAYLOAD
+        try {
+            $env:TRUST5_DPAPI_PAYLOAD = (Get-Content $secureConfigPath -Raw).Trim()
+            $plain = & powershell.exe -NoLogo -NoProfile -NonInteractive -File $dpapiScript -Mode unprotect
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($plain -join ""))) { throw "DPAPI decryption failed." }
+            $existing = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($plain -join "").Trim())) | ConvertFrom-Json
+        } finally {
+            if ($null -eq $previousPayload) { Remove-Item Env:TRUST5_DPAPI_PAYLOAD -ErrorAction SilentlyContinue }
+            else { $env:TRUST5_DPAPI_PAYLOAD = $previousPayload }
+        }
+        if ($existing.token -is [string] -and $existing.token.Length -ge 32) { $token = $existing.token }
+    } catch {
+        throw "Existing DPAPI-protected Trust5 Companion configuration is unreadable. It was not overwritten."
+    }
+} elseif (Test-Path $configPath) {
     try {
         $existing = Get-Content $configPath -Raw | ConvertFrom-Json
         if ($existing.token -is [string] -and $existing.token.Length -ge 32) { $token = $existing.token }
@@ -103,16 +121,29 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
 }
 
-# Store the bearer token and Chrome origin in a current-user-only configuration file.
-$config = @{ schemaVersion = 1; token = $token; extensionId = $ExtensionId }
+# Protect the pairing token and extension ID with Windows DPAPI CurrentUser.
+$config = @{ schemaVersion = 2; token = $token; extensionId = $ExtensionId }
 $json = $config | ConvertTo-Json -Compress
-[System.IO.File]::WriteAllText($configPath, $json, [System.Text.UTF8Encoding]::new($false))
-$acl = Get-Acl $configPath
+$dpapiScript = Join-Path $sourceRoot "Dpapi-Config.ps1"
+if (-not (Test-Path $dpapiScript)) { throw "Trust5 DPAPI helper is missing: $dpapiScript" }
+$previousPayload = $env:TRUST5_DPAPI_PAYLOAD
+try {
+    $env:TRUST5_DPAPI_PAYLOAD = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+    $protectedConfig = & powershell.exe -NoLogo -NoProfile -NonInteractive -File $dpapiScript -Mode protect
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($protectedConfig -join ""))) { throw "Windows DPAPI could not protect the Companion configuration." }
+    [System.IO.File]::WriteAllText($secureConfigPath, ($protectedConfig -join "").Trim(), [System.Text.UTF8Encoding]::new($false))
+} finally {
+    if ($null -eq $previousPayload) { Remove-Item Env:TRUST5_DPAPI_PAYLOAD -ErrorAction SilentlyContinue }
+    else { $env:TRUST5_DPAPI_PAYLOAD = $previousPayload }
+}
+$acl = Get-Acl $secureConfigPath
 $acl.SetAccessRuleProtection($true, $false)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $rule = New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList @($identity, [Security.AccessControl.FileSystemRights]::FullControl, [Security.AccessControl.AccessControlType]::Allow)
 $acl.SetAccessRule($rule)
-Set-Acl -Path $configPath -AclObject $acl
+Set-Acl -Path $secureConfigPath -AclObject $acl
+# Remove legacy plaintext only after the encrypted replacement and ACL are durable.
+if (Test-Path $configPath) { Remove-Item $configPath -Force }
 
 $action = New-ScheduledTaskAction -Execute $node -Argument ('"' + (Join-Path $installRoot "src\server.js") + '"') -WorkingDirectory $installRoot
 $trigger = New-ScheduledTaskTrigger -AtLogOn
