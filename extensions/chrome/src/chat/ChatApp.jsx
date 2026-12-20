@@ -65,6 +65,10 @@ const ChatApp = () => {
             const settings = await getProviderSettings();
             await speakVoice(text, {
                 enabled: settings.voiceOutput,
+                voiceProvider: settings.voiceProvider,
+                voiceModelId: settings.voiceModelId,
+                openAiVoice: settings.openAiVoice,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
@@ -137,6 +141,10 @@ const ChatApp = () => {
             if (!voiceChatRef.current.active) return;
             await speakVoice(text, {
                 enabled: true,
+                voiceProvider: settings.voiceProvider,
+                voiceModelId: settings.voiceModelId,
+                openAiVoice: settings.openAiVoice,
+                elevenLabsVoiceId: settings.elevenLabsVoiceId,
                 voiceName: settings.voiceName,
                 rate: settings.voiceRate,
                 volume: settings.voiceVolume,
@@ -427,6 +435,18 @@ const ChatApp = () => {
                     }
                     return next;
                 });
+            } else if (message.type === "TRUST5_CHAT_REASONING") {
+                if (!message.reasoning) return;
+                setMessages((prev) => {
+                    const next = [...prev];
+                    const last = next[next.length - 1];
+                    if (last?.type === "sidekick" && last.streaming) {
+                        next[next.length - 1] = { ...last, reasoning: (last.reasoning || "") + message.reasoning };
+                    } else {
+                        next.push({ type: "sidekick", content: "", reasoning: message.reasoning, streaming: true });
+                    }
+                    return next;
+                });
             } else if (message.type === "TRUST5_PROVIDER_SWITCH") {
                 setMessages((prev) => [...prev, {
                     type: "action",
@@ -710,6 +730,7 @@ const ChatApp = () => {
                             <SidekickMessage
                                 key={index}
                                 text={msg.content}
+                                reasoning={msg.reasoning}
                                 streaming={!!msg.streaming}
                                 onRegenerate={index === lastAssistantMessageIndex && isAssistantMode && !isOperating ? handleRegenerate : undefined}
                             />
