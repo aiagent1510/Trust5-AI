@@ -5,6 +5,7 @@ import SidekickMessage from "./SidekickMessage";
 import ActionMessage from "./ActionMessage";
 import Loader from "./Loader";
 import ChatBox from "./ChatBox";
+import VoiceChatBar from "./VoiceChatBar";
 import "./ChatApp.css";
 import CopilotDoneMessage from "./CopilotDoneMessage";
 import CopilotWaitMessage from "./CopilotWaitMessage";
@@ -12,12 +13,15 @@ import { mapActionToTitle } from "../utils/actionResponseHandler";
 import { SettingsSvg } from "./icons/SettingsIcon";
 import ErrorMessage from "./ErrorMessage";
 import { getProviderSettings } from "../services/ai/providerRouter";
-import { speak as speakVoice, cancelSpeech } from "../services/voice/voiceManager";
+import { speak as speakVoice, cancelSpeech, startListening, stopListening, getVoiceCapabilities } from "../services/voice/voiceManager";
+import voiceConversationUtils from "../services/voice/voiceConversationUtils.cjs";
 import { searchKnowledgeBase, buildKnowledgeContext } from "../services/files/knowledgeBase";
 import { searchMemories } from "../services/memory/memoryStore";
 import chatRequestUtils from "../services/ai/chatRequestUtils.cjs";
 import chatHistoryUtils from "../services/storage/chatHistoryUtils.cjs";
+import { ensureSiteAccessForTab } from "../services/security/siteAccess";
 
+const { shouldAutoSend, describeVoiceError, voicePhaseLabel } = voiceConversationUtils;
 const { shouldAcceptChatMessage } = chatRequestUtils;
 const { normalizeChatHistory } = chatHistoryUtils;
 
@@ -37,6 +41,11 @@ const ChatApp = () => {
     const isOperatingRef = useRef(false);
     const currentRequestId = useRef("");
     const currentRequestTabId = useRef(null);
+    const [voiceChatActive, setVoiceChatActive] = useState(false);
+    const [voicePhase, setVoicePhase] = useState("idle");
+    const [voiceNotice, setVoiceNotice] = useState("");
+    const [voiceInterim, setVoiceInterim] = useState("");
+    const voiceChatRef = useRef({ active: false, phase: "idle" });
 
     console.log("[ChatApp] Component initialized");
 
@@ -51,6 +60,7 @@ const ChatApp = () => {
     };
 
     const speakResponse = async (text) => {
+        if (voiceChatRef.current.active) return;
         try {
             const settings = await getProviderSettings();
             await speakVoice(text, {
@@ -63,6 +73,106 @@ const ChatApp = () => {
             console.warn("[Trust5] Speech output unavailable:", error);
         }
     };
+
+    const setVoiceChatPhase = (phase) => {
+        voiceChatRef.current.phase = phase;
+        setVoicePhase(phase);
+    };
+
+    function stopVoiceChat(notice = "") {
+        const wasActive = voiceChatRef.current.active;
+        voiceChatRef.current = { active: false, phase: "idle" };
+        stopListening();
+        cancelSpeech();
+        setVoiceChatActive(false);
+        setVoicePhase("idle");
+        setVoiceInterim("");
+        if (notice || wasActive) setVoiceNotice(notice);
+    }
+
+    function startVoiceTurn() {
+        if (!voiceChatRef.current.active || isOperatingRef.current) return;
+        setVoiceNotice("");
+        setVoiceInterim("");
+        setVoiceChatPhase("listening");
+        try {
+            startListening({
+                language: navigator.language || "en-GB",
+                continuous: false,
+                onTranscript: ({ finalText, interimText }) => {
+                    if (!voiceChatRef.current.active) return;
+                    setVoiceInterim(interimText || finalText || "");
+                    if (voiceChatRef.current.phase !== "listening") return;
+                    if (!shouldAutoSend({ text: finalText, isOperating: isOperatingRef.current })) return;
+                    setVoiceChatPhase("thinking");
+                    setVoiceInterim(finalText);
+                    stopListening();
+                    handleSendMessage(finalText).catch((error) => {
+                        console.warn("[Trust5] Voice message could not be sent:", error);
+                        if (voiceChatRef.current.active) stopVoiceChat("Voice chat stopped because the message could not be sent.");
+                    });
+                },
+                onError: (code) => {
+                    if (!voiceChatRef.current.active) return;
+                    stopVoiceChat(describeVoiceError(code));
+                },
+                onEnd: () => {
+                    // Silence ends one recognition turn. Start a new turn only while voice chat still waits for speech.
+                    if (!voiceChatRef.current.active || voiceChatRef.current.phase !== "listening" || isOperatingRef.current) return;
+                    setTimeout(() => {
+                        if (voiceChatRef.current.active && voiceChatRef.current.phase === "listening" && !isOperatingRef.current) startVoiceTurn();
+                    }, 250);
+                },
+            });
+        } catch (error) {
+            stopVoiceChat(error?.message || "Could not start the microphone.");
+        }
+    }
+
+    const speakVoiceReply = async (text) => {
+        if (!voiceChatRef.current.active) return;
+        setVoiceChatPhase("speaking");
+        try {
+            const settings = await getProviderSettings();
+            if (!voiceChatRef.current.active) return;
+            await speakVoice(text, {
+                enabled: true,
+                voiceName: settings.voiceName,
+                rate: settings.voiceRate,
+                volume: settings.voiceVolume,
+            });
+        } catch (error) {
+            console.warn("[Trust5] Voice reply could not be spoken:", error);
+        }
+        if (!voiceChatRef.current.active || voiceChatRef.current.phase !== "speaking") return;
+        // Short pause after the reply so the microphone does not pick up the last words.
+        setTimeout(() => {
+            if (voiceChatRef.current.active && voiceChatRef.current.phase === "speaking") startVoiceTurn();
+        }, 350);
+    };
+
+    const toggleVoiceChat = () => {
+        if (voiceChatRef.current.active) {
+            stopVoiceChat("");
+            return;
+        }
+        if (!getVoiceCapabilities().speechInput) {
+            setVoiceChatActive(false);
+            setVoiceNotice("Speech recognition is not available in this version of Chrome.");
+            return;
+        }
+        setVoiceNotice("");
+        setVoiceChatPhase("idle");
+        voiceChatRef.current = { active: true, phase: "idle" };
+        setVoiceChatActive(true);
+        startVoiceTurn();
+    };
+
+    useEffect(() => () => {
+        voiceChatRef.current = { active: false, phase: "idle" };
+        stopListening();
+        cancelSpeech();
+    }, []);
 
 
     useEffect(() => {
@@ -245,7 +355,8 @@ const ChatApp = () => {
                     ...prev,
                     { type: "sidekick", content: message.aiMessage },
                 ]);
-                speakResponse(message.aiMessage);
+                if (voiceChatRef.current.active) speakVoiceReply(message.aiMessage);
+                else speakResponse(message.aiMessage);
             } else if (message.type === "ACTION_RESPONSE") {
                 console.log(
                     `[ChatApp] Processing action response: ${message.title}`
@@ -329,6 +440,7 @@ const ChatApp = () => {
                     next.push({ type: "sidekick", content: "Trust5 error: " + message.error });
                     return next;
                 });
+                if (voiceChatRef.current.active) stopVoiceChat("Voice chat stopped because the request failed.");
                 setIsOperating(false);
                 isOperatingRef.current = false;
             } else if (message.type === "TRUST5_CHAT_FINISHED") {
@@ -342,7 +454,10 @@ const ChatApp = () => {
                     currentRequestId.current = "";
                     currentRequestTabId.current = null;
                 }
-                if (message.finalText && !message.cancelled) speakResponse(message.finalText);
+                if (message.finalText && !message.cancelled) {
+                    if (voiceChatRef.current.active) speakVoiceReply(message.finalText);
+                    else speakResponse(message.finalText);
+                }
                 setIsOperating(false);
                 isOperatingRef.current = false;
             } else if (message.type === "ERROR_RESPONSE") {
@@ -438,6 +553,21 @@ const ChatApp = () => {
             setMessages(warning);
             return;
         }
+        if (!isAssistantMode) {
+            try {
+                await ensureSiteAccessForTab(requestTabId);
+            } catch (error) {
+                const blocked = [...messagesRef.current, {
+                    type: "sidekick",
+                    content: "Browser agent needs site access before it can work on this page. " + (error && error.message ? error.message : "Grant access and try again."),
+                }];
+                messagesRef.current = blocked;
+                setMessages(blocked);
+                setIsOperating(false);
+                isOperatingRef.current = false;
+                return;
+            }
+        }
         const visibleText = imageAttachment ? text + "\n\n[Screen capture attached]" : text;
         const history = [...messagesRef.current, { type: "user", content: visibleText }];
         messagesRef.current = history;
@@ -462,6 +592,7 @@ const ChatApp = () => {
             }];
             messagesRef.current = failed;
             setMessages(failed);
+            if (voiceChatRef.current.active) stopVoiceChat("Voice chat stopped because the request could not start.");
             setIsOperating(false);
             isOperatingRef.current = false;
             currentRequestId.current = "";
@@ -505,7 +636,8 @@ const ChatApp = () => {
         currentRequestId.current = "";
         currentRequestTabId.current = null;
         chrome.runtime.sendMessage({ type: "STOP_AGENT", requestId, tabId });
-        cancelSpeech();
+        if (voiceChatRef.current.active) stopVoiceChat("Voice chat stopped.");
+        else cancelSpeech();
         const stoppedMessages = [...messagesRef.current];
         const last = stoppedMessages[stoppedMessages.length - 1];
         if (last?.type === "sidekick" && last.streaming) stoppedMessages[stoppedMessages.length - 1] = { ...last, streaming: false };
@@ -523,7 +655,8 @@ const ChatApp = () => {
         currentRequestTabId.current = null;
         chrome.runtime.sendMessage({ type: "STOP_AGENT", requestId, tabId });
         chrome.runtime.sendMessage({ type: "RESET_AGENT", tabId: activeTabId });
-        cancelSpeech();
+        if (voiceChatRef.current.active) stopVoiceChat("");
+        else cancelSpeech();
         console.log("[ChatApp] RESET_AGENT message sent to background");
 
         setMessages([]);
@@ -537,7 +670,18 @@ const ChatApp = () => {
     const handleToggleCopilot = (newAssistantState) => {
         setIsAssistantMode(newAssistantState);
         if (!newAssistantState) {
-            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId: activeTabId });
+            const tabId = activeTabIdRef.current ?? activeTabId;
+            if (tabId !== null && tabId !== undefined) {
+                ensureSiteAccessForTab(tabId).catch((error) => {
+                    const notice = [...messagesRef.current, {
+                        type: "action",
+                        content: "Browser agent site access was not granted for this tab. " + (error && error.message ? error.message : "Grant access before sending a task."),
+                    }];
+                    messagesRef.current = notice;
+                    setMessages(notice);
+                });
+            }
+            chrome.runtime.sendMessage({ type: "TOGGLE_COPILOT", isEnabled: true, tabId });
         }
     };
 
@@ -609,6 +753,13 @@ const ChatApp = () => {
                     onToggleCopilot={handleToggleCopilot}
                     onEditLastMessage={handleEditLastMessage}
                     hasUserMessages={messages.some((item) => item.type === "user")}
+                />
+                <VoiceChatBar
+                    active={voiceChatActive}
+                    phaseLabel={voicePhaseLabel(voicePhase)}
+                    notice={voiceNotice}
+                    interim={voiceInterim}
+                    onToggle={toggleVoiceChat}
                 />
             </div>
         </div>

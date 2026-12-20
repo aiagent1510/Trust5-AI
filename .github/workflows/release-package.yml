@@ -1,33 +1,119 @@
 name: Trust5 release package
 on:
   push:
-    branches: [trust5/updates-companion-scan]
+    branches: [main, trust5/updates-companion-scan]
     tags:
       - 'v*'
-    paths: ['tools/trust5-companion/**', 'extensions/chrome/**', '.github/workflows/release-package.yml']
+  pull_request:
+    paths: ['tools/trust5-companion/**', 'tools/release/**', 'extensions/chrome/**', '.github/workflows/release-package.yml']
+  workflow_dispatch:
 permissions:
   contents: write
+# One release at a time per ref: two merges to main must never race to publish.
+concurrency:
+  group: trust5-release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  sign-scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prepare PowerShell scripts (Authenticode on released builds)
+        shell: pwsh
+        env:
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main' }}
+          TRUST5_WINDOWS_CERT_PFX_BASE64: ${{ secrets.TRUST5_WINDOWS_CERT_PFX_BASE64 }}
+          TRUST5_WINDOWS_CERT_PASSWORD: ${{ secrets.TRUST5_WINDOWS_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'tools\trust5-companion'
+          $out = Join-Path $env:RUNNER_TEMP 'signed-scripts'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          $scripts = @('Update-Trust5.ps1','install-startup.ps1','uninstall-startup.ps1')
+          if ($env:IS_RELEASE -ne 'true') {
+            foreach ($file in $scripts) {
+              Copy-Item (Join-Path $src $file) (Join-Path $out $file) -Force
+            }
+            Write-Host 'Pull-request or non-release branch build: PowerShell scripts are unsigned test copies.'
+            exit 0
+          }
+          if ([string]::IsNullOrWhiteSpace($env:TRUST5_WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:TRUST5_WINDOWS_CERT_PASSWORD)) {
+            throw 'TRUST5_WINDOWS_CERT_PFX_BASE64 and TRUST5_WINDOWS_CERT_PASSWORD secrets are required for Authenticode-signed releases.'
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'trust5-codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:TRUST5_WINDOWS_CERT_PFX_BASE64))
+            $secure = ConvertTo-SecureString -String $env:TRUST5_WINDOWS_CERT_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation 'Cert:\CurrentUser\My' -Password $secure
+            if (-not $cert -or -not $cert.Thumbprint) { throw 'Could not import the Authenticode signing certificate.' }
+            try {
+              foreach ($file in $scripts) {
+                $target = Join-Path $out $file
+                Copy-Item (Join-Path $src $file) $target -Force
+                $sig = Set-AuthenticodeSignature -FilePath $target -Certificate $cert -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+                if ($sig.Status -ne 'Valid') {
+                  throw "Authenticode signing failed for ${file}: $($sig.Status) $($sig.StatusMessage)"
+                }
+                $check = Get-AuthenticodeSignature -FilePath $target
+                if ($check.Status -ne 'Valid') {
+                  throw "Authenticode verification failed for ${file}: $($check.Status)"
+                }
+              }
+              Write-Host 'All PowerShell scripts are Authenticode signed and verified.'
+            } finally {
+              Remove-Item ("Cert:\CurrentUser\My\" + $cert.Thumbprint) -Force -ErrorAction SilentlyContinue
+            }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+      - name: Upload prepared PowerShell scripts
+        uses: actions/upload-artifact@v5
+        with:
+          name: trust5-signed-scripts
+          path: ${{ runner.temp }}/signed-scripts
+          if-no-files-found: error
   package:
+    needs: sign-scripts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Download prepared PowerShell scripts
+        uses: actions/download-artifact@v5
+        with:
+          name: trust5-signed-scripts
+          path: signed-scripts
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: extensions/chrome/package-lock.json
-      - name: Stamp release versions from the tag
+      - name: Stamp release versions and choose the release version
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          IS_RELEASE=false
+          RELEASE_TAG=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            RELEASE_TAG="$GITHUB_REF_NAME"
+            IS_RELEASE=true
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            # Automatic release on merge to main: next patch version above the
+            # version in the repo, skipping any tag that already exists so a
+            # second merge publishes the next patch instead of failing.
+            VERSION="$(node -p "require('./tools/trust5-companion/package.json').version")"
+            VERSION="${VERSION%%-*}"
+            TAGS="$(git ls-remote --tags origin 'refs/tags/v*' | awk '{print $2}' | sed 's#refs/tags/##')"
+            while grep -qx "v${VERSION}" <<< "$TAGS"; do
+              VERSION="$(node -e "const v=process.argv[1].split('.').map(Number); v[2]+=1; console.log(v.join('.'))" "$VERSION")"
+            done
+            RELEASE_TAG="v${VERSION}"
+            IS_RELEASE=true
           else
             VERSION="0.0.0-ci.${GITHUB_RUN_NUMBER}"
           fi
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag must be semantic version vX.Y.Z or vX.Y.Z-prerelease"
+            echo "Version must be semantic X.Y.Z or X.Y.Z-prerelease"
             exit 1
           fi
           EXTENSION_VERSION="${VERSION%%-*}"
@@ -43,7 +129,15 @@ jobs:
           fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
           fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + '\n');
           NODE
-          echo "TRUST5_RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          {
+            echo "TRUST5_RELEASE_VERSION=$VERSION"
+            echo "TRUST5_EXTENSION_VERSION=$EXTENSION_VERSION"
+            echo "RELEASE_TAG=$RELEASE_TAG"
+            echo "IS_RELEASE=$IS_RELEASE"
+          } >> "$GITHUB_ENV"
+          echo "Release $VERSION · tag $RELEASE_TAG · release build: $IS_RELEASE"
+      - name: Test release manifest generator
+        run: node --test tools/release/*.test.cjs
       - name: Install Chrome build dependencies
         working-directory: extensions/chrome
         run: npm ci
@@ -52,6 +146,20 @@ jobs:
       - name: Build Chrome extension
         working-directory: extensions/chrome
         run: npm run build
+      - name: Package Chrome extension ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd extensions/chrome
+          if [ -d images ]; then
+            zip -qr "../../Trust5-Chrome-v${TRUST5_RELEASE_VERSION}.zip" manifest.json dist images
+          else
+            zip -qr "../../Trust5-Chrome-v${TRUST5_RELEASE_VERSION}.zip" manifest.json dist
+          fi
+          cd ../..
+          unzip -l "Trust5-Chrome-v${TRUST5_RELEASE_VERSION}.zip" | grep -q "manifest.json"
+          unzip -l "Trust5-Chrome-v${TRUST5_RELEASE_VERSION}.zip" | grep -q "dist/background.bundle.js"
+          echo "CHROME_ASSET=$PWD/Trust5-Chrome-v${TRUST5_RELEASE_VERSION}.zip" >> "$GITHUB_ENV"
       - name: Assemble and validate release ZIP
         shell: bash
         env:
@@ -64,11 +172,23 @@ jobs:
           cp -R extensions/chrome/dist release/Trust5/extensions/chrome/
           if [ -d extensions/chrome/images ]; then cp -R extensions/chrome/images release/Trust5/extensions/chrome/; fi
           cp tools/trust5-companion/UPDATE-AND-SCAN.md release/Trust5/
+          for file in Update-Trust5.ps1 install-startup.ps1 uninstall-startup.ps1; do
+            cp "signed-scripts/$file" "release/Trust5/tools/trust5-companion/$file"
+            if [[ "${IS_RELEASE:-false}" == "true" ]]; then
+              grep -q "SIG # Begin signature block" "release/Trust5/tools/trust5-companion/$file" || {
+                echo "Released build failed: $file is not Authenticode signed."
+                exit 1
+              }
+            fi
+          done
           node - <<'NODE'
           const fs = require('node:fs');
           const root = 'release/Trust5';
           const required = [
             'tools/trust5-companion/src/server.js',
+            'tools/trust5-companion/src/desktopActions.js',
+            'tools/trust5-companion/src/taskExecutor.js',
+            'tools/trust5-companion/src/secretVault.js',
             'tools/trust5-companion/Update-Trust5.ps1',
             'tools/trust5-companion/release-public-key.pem',
             'tools/trust5-companion/src/verifyPackageSignature.js',
@@ -86,6 +206,8 @@ jobs:
           if (!manifest.version || manifest.version.includes('-')) throw new Error('Chrome extension version must be a numeric version.');
           if (manifest.background?.service_worker !== 'dist/background.bundle.js') throw new Error('Chrome service worker path is invalid.');
           if (manifest.options_ui?.page !== 'dist/options.html') throw new Error('Chrome options page path is invalid.');
+          if (manifest.host_permissions || (manifest.content_scripts || []).length) throw new Error('Broad host permissions or static all-site content scripts are not allowed.');
+          if (!Array.isArray(manifest.optional_host_permissions) || !manifest.optional_host_permissions.includes('https://*/*')) throw new Error('Optional per-site host access is missing.');
           console.log('Release contents and manifest validated for ' + pkg.version);
           NODE
           cd release/Trust5
@@ -94,6 +216,7 @@ jobs:
           VERIFY="$(mktemp -d)"
           unzip -q "Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" -d "$VERIFY"
           test -s "$VERIFY/tools/trust5-companion/src/server.js"
+          test -s "$VERIFY/tools/trust5-companion/src/desktopActions.js"
           test -s "$VERIFY/extensions/chrome/manifest.json"
           test -s "$VERIFY/extensions/chrome/dist/background.bundle.js"
           rm -rf "$VERIFY"
@@ -101,7 +224,7 @@ jobs:
           ASSET="Trust5-Release-v${TRUST5_RELEASE_VERSION}-${SHA}.zip"
           mv "Trust5-Release-v${TRUST5_RELEASE_VERSION}.zip" "$ASSET"
           echo "RELEASE_ASSET=$PWD/$ASSET" >> "$GITHUB_ENV"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          if [[ "${IS_RELEASE:-false}" == "true" ]]; then
             if [[ -z "${TRUST5_RELEASE_PRIVATE_KEY:-}" ]]; then
               echo "TRUST5_RELEASE_PRIVATE_KEY secret is required before publishing a signed release."
               exit 1
@@ -113,20 +236,56 @@ jobs:
             rm -f trust5-release-private.pem "$ASSET.raw.sig"
             echo "RELEASE_SIGNATURE=$PWD/$ASSET.sig" >> "$GITHUB_ENV"
           fi
+      - name: Generate release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="$PWD/trust5-release-manifest.json"
+          node tools/release/generate-release-manifest.cjs \
+            --version "$TRUST5_RELEASE_VERSION" \
+            --extension-version "$TRUST5_EXTENSION_VERSION" \
+            --companion-version "$TRUST5_RELEASE_VERSION" \
+            --release-asset "$RELEASE_ASSET" \
+            --chrome-asset "$CHROME_ASSET" \
+            --tag "${RELEASE_TAG:-v$TRUST5_RELEASE_VERSION}" \
+            --out "$MANIFEST"
+          node -e "const m=require(process.argv[1]); if(m.schema!=='trust5.release-manifest.v1') throw new Error('manifest schema'); if(m.version!==process.env.TRUST5_RELEASE_VERSION) throw new Error('manifest version'); const u=new URL(m.packages.chrome.url); if(u.protocol!=='https:') throw new Error('manifest URL');" "$MANIFEST"
+          echo "MANIFEST_ASSET=$MANIFEST" >> "$GITHUB_ENV"
       - name: Upload CI release package artifact
-        if: startsWith(github.ref, 'refs/heads/')
+        if: ${{ !(startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v5
         with:
           name: trust5-release-package-${{ github.run_number }}
-          path: ${{ env.RELEASE_ASSET }}
+          path: |
+            ${{ env.RELEASE_ASSET }}
+            ${{ env.CHROME_ASSET }}
+            ${{ env.MANIFEST_ASSET }}
           if-no-files-found: error
+      - name: Upload Chrome extension to Chrome Web Store
+        if: ${{ startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main' }}
+        env:
+          CHROME_WEBSTORE_EXTENSION_ID: ${{ secrets.CHROME_WEBSTORE_EXTENSION_ID }}
+          CHROME_WEBSTORE_CLIENT_ID: ${{ secrets.CHROME_WEBSTORE_CLIENT_ID }}
+          CHROME_WEBSTORE_CLIENT_SECRET: ${{ secrets.CHROME_WEBSTORE_CLIENT_SECRET }}
+          CHROME_WEBSTORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEBSTORE_REFRESH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CHROME_WEBSTORE_EXTENSION_ID}" ] || [ -z "${CHROME_WEBSTORE_CLIENT_ID}" ] || [ -z "${CHROME_WEBSTORE_CLIENT_SECRET}" ] || [ -z "${CHROME_WEBSTORE_REFRESH_TOKEN}" ]; then
+            echo "::warning::Chrome Web Store secrets are not configured. The signed ZIP is attached to the GitHub Release, but no store upload was started."
+            exit 0
+          fi
+          node extensions/chrome/scripts/publish-webstore.cjs "$CHROME_ASSET" --publish
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           files: |
             ${{ env.RELEASE_ASSET }}
             ${{ env.RELEASE_SIGNATURE }}
+            ${{ env.CHROME_ASSET }}
+            ${{ env.MANIFEST_ASSET }}
