@@ -1,0 +1,10 @@
+.trust5-voice-chat-wrap{display:flex;flex-direction:column;gap:6px;margin:0 4px 8px;align-items:flex-end}
+.trust5-voice-chat{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #dfeae1;border-radius:12px;background:#fff;color:#294536;box-shadow:0 8px 28px rgba(24,61,43,.08);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.trust5-voice-chat.is-active{border-color:#bcdcc4;background:#eef7f0}
+.trust5-voice-chat-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.trust5-voice-chat-copy strong{color:#087347;font-size:12px}
+.trust5-voice-chat-copy small{color:#5f7566;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.trust5-voice-chat-toggle{display:inline-flex;align-items:center;gap:6px;width:auto;height:32px;padding:0 12px;border:1px solid #dce9df;border-radius:11px;background:#f8fbf8;color:#355a45;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.trust5-voice-chat-toggle:hover:not(:disabled){background:#edf6ef;color:#08794c;border-color:#c9dfcf}
+.trust5-voice-chat-toggle.is-active{background:#fff0ef;color:#a53d37;border-color:#efcac5}
+.trust5-voice-chat-toggle span:first-child{font-size:10px}
