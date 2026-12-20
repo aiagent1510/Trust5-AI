@@ -12,10 +12,10 @@ npm ci
 npm test
 npm run build
 cd dist
-zip -qr ../../../Trust5-Chrome-v0.2.0.zip .
+zip -qr ../../../Trust5-Chrome-v0.3.0.zip .
 ```
 
-The `dist` folder holds the built manifest (with rewritten paths), icons, HTML, bundles and the PDF worker. Its contents sit at the ZIP root, so Chrome accepts the ZIP as an extension package. Change `0.2.0` to the `version` in `manifest.json`.
+The `dist` folder holds the built manifest (with rewritten paths), icons, HTML, bundles and the PDF worker. Its contents sit at the ZIP root, so Chrome accepts the ZIP as an extension package. Change `0.3.0` to the `version` in `manifest.json`.
 
 Or download the `Trust5-Chrome-v<version>.zip` asset from a GitHub Release built by `.github/workflows/release-package.yml`. The release workflow stamps the tag version into `manifest.json` and checks the manifest first.
 
