@@ -5,7 +5,7 @@
 1. Extract the complete Trust5 release ZIP.
 2. Run `install-startup.ps1` from the extracted `tools/trust5-companion` folder.
 3. The setup copies the Companion to `%LOCALAPPDATA%\Trust5\Companion` and the extension to `%LOCALAPPDATA%\Trust5\Chrome-Extension`. When it pauses, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, select the displayed `Chrome-Extension` folder, and copy the 32-character Trust5 extension ID.
-4. Paste that ID into the setup window. The script writes the pairing configuration with a current-user-only file ACL, registers and starts the scheduled task, and checks the local health endpoint.
+4. Paste that ID into the setup window. The script stores the pairing token and extension ID in `companion-config.dpapi` using Windows DPAPI CurrentUser encryption, applies a current-user-only ACL, safely migrates any legacy plaintext config, registers and starts the scheduled task, and checks the local health endpoint.
 5. Copy the displayed pairing token into Trust5 > Options > Privacy & keys > Local companion pairing token. Then use Test connection in Windows Companion settings.
 
 The updater replaces the same stable Companion and Chrome extension folders used by the scheduled task and Chrome. The configuration file is read directly by the Companion, so Task Scheduler does not depend on a stale inherited environment block. The setup script uses .NET Framework-compatible random-number generation for Windows PowerShell 5.1. Keep the pairing token private.
