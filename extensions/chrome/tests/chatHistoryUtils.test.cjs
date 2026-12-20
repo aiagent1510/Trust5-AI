@@ -26,3 +26,13 @@ test("streaming replies are stored as settled messages", () => {
     { type: "sidekick", content: "partial", streaming: false },
   ]);
 });
+
+test("reasoning text is kept with its reply but bounded", () => {
+  const kept = normalizeChatHistory([{ type: "sidekick", content: "Answer", reasoning: "Step one", streaming: false }]);
+  assert.equal(kept[0].reasoning, "Step one");
+  assert.equal(kept[0].content, "Answer");
+  const huge = normalizeChatHistory([{ type: "sidekick", content: "Answer", reasoning: "r".repeat(30_000) }]);
+  assert.ok(huge[0].reasoning.length <= 20_000);
+  const noReasoning = normalizeChatHistory([{ type: "sidekick", content: "Answer", reasoning: "   " }]);
+  assert.equal("reasoning" in noReasoning[0], false);
+});
