@@ -26,6 +26,7 @@ Trust5 is a private AI assistant that lives in the Chrome side panel. Ask questi
 **Chat with context**
 
 - Chat in the side panel with Markdown answers, stopping a reply, and retrying.
+- Voice chat lets you talk back and forth: Trust5 speaks each reply aloud, then listens for your next sentence. It uses Chrome's built-in speech recognition and voices.
 - Add the current webpage, or attach text, code, PDF, DOCX, XLSX and ZIP files.
 - Build a local knowledge library and local memory notes you control.
 - Saved workflows, skills, assistant profiles and reminders help you repeat common tasks.
