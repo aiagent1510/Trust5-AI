@@ -3,6 +3,9 @@ import { StorageCategoryEnum } from "../storage/enums";
 import providerUtils from "./providerUtils.cjs";
 import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
+import streamEventUtils from "./streamEventUtils.cjs";
+
+const { extractProviderStreamDelta } = streamEventUtils;
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, normalizeProviderId, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -450,7 +453,7 @@ export async function pullOllamaModel(baseUrl, modelName, onProgress = () => {})
 }
 
 
-async function consumeProviderStream(response, provider, onChunk, label) {
+async function consumeProviderStream(response, provider, onChunk, label, onReasoning = () => {}) {
     if (!response.ok) {
         const raw = await response.text();
         if (provider === "ollama" && response.status === 403) throw ollama403Help();
@@ -480,7 +483,9 @@ async function consumeProviderStream(response, provider, onChunk, label) {
             let event;
             try { event = JSON.parse(trimmed); } catch (_) { return; }
             if (event.error) throw new Error(event.error);
-            emit(event.message?.content || event.response || "");
+            const delta = extractProviderStreamDelta(provider, event);
+            if (delta.reasoning) onReasoning(delta.reasoning);
+            emit(delta.text);
             return;
         }
         if (!trimmed.startsWith("data:")) return;
@@ -488,16 +493,12 @@ async function consumeProviderStream(response, provider, onChunk, label) {
         if (!payload || payload === "[DONE]") return;
         let event;
         try { event = JSON.parse(payload); } catch (_) { return; }
-        if (provider === "anthropic") {
-            if (event.type === "content_block_delta" && event.delta?.type === "text_delta") emit(event.delta.text || "");
-            if (event.type === "error") throw new Error(event.error?.message || "Anthropic stream error.");
-        } else if (provider === "gemini") {
-            const text = (event.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("");
-            emit(text);
-        } else {
-            const text = event.choices?.[0]?.delta?.content;
-            if (typeof text === "string") emit(text);
+        if (provider === "anthropic" && event.type === "error") {
+            throw new Error(event.error?.message || "Anthropic stream error.");
         }
+        const delta = extractProviderStreamDelta(provider, event);
+        if (delta.reasoning) onReasoning(delta.reasoning);
+        if (delta.text) emit(delta.text);
     };
 
     while (true) {
@@ -634,7 +635,9 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             const result = await consumeProviderStream(response, provider, (chunk) => {
                 emitted = true;
                 onChunk(chunk);
-            }, provider);
+            }, provider, (reasoning) => {
+                if (typeof overrides.onReasoning === "function") overrides.onReasoning(reasoning);
+            });
             providerCooldowns.delete(provider);
             return result;
         } catch (error) {
