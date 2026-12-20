@@ -93,4 +93,11 @@ function recordModelObservation(previous = {}, observation = {}) {
         lastError: success ? "" : String(observation.error || "Provider check failed").slice(0, 300),
     };
 }
-module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation };
+function isLocalModelEndpoint(provider, endpoint) {
+    if (provider === "ollama") return true;
+    try {
+        const url = new URL(String(endpoint || ""));
+        return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname);
+    } catch (_) { return false; }
+}
+module.exports = { classifyTaskIntent, scoreModelCandidate, rankModelCandidates, selectBestModelCandidate, recordModelObservation, isLocalModelEndpoint };

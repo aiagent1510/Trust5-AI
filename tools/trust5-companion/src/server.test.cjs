@@ -13,7 +13,7 @@ async function withServer(t, options = {}) {
         store: {
             listTasks: async () => [{ id: "work_test_01", status: "queued" }],
             addTask: async (task) => ({ ...task, status: "queued" }),
-            changeTask: async (id, action) => ({ id, status: action === "pause" ? "paused" : action === "resume" ? "queued" : "cancelled" }),
+            changeTask: async (id, action) => ({ id, status: action === "pause" ? "paused" : action === "resume" || action === "retry" ? "queued" : "cancelled" }),
             stopAll: async () => 1
         },
         ...options
@@ -40,6 +40,9 @@ test("task routes accept authenticated requests and match pause path", async (t)
     const paused = await fetch(base + "/v1/tasks/work_test_01/pause", { method: "POST", headers });
     assert.equal(paused.status, 200);
     assert.equal((await paused.json()).task.status, "paused");
+    const retry = await fetch(base + "/v1/tasks/work_test_01/retry", { method: "POST", headers });
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).task.status, "queued");
 });
 
 test("extension origin is allowlisted and receives CORS headers", async (t) => {
@@ -54,6 +57,29 @@ test("extension origin is allowlisted and receives CORS headers", async (t) => {
     assert.equal(health.worker.configured, false);
     const denied = await fetch(base + "/v1/health", { headers: { Origin: "https://evil.example" } });
     assert.equal(denied.status, 403);
+});
+
+test("Companion updater launch is authenticated, channel-bounded, and detached", async (t) => {
+    let invocation;
+    const updateLogDir = await fs.mkdtemp(path.join(os.tmpdir(), "trust5-update-log-"));
+    t.after(() => fs.rm(updateLogDir, { recursive: true, force: true }));
+    const base = await withServer(t, {
+        platform: "win32",
+        updateLogDir,
+        updaterPath: __filename,
+        spawnUpdater: (...args) => { invocation = args; return { on() { return this; }, unref() { this.detached = true; } }; },
+    });
+    const denied = await fetch(base + "/v1/updates/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "stable" }) });
+    assert.equal(denied.status, 401);
+    const headers = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" };
+    const invalid = await fetch(base + "/v1/updates/install", { method: "POST", headers, body: JSON.stringify({ channel: "../../evil" }) });
+    assert.equal(invalid.status, 400);
+    const accepted = await fetch(base + "/v1/updates/install", { method: "POST", headers, body: JSON.stringify({ channel: "beta" }) });
+    assert.equal(accepted.status, 202);
+    assert.equal((await accepted.json()).accepted, true);
+    assert.equal(invocation[0], "powershell.exe");
+    assert.deepEqual(invocation[1].slice(-2), ["-Channel", "beta"]);
+    assert.equal(invocation[2].detached, true);
 });
 
 test("task submission rejects malformed JSON and unauthenticated writes", async (t) => {

@@ -1,7 +1,30 @@
 import storageManager from "../storage/storageManager";
 import { StorageCategoryEnum as C } from "../storage/enums";
+import companionPermission from "./companionPermission.cjs";
+export const requestCompanionHostPermission = companionPermission.requestCompanionHostPermission;
 
 const DEFAULT_URL = "http://127.0.0.1:43127";
+
+export async function getCompanionHealth() {
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    const health = await request(baseUrl, token, "/v1/health");
+    return health;
+}
+
+export async function getCompanionDiagnostics() { return scanPairedCompanionSystem(); }
+export async function savePlatformProfileBackup(backup) { return saveCompanionProfileBackup(backup); }
+export async function loadPlatformProfileBackup() { return loadCompanionProfileBackup(); }
+export async function getCompanionProfileSnapshot() {
+    const result = await loadCompanionProfileBackup();
+    return result.backup || null;
+}
+export async function putCompanionProfileSnapshot(snapshot) { return saveCompanionProfileBackup(snapshot); }
+
+export async function requestCompanionUpdate(channel = "stable") {
+    if (!["stable", "beta"].includes(channel)) throw new Error("Choose the stable or beta update channel.");
+    const { baseUrl, token } = await getPairedCompanionCredentials();
+    return request(baseUrl, token, "/v1/updates/install", { method: "POST", body: JSON.stringify({ channel }) });
+}
 
 function normalizeBaseUrl(value) {
     const url = new URL(value || DEFAULT_URL);
@@ -47,7 +70,7 @@ export async function sendCompanionTask(baseUrl, token, task) {
 }
 
 export async function controlCompanionTask(baseUrl, token, taskId, action) {
-    if (!["pause", "resume", "cancel"].includes(action)) throw new Error("Unsupported Companion task action.");
+    if (!["pause", "resume", "cancel", "retry"].includes(action)) throw new Error("Unsupported Companion task action.");
     return request(baseUrl, token, "/v1/tasks/" + encodeURIComponent(taskId) + "/" + action, { method: "POST" });
 }
 
@@ -87,10 +110,12 @@ export { DEFAULT_URL };
 
 
 async function getPairedCompanionCredentials() {
-    const [baseUrl, token] = await Promise.all([
+    const [baseUrl, legacyToken, platformToken] = await Promise.all([
         storageManager.getValue(C.Preferences, "companionBaseUrl"),
         storageManager.getValue(C.ApiKeys, "companion"),
+        storageManager.getValue(C.ApiKeys, "companion_token"),
     ]);
+    const token = platformToken || legacyToken;
     if (!token) throw new Error("Pair the Windows Companion in Trust5 Settings first.");
     return { baseUrl: baseUrl || DEFAULT_URL, token };
 }

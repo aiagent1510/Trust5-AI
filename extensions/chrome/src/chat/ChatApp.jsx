@@ -44,6 +44,8 @@ const ChatApp = () => {
     const [loadedTabId, setLoadedTabId] = useState(null);
     const [isAssistantMode, setIsAssistantMode] = useState(true);
     const [activeModelLabel, setActiveModelLabel] = useState("Loading model…");
+    const [extensionUpdateReady, setExtensionUpdateReady] = useState("");
+    const [githubUpdateAvailable, setGithubUpdateAvailable] = useState(null);
     const messagesEndRef = useRef(null);
     const messagesRef = useRef([]);
     const activeTabIdRef = useRef(null);
@@ -70,6 +72,19 @@ const ChatApp = () => {
         loadLocalAssistantProfiles();
         chrome.storage.onChanged.addListener(loadLocalAssistantProfiles);
         return () => { alive = false; chrome.storage.onChanged.removeListener(loadLocalAssistantProfiles); };
+    }, []);
+
+    useEffect(() => {
+        chrome.storage.local.get(["trust5ExtensionUpdateReady", "trust5GitHubUpdateAvailable"], (data) => {
+            setExtensionUpdateReady(data?.trust5ExtensionUpdateReady || "");
+            setGithubUpdateAvailable(data?.trust5GitHubUpdateAvailable || null);
+        });
+        const listener = (changes, area) => {
+            if (area === "local" && changes.trust5ExtensionUpdateReady) setExtensionUpdateReady(changes.trust5ExtensionUpdateReady.newValue || "");
+            if (area === "local" && changes.trust5GitHubUpdateAvailable) setGithubUpdateAvailable(changes.trust5GitHubUpdateAvailable.newValue || null);
+        };
+        chrome.storage.onChanged.addListener(listener);
+        return () => chrome.storage.onChanged.removeListener(listener);
     }, []);
 
     // Scroll to bottom of messages
@@ -653,6 +668,8 @@ const ChatApp = () => {
                 </div>
             </div>
 
+            {githubUpdateAvailable && <div className="trust5-update-banner" role="status" style={{ margin: "8px 12px", padding: "12px", border: "1px solid #5787ff", borderRadius: "10px", background: "#171717", color: "#fff" }}><strong>Trust5 {githubUpdateAvailable.version} is available</strong><p style={{ margin: "6px 0" }}>{githubUpdateAvailable.name}</p>{githubUpdateAvailable.releaseUrl && <a href={githubUpdateAvailable.releaseUrl} target="_blank" rel="noreferrer">Review release notes</a>}<p style={{ margin: "6px 0" }}>Open Options to verify and download the release package.</p></div>}
+            {extensionUpdateReady && <div className="trust5-update-banner" role="status" style={{ margin: "8px 12px", padding: "12px", border: "1px solid #f28c28", borderRadius: "10px", background: "#171717", color: "#fff" }}><strong>Trust5 update ready · {extensionUpdateReady}</strong><p style={{ margin: "6px 0" }}>Chrome downloaded the extension update. Your conversations and settings stay in Chrome storage.</p><button type="button" onClick={() => chrome.runtime.reload()}>Update Trust5 &amp; restart</button></div>}
             <div className="messages-container">
                 {messages.map((msg, index) => {
                     if (msg.type === "user") {

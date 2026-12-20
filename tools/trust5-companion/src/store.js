@@ -44,7 +44,7 @@ async function addTask(input) {
     const existing = tasks.find((task) => task.id === input.id);
     if (existing) return existing;
     const now = Date.now();
-    const mode = input.mode === "swarm" ? "swarm" : input.mode === "build" ? "build" : "text";
+    const mode = input.mode === "routine" ? "routine" : input.mode === "swarm" ? "swarm" : input.mode === "build" ? "build" : "text";
     const projectId = typeof input.projectId === "string" ? input.projectId.trim().slice(0, 128) : "";
     const workspaceId = typeof input.workspaceId === "string" ? input.workspaceId.trim().slice(0, 128) : "";
     const task = {
@@ -65,12 +65,14 @@ async function changeTask(id, action) {
     const transitions = {
         pause: { queued: "paused", running: "paused" },
         resume: { paused: "queued" },
-        cancel: { queued: "cancelled", paused: "cancelled", running: "cancelled" }
+        cancel: { queued: "cancelled", paused: "cancelled", running: "cancelled" },
+        retry: { failed: "queued" }
     };
     const next = transitions[action]?.[task.status];
     if (!next) throw codedError("Invalid task state transition.", "CONFLICT");
     task.status = next;
-    task.logs = [...(task.logs || []), { at: task.updatedAt, event: action }].slice(-100);
+    if (action === "retry") { task.attempts = 0; task.lastError = null; task.completedAt = null; task.progress = 0; }
+    task.logs = [...(task.logs || []), { at: task.updatedAt, event: action, ...(action === "retry" ? { attemptsReset: true } : {}) }].slice(-100);
     if (next === "cancelled") task.completedAt = task.updatedAt;
     tasks[index] = task;
     await writeTasks(tasks);
@@ -121,6 +123,19 @@ async function releaseClaimedTask(id) {
     });
 }
 
+async function recordTaskEvent(id, event, tool) {
+    const allowedEvents = new Set(["tool-started", "tool-succeeded", "tool-failed"]);
+    const safeTool = String(tool || "");
+    if (!allowedEvents.has(event) || !/^[a-z][a-z0-9_]{0,40}$/.test(safeTool)) return null;
+    const updated = await mutateTask(id, (task) => {
+        if (task.status !== "running") return null;
+        const now = Date.now();
+        return { ...task, updatedAt: now,
+            logs: [...(task.logs || []), { at: now, event, tool: safeTool }].slice(-100) };
+    });
+    return updated?.status === "running" ? updated : null;
+}
+
 async function checkpointTask(id, checkpoint, progress = 0) {
     const safeCheckpoint = String(checkpoint || "").trim().slice(0, 6000);
     if (!safeCheckpoint) return null;
@@ -167,4 +182,4 @@ async function recoverInterruptedTasks() {
     if (recovered) await writeTasks(next);
     return recovered;
 }
-module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
+module.exports = { getDataDir, listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, recordTaskEvent, checkpointTask, finishTask, failTask, recoverInterruptedTasks };

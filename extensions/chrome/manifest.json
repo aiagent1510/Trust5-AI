@@ -6,11 +6,18 @@
     },
     "description": "Your private AI assistant with local and online model support",
     "version": "0.1.0",
+    "icons": {
+        "128": "images/icon128.png",
+        "512": "images/icon512.png"
+    },
     "options_ui": {
         "page": "options.html",
         "open_in_tab": true
     },
     "action": {
+        "default_icon": {
+            "128": "images/icon128.png"
+        },
         "default_title": "Open Trust5"
     },
     "background": {
@@ -28,7 +35,8 @@
         "debugger",
         "activeTab",
         "tabs",
-        "scripting"
+        "alarms",
+        "notifications"
     ],
     "side_panel": {
         "default_path": "sidebar.html"

@@ -762,15 +762,6 @@ const ChatBox = ({
         finally { setTaskBusy(false); }
     };
 
-    const controlCompanionWorker = async (action) => {
-        setTaskBusy(true);
-        try {
-            if (action === "start") await startCompanionWorker(); else await stopCompanionWorker();
-            await refreshCompanion();
-        } catch (error) { setCompanionError(error.message); }
-        finally { setTaskBusy(false); }
-    };
-
     const submitCompanionTask = async () => {
         if (!taskDraft.trim() || taskBusy) return;
         setTaskBusy(true);
@@ -1659,16 +1650,16 @@ const ChatBox = ({
                     {companionTasks.some((task) => task.status === "completed" && task.result) && <div className="trust5-companion-results"><strong>Latest completed results</strong>{companionTasks.filter((task) => task.status === "completed" && task.result).slice(-3).reverse().map((task) => <details key={task.id}><summary>{task.instruction.slice(0, 100)}</summary><pre>{task.result}</pre></details>)}</div>}
                 </div>
                 {workQueueError && <p role="alert">{workQueueError}</p>}{workQueueNotice && <p role="status">{workQueueNotice}</p>}
-                {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => <li key={task.id}>
-                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{(companionTasks.find((remote) => remote.id === task.id)?.status || task.status)} · priority {task.priority} · attempts {companionTasks.find((remote) => remote.id === task.id)?.attempts ?? task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{task.lastError && <small className="trust5-task-error">{task.lastError}</small>}</div>
+                {workTasks.length === 0 ? <p>No tasks queued yet.</p> : <ul>{workTasks.map((task) => { const remoteTask = companionTasks.find((remote) => remote.id === task.id); const visibleStatus = remoteTask?.status || task.status; return <li key={task.id}>
+                    <div className="trust5-task-copy"><strong>{task.instruction}</strong><small>{visibleStatus} · {Number.isFinite(remoteTask?.progress) ? `${remoteTask.progress}% · ` : ""}priority {task.priority} · attempts {remoteTask?.attempts ?? task.attempts}/{task.maxAttempts} · {new Date(task.createdAt).toLocaleString()}</small>{remoteTask?.checkpoint && <details><summary>Saved resume checkpoint</summary><pre>{String(remoteTask.checkpoint).slice(0, 6000)}</pre></details>}{Array.isArray(remoteTask?.logs) && remoteTask.logs.some((entry) => ["tool-started", "tool-succeeded", "tool-failed", "checkpoint-saved", "recovered-after-restart"].includes(entry.event)) && <details><summary>Recent agent activity</summary><ul>{remoteTask.logs.filter((entry) => ["tool-started", "tool-succeeded", "tool-failed", "checkpoint-saved", "recovered-after-restart"].includes(entry.event)).slice(-12).reverse().map((entry, index) => <li key={String(entry.at) + "-" + index}>{new Date(entry.at).toLocaleString()} · {entry.event.replace(/-/g, " ")}{entry.tool && /^[a-z][a-z0-9_]{0,40}$/.test(entry.tool) ? " · " + entry.tool : ""}{Number.isFinite(entry.progress) ? " · " + entry.progress + "%" : ""}</li>)}</ul></details>}{(task.lastError || remoteTask?.lastError) && <small className="trust5-task-error">{task.lastError || remoteTask.lastError}</small>}</div>
                     <div className="trust5-task-actions">
                         {task.status === "queued" && <button type="button" onClick={() => changeQueuedTask(task.id, "paused", "pause")}>Pause</button>}
                         {task.status === "paused" && <button type="button" onClick={() => changeQueuedTask(task.id, "queued", "resume")}>Resume</button>}
-                        {task.status === "failed" && task.attempts < task.maxAttempts && <button type="button" onClick={async () => { try { await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Retry</button>}
+                        {(task.status === "failed" || remoteTask?.status === "failed") && <button type="button" onClick={async () => { try { const retrySync = await syncCompanionTaskAction(task.id, "retry"); if (!retrySync.paired) throw new Error("Pair the Windows Companion before retrying this persistent task."); if (task.status === "failed") await updateWorkTask(task.id, "queued"); await refreshWorkTasks(); await refreshCompanionRuntime(); setWorkQueueNotice("Task requeued from its saved checkpoint. The Companion will verify prior results before continuing."); } catch (error) { setWorkQueueError(error.message); } }}>Retry</button>}
                         {["queued", "paused"].includes(task.status) && <button type="button" onClick={() => changeQueuedTask(task.id, "cancelled", "cancel")}>Cancel</button>}
                         {["completed", "cancelled", "failed"].includes(task.status) && <button type="button" onClick={async () => { try { await removeWorkTask(task.id); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Remove</button>}
                     </div>
-                </li>)}</ul>}
+                </li>; })}</ul>}
                 <button type="button" className="trust5-clear-queue" onClick={async () => { try { await clearFinishedWorkTasks(); await refreshWorkTasks(); } catch (error) { setWorkQueueError(error.message); } }}>Clear finished tasks</button>
             </section>}
             {memoryOpen && <div className="trust5-memory-panel">

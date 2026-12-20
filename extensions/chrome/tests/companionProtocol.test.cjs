@@ -5,8 +5,8 @@ const { createPlatformRequest, normalizePlatformResponse } = require("../src/ser
 test("platform protocol maps legacy UI task requests onto persistent Companion v1 routes", () => {
     const health = createPlatformRequest("/health");
     assert.equal(health.route, "/v1/health");
-    assert.deepEqual(normalizePlatformResponse(health, { ok: true, capabilities: ["specialist-swarm", "scoped-workspace-read"], worker: { configured: true, running: false }, queue: { queued: 2 } }), {
-        ok: true, executorConfigured: true, teamConfigured: true, workspaceEnabled: true, queued: 2, platformCompanion: true, worker: { configured: true, running: false },
+    assert.deepEqual(normalizePlatformResponse(health, { ok: true, version: "1.0.0", capabilities: ["specialist-swarm", "scoped-workspace-read"], worker: { configured: true, running: false }, queue: { queued: 2 } }), {
+        ok: true, version: "1.0.0", executorConfigured: true, teamConfigured: true, workspaceEnabled: true, queued: 2, platformCompanion: true, worker: { configured: true, running: false },
     });
     assert.deepEqual(normalizePlatformResponse(createPlatformRequest("/tasks"), { tasks: [{ id: "work_1" }] }), [{ id: "work_1" }]);
 });
@@ -24,8 +24,17 @@ test("task submission preserves focused/team intent and creates the Platform tas
 test("task controls translate stop to cancel and worker controls use the explicit v1 API", () => {
     assert.equal(createPlatformRequest("/tasks/work_abc/stop", "POST").route, "/v1/tasks/work_abc/cancel");
     assert.equal(createPlatformRequest("/tasks/work_abc/pause", "POST").route, "/v1/tasks/work_abc/pause");
+    assert.equal(createPlatformRequest("/tasks/work_abc/retry", "POST").route, "/v1/tasks/work_abc/retry");
     assert.equal(createPlatformRequest("/worker/start", "POST").route, "/v1/worker/start");
     assert.deepEqual(normalizePlatformResponse({ kind: "worker" }, { worker: { running: true } }), { running: true });
+});
+
+test("Platform update activation accepts only explicit stable or beta channels", () => {
+    assert.deepEqual(createPlatformRequest("/updates/install", "POST", { channel: "stable" }), {
+        route: "/v1/updates/install", method: "POST", kind: "updateInstall", body: { channel: "stable" },
+    });
+    assert.deepEqual(normalizePlatformResponse(createPlatformRequest("/updates/install", "POST", { channel: "beta" }), { accepted: true, state: "staging" }), { accepted: true, state: "staging" });
+    assert.throws(() => createPlatformRequest("/updates/install", "POST", { channel: "../../" }), /valid Trust5 update channel/);
 });
 
 test("Platform profile vault uses its protected backup API without legacy profile-sync routes", () => {

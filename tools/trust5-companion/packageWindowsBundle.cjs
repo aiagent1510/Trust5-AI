@@ -5,7 +5,7 @@ const { zipSync } = require("fflate");
 
 const ROOT = __dirname;
 const BUNDLE_ROOT = "Trust5-Platform-Companion";
-const TOP_LEVEL_FILES = ["README.md", "package.json", "package-lock.json", "install-startup.ps1", "uninstall-startup.ps1"];
+const TOP_LEVEL_FILES = ["README.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "install-startup.ps1", "uninstall-startup.ps1", "update-release.ps1"];
 
 function collectBundleFiles(root = ROOT) {
     const files = {};
@@ -21,7 +21,7 @@ function collectBundleFiles(root = ROOT) {
             const absolute = path.join(directory, entry.name);
             const relative = prefix ? prefix + "/" + entry.name : entry.name;
             if (entry.isDirectory()) walk(absolute, relative);
-            else if (entry.isFile() && /\.js$/.test(entry.name) && !/\.test\.cjs$/.test(entry.name)) {
+            else if (entry.isFile() && /\.(?:js|cjs)$/.test(entry.name) && !/\.test\.(?:js|cjs)$/.test(entry.name)) {
                 files[BUNDLE_ROOT + "/src/" + relative] = new Uint8Array(fs.readFileSync(absolute));
             }
         }

@@ -1,40 +1,6 @@
-import { strFromU8 } from "fflate";
+import { unzipSync, strFromU8 } from "fflate";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
-import {
-    ensureInputSize,
-    ensureExtractedTextSize,
-    unzipWithLimits,
-} from "./documentArchiveUtils.cjs";
-
-const MAX_PDF_PAGES = 200;
-
-async function extractPdf(bytes) {
-    if (typeof chrome !== "undefined" && chrome.runtime?.getURL) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdf.worker.mjs");
-    }
-    const loadingTask = pdfjsLib.getDocument({ data: bytes });
-    try {
-        const pdf = await loadingTask.promise;
-        if (pdf.numPages > MAX_PDF_PAGES) {
-            throw new Error("PDF exceeds the 200-page import limit.");
-        }
-        const pages = [];
-        let characterCount = 0;
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-            const page = await pdf.getPage(pageNumber);
-            const content = await page.getTextContent();
-            const pageText = content.items.map((item) => item.str || "").join(" ");
-            characterCount += pageText.length;
-            if (characterCount > 2 * 1024 * 1024) {
-                throw new Error("Extracted text exceeds the 2 MB import limit.");
-            }
-            if (pageText.trim()) pages.push(pageText);
-        }
-        return pages.join("\n\n");
-    } finally {
-        await loadingTask.destroy();
-    }
-}
+import { createWorker, OEM } from "tesseract.js";
 
 const TEXT_EXTENSIONS = new Set([
     "txt", "md", "markdown", "csv", "tsv", "json", "xml", "html", "htm",
@@ -265,36 +231,25 @@ async function extractPdf(bytes) {
 }
 
 async function extractBytes(name, bytes) {
-    ensureInputSize(bytes, "File");
     const extension = extensionOf(name);
-    let text;
-    if (extension === "pdf") text = await extractPdf(bytes);
-    else if (extension === "docx") text = extractDocx(bytes);
-    else if (extension === "xlsx") text = extractXlsx(bytes);
-    else if (TEXT_EXTENSIONS.has(extension)) text = bytesToText(bytes);
-    else throw new Error("Unsupported file type: ." + extension);
-    return ensureExtractedTextSize(text);
+    if (extension === "pdf") return extractPdf(bytes);
+    if (extension === "docx") return extractDocx(bytes);
+    if (extension === "xlsx") return extractXlsx(bytes);
+    if (TEXT_EXTENSIONS.has(extension)) return bytesToText(bytes);
+    throw new Error("Unsupported file type: ." + extension);
 }
 
 async function extractZip(bytes) {
-    const archive = unzipWithLimits(bytes);
+    const archive = unzipSync(bytes);
     const entries = Object.entries(archive)
         .filter(([name]) => !name.endsWith("/") && extensionOf(name) !== "zip")
         .sort(([a], [b]) => a.localeCompare(b));
     const extracted = [];
-    let extractedLength = 0;
     for (const [name, content] of entries) {
         try {
             const text = await extractBytes(name, content);
-            if (text.trim()) {
-                extractedLength += text.length;
-                if (extractedLength > 2 * 1024 * 1024) {
-                    throw new Error("Extracted text exceeds the 2 MB import limit.");
-                }
-                extracted.push("----- ARCHIVE FILE: " + name + " -----\n" + text);
-            }
-        } catch (error) {
-            if (/2 MB import limit/.test(error.message)) throw error;
+            if (text.trim()) extracted.push("----- ARCHIVE FILE: " + name + " -----\n" + text);
+        } catch (_) {
             // Skip binaries and unsupported entries; continue with readable documents.
         }
     }
@@ -303,14 +258,7 @@ async function extractZip(bytes) {
 }
 
 export async function extractDocumentFile(file) {
-    if (Number(file?.size) > 25 * 1024 * 1024) {
-        throw new Error("File exceeds the 25 MB import limit.");
-    }
-    if (!file || typeof file.arrayBuffer !== "function") {
-        throw new Error("The selected file could not be read.");
-    }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    ensureInputSize(bytes, "File");
     const extension = extensionOf(file.name);
     if (extension === "zip") return extractZip(bytes);
     return extractBytes(file.name, bytes);

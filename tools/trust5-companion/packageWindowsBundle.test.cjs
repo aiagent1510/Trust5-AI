@@ -18,9 +18,13 @@ test("Windows Companion bundle extracts as one complete portable source folder",
         const names = Object.keys(entries);
         assert.ok(result.fileCount >= 10);
         assert.ok(entries[BUNDLE_ROOT + "/README.md"]);
+        assert.ok(entries[BUNDLE_ROOT + "/THIRD_PARTY_NOTICES.md"]);
+        assert.match(Buffer.from(entries[BUNDLE_ROOT + "/THIRD_PARTY_NOTICES.md"]).toString("utf8"), /stablyai\/orca/);
         assert.ok(entries[BUNDLE_ROOT + "/install-startup.ps1"]);
         assert.ok(entries[BUNDLE_ROOT + "/uninstall-startup.ps1"]);
+        assert.ok(entries[BUNDLE_ROOT + "/update-release.ps1"]);
         assert.ok(entries[BUNDLE_ROOT + "/src/server.js"]);
+        assert.ok(entries[BUNDLE_ROOT + "/src/concurrency.cjs"]);
         assert.ok(entries[BUNDLE_ROOT + "/src/profileVault.js"]);
         assert.ok(entries[BUNDLE_ROOT + "/package.json"]);
         assert.ok(names.every((name) => name.startsWith(BUNDLE_ROOT + "/")));

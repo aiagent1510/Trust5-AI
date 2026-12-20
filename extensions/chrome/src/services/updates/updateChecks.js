@@ -5,6 +5,7 @@ import { API_URL, selectRelease, isUpdateAvailable } from "./releaseFeed.cjs";
 const ALARM_NAME = "trust5-stable-update-check";
 const PERIOD_MINUTES = 24 * 60;
 const LAST_NOTIFIED_KEY = "trust5UpdateLastNotifiedTag";
+const AVAILABLE_UPDATE_KEY = "trust5GitHubUpdateAvailable";
 async function permissionGranted() {
     return new Promise((resolve) => chrome.permissions.contains({ origins: ["https://api.github.com/*"] }, resolve));
 }
@@ -23,7 +24,18 @@ export async function runScheduledUpdateCheck(fetchImpl = fetch) {
     const enabled = await storageManager.getValue(StorageCategoryEnum.Preferences, "updateChecksEnabled").catch(() => false);
     if (!enabled) return null;
     const update = await checkOfficialRelease(fetchImpl);
-    if (!update) return null;
+    if (!update) {
+        await new Promise((resolve) => chrome.storage.local.remove([AVAILABLE_UPDATE_KEY], resolve));
+        return null;
+    }
+    const available = {
+        version: update.release.tag_name,
+        name: String(update.release.name || update.release.tag_name).slice(0, 200),
+        publishedAt: String(update.release.published_at || ""),
+        releaseUrl: String(update.release.html_url || ""),
+        notes: String(update.release.body || "").slice(0, 2000),
+    };
+    await new Promise((resolve) => chrome.storage.local.set({ [AVAILABLE_UPDATE_KEY]: available }, resolve));
     const lastNotified = await new Promise((resolve) => chrome.storage.local.get([LAST_NOTIFIED_KEY], (data) => resolve(data?.[LAST_NOTIFIED_KEY] || "")));
     if (lastNotified === update.release.tag_name) return update;
     await new Promise((resolve) => chrome.notifications.create("trust5-update-available", {

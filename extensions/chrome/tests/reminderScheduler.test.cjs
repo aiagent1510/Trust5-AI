@@ -10,6 +10,12 @@ function loadScheduler() {
     const compiled = babel.transformSync(source, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
     const mod = new Module(path.join(__dirname, "reminderScheduler.generated.cjs"), module);
     mod.filename = path.join(__dirname, "reminderScheduler.generated.cjs"); mod.paths = module.paths;
+    mod.require = (id) => {
+        if (id === "../storage/storageManager") return { getValue: async () => [] };
+        if (id === "../storage/enums") return { StorageCategoryEnum: { UserData: "user-data", Preferences: "preferences", ApiKeys: "api-keys" } };
+        if (id === "./companionClient") return { listCompanionTasks: async () => [], sendCompanionTask: async () => ({ task: { id: "work_routine_test", status: "queued" } }) };
+        return require(id);
+    };
     mod._compile(compiled, mod.filename);
     return mod.exports;
 }
@@ -54,10 +60,49 @@ test("daily and weekly reminders persist recurrence and are restored after misse
     delete global.chrome;
 });
 
+test("opt-in scheduled workflow queues only a text-only Companion task and records its run", async () => {
+    const api = fakeChrome(); const scheduler = loadScheduler();
+    const reminder = await scheduler.saveScheduledReminder({ title: "Daily reflection", workflowId: "wf-1", when: Date.now() + 120_000, repeat: "daily", executionMode: "text-only" });
+    let submitted;
+    const values = {
+        "user-data:pinnedWorkflows": [{ id: "wf-1", name: "Reflection", instructions: "Prepare three reflection questions." }],
+        "preferences:companionBaseUrl": "http://127.0.0.1:43127",
+        "api-keys:companion_token": "pairing-token",
+    };
+    assert.equal(await scheduler.handleReminderAlarm({ name: scheduler.REMINDER_ALARM_PREFIX + reminder.id }, {
+        getValue: async (category, key) => values[category + ":" + key],
+        sendTask: async (baseUrl, token, task) => { submitted = { baseUrl, token, task }; return { task: { id: task.id, status: "queued" } }; },
+    }), true);
+    assert.equal(submitted.baseUrl, "http://127.0.0.1:43127");
+    assert.equal(submitted.token, "pairing-token");
+    assert.equal(submitted.task.mode, "routine");
+    assert.match(submitted.task.instruction, /text-only run/);
+    assert.match(submitted.task.instruction, /Prepare three reflection questions/);
+    assert.match(api.notifications[0].options.message, /cannot access apps, files, browser, desktop, or connectors/);
+    const runs = await scheduler.listScheduledRoutineRuns();
+    assert.equal(runs[0].status, "queued");
+    assert.equal(runs[0].taskId, submitted.task.id);
+    assert.equal((await scheduler.listScheduledReminders()).length, 1, "repeating routine remains scheduled");
+    delete global.chrome;
+});
+
+test("scheduled background routine records a local failure when pairing is missing", async () => {
+    fakeChrome(); const scheduler = loadScheduler();
+    const reminder = await scheduler.saveScheduledReminder({ title: "Daily reflection", workflowId: "wf-1", when: Date.now() + 120_000, executionMode: "text-only" });
+    const values = { "user-data:pinnedWorkflows": [{ id: "wf-1", instructions: "Review the day." }], "preferences:companionBaseUrl": "http://127.0.0.1:43127" };
+    await scheduler.handleReminderAlarm({ name: scheduler.REMINDER_ALARM_PREFIX + reminder.id }, { getValue: async (category, key) => values[category + ":" + key], sendTask: async () => assert.fail("must not submit without pairing") });
+    const runs = await scheduler.listScheduledRoutineRuns();
+    assert.equal(runs[0].status, "failed");
+    assert.match(runs[0].error, /Pair the Windows Companion/);
+    delete global.chrome;
+});
+
 test("reminder scheduling rejects blank names, invalid repeat, and too-soon dates", async () => {
     fakeChrome(); const scheduler = loadScheduler();
     await assert.rejects(scheduler.saveScheduledReminder({ title: "", when: Date.now() + 120_000 }), /title/);
     await assert.rejects(scheduler.saveScheduledReminder({ title: "Soon", when: Date.now() + 1000 }), /one minute/);
     await assert.rejects(scheduler.saveScheduledReminder({ title: "Wrong repeat", when: Date.now() + 120_000, repeat: "hourly" }), /repeat interval/);
+    await assert.rejects(scheduler.saveScheduledReminder({ title: "Missing workflow", when: Date.now() + 120_000, executionMode: "text-only" }), /Choose a saved workflow/);
+    await assert.rejects(scheduler.saveScheduledReminder({ title: "Wrong mode", when: Date.now() + 120_000, executionMode: "autopilot" }), /execution policy/);
     delete global.chrome;
 });

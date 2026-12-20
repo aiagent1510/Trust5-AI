@@ -18,7 +18,7 @@ function loadStorage({ failSet = false, failRemove = false } = {}) {
     const code = babel.transformSync(src, { presets: [[require.resolve("@babel/preset-env"), { targets: { node: "current" }, modules: "commonjs" }]] }).code;
     const mod = new Module(path.join(__dirname, "storageBase.generated.cjs"), module);
     mod.filename = path.join(__dirname, "storageBase.generated.cjs"); mod.paths = module.paths;
-    mod.require = (id) => id === "../security/encryption" ? { encryptionService: { encrypt: async (_k, v) => v, decrypt: async (_k, v) => v } } : id === "./enums" ? { StorageEnum: { Local: "local" } } : require(id);
+    mod.require = (id) => id === "../security/encryption" ? { encryptionService: { encrypt: async (_k, v) => v, decrypt: async (_k, v) => v } } : id === "./enums" ? { StorageEnum: { Local: "local" } } : id === "./chromeStorageUtils.cjs" ? require("../src/services/storage/chromeStorageUtils.cjs") : require(id);
     mod._compile(code, mod.filename);
     return { createStorage: mod.exports.createStorage, values };
 }

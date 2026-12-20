@@ -1,10 +1,11 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
+const { spawn } = require("node:child_process");
 const fsSync = require("node:fs");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
-const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
+const { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, recordTaskEvent, checkpointTask, finishTask, failTask, recoverInterruptedTasks } = require("./store");
 const { getWorkerConfig, executeTextTask, createTaskWorker } = require("./worker");
 const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp, runWorkspaceCheck } = require("./workspace");
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
@@ -14,6 +15,7 @@ const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
+const COMPANION_VERSION = require("../package.json").version;
 const TOKEN = process.env.TRUST5_COMPANION_TOKEN || "";
 const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
@@ -80,7 +82,7 @@ function validatePortableFullBackup(value) {
 function createServer(options = {}) {
     const token = options.token ?? TOKEN;
     const extensionId = options.extensionId ?? EXTENSION_ID;
-    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
+    const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, recordTaskEvent, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
     const providerConfigFile = options.providerConfigFile || path.join(DATA_DIR, "provider.json");
     const envProvider = getWorkerConfig();
     let providerSettings = options.initialProvider || readProviderSettings(providerConfigFile) || (envProvider ? { baseUrl: envProvider.baseUrl, model: envProvider.model, keyless: false } : null);
@@ -153,11 +155,36 @@ function createServer(options = {}) {
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
-                return send(res, 200, { ok: true, service: "trust5-companion", version: "1.0.0", runtime: process.platform, authenticated: !!token, queue,
+                return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, queue,
                     capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            if (req.url === "/v1/updates/install" && req.method === "POST") {
+                const body = await bodyJson(req);
+                const channel = body.channel === "beta" ? "beta" : body.channel === "stable" ? "stable" : "";
+                if (!channel) throw codedError("Update channel must be stable or beta.", "VALIDATION_ERROR");
+                if ((options.platform || process.platform) !== "win32") throw codedError("In-place Companion updates are supported only on Windows.", "UNSUPPORTED_PLATFORM");
+                const updaterPath = options.updaterPath || path.resolve(__dirname, "..", "update-release.ps1");
+                if (!fsSync.existsSync(updaterPath)) throw codedError("This Companion installation does not include the update bootstrapper. Download the official Windows Companion package and run its updater once.", "UPDATER_NOT_INSTALLED");
+                const launchUpdater = options.spawnUpdater || spawn;
+                const logDirectory = options.updateLogDir || path.join(DATA_DIR, "updates");
+                fsSync.mkdirSync(logDirectory, { recursive: true });
+                const logPath = path.join(logDirectory, "update-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log");
+                const logFd = fsSync.openSync(logPath, "a");
+                let child;
+                try {
+                    child = launchUpdater("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", updaterPath, "-Channel", channel], {
+                        cwd: path.dirname(path.dirname(updaterPath)), detached: true, stdio: ["ignore", logFd, logFd], windowsHide: true,
+                    });
+                } finally { fsSync.closeSync(logFd); }
+                child.on?.("error", (error) => {
+                    try { fsSync.appendFileSync(logPath, "Updater launch failed: " + error.message + "\\n"); } catch (_) { }
+                    console.error("[Trust5 Companion] Could not start updater:", error.message);
+                });
+                child.unref?.();
+                return send(res, 202, { accepted: true, channel, state: "staging" }, origin, extensionId);
+            }
             if (req.url === "/v1/system/scan" && req.method === "GET") {
                 const scan = await systemScanner.scan();
                 return send(res, 200, { scan }, origin, extensionId);
@@ -332,7 +359,7 @@ function createServer(options = {}) {
                 desktop.stop();
                 return send(res, 200, { paused: await store.stopAll(), worker: worker.status(), desktop: desktop.status() }, origin, extensionId);
             }
-            const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
+            const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel|retry)$/.exec(req.url);
             if (match && req.method === "POST") {
                 const task = await store.changeTask(decodeURIComponent(match[1]), match[2]);
                 return task ? send(res, 200, { task }, origin, extensionId) : send(res, 404, { error: "task_not_found" }, origin, extensionId);

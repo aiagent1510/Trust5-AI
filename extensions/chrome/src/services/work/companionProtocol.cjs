@@ -5,6 +5,10 @@ function createTaskId() {
 }
 
 function createPlatformRequest(path, method = "GET", body) {
+    if (path === "/updates/install" && method === "POST") {
+        if (body?.channel !== "stable" && body?.channel !== "beta") throw new Error("Choose a valid Trust5 update channel.");
+        return { route: "/v1/updates/install", method, kind: "updateInstall", body: { channel: body.channel } };
+    }
     if (path === "/health" && method === "GET") return { route: "/v1/health", method, kind: "health" };
     if (path === "/profile-backup" && method === "GET") return { route: "/v1/profile-backup", method, kind: "profileBackup" };
     if (path === "/profile-backup" && method === "PUT") return { route: "/v1/profile-backup", method, kind: "profileBackup", body: body || {} };
@@ -39,6 +43,10 @@ function createPlatformRequest(path, method = "GET", body) {
         const action = { approve: "apply", reject: "discard", rollback: "rollback" }[proposalAction[2]];
         return { route: "/v1/workspace-proposals/" + encodeURIComponent(decodeURIComponent(proposalAction[1])) + "/" + action, method, kind: "proposalAction", body: {} };
     }
+    if (path === "/desktop/status" && method === "GET") return { route: "/v1/desktop/status", method, kind: "desktop" };
+    if (path === "/desktop/session/start" && method === "POST") return { route: "/v1/desktop/session/start", method, kind: "desktop", body: body || {} };
+    if (path === "/desktop/session/stop" && method === "POST") return { route: "/v1/desktop/session/stop", method, kind: "desktop", body: body || {} };
+    if (path === "/desktop/action" && method === "POST") return { route: "/v1/desktop/action", method, kind: "desktopAction", body: body || {} };
     if (path === "/worker/status" && method === "GET") return { route: "/v1/worker/status", method, kind: "worker" };
     if (["/worker/start", "/worker/stop"].includes(path) && method === "POST") return { route: "/v1" + path, method, kind: "worker", body: body || {} };
     if (path === "/tasks" && method === "POST") {
@@ -46,7 +54,7 @@ function createPlatformRequest(path, method = "GET", body) {
         const mode = body?.mode === "team" || body?.mode === "swarm" ? "swarm" : body?.mode === "build" ? "build" : "text";
         return { route: "/v1/tasks", method, kind: "task", body: { id: createTaskId(), instruction, priority: body?.priority, mode, projectId: body?.projectId || "" } };
     }
-    const taskAction = /^\/tasks\/([^/]+)\/(pause|resume|stop)$/.exec(path);
+    const taskAction = /^\/tasks\/([^/]+)\/(pause|resume|stop|retry)$/.exec(path);
     if (taskAction && method === "POST") {
         const action = taskAction[2] === "stop" ? "cancel" : taskAction[2];
         return { route: "/v1/tasks/" + encodeURIComponent(decodeURIComponent(taskAction[1])) + "/" + action, method, kind: "task" };
@@ -57,10 +65,13 @@ function createPlatformRequest(path, method = "GET", body) {
 }
 
 function normalizePlatformResponse(request, data) {
+    if (request.kind === "updateInstall" || request.kind === "desktopAction") return data.result || data;
+    if (request.kind === "desktop") return data.desktop || { active: false, remainingMs: 0 };
     if (request.kind === "health") {
         const capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
         return {
             ok: Boolean(data.ok),
+            version: typeof data.version === "string" ? data.version : "",
             executorConfigured: Boolean(data.worker?.configured),
             teamConfigured: capabilities.includes("specialist-swarm"),
             workspaceEnabled: capabilities.includes("scoped-workspace-read"),

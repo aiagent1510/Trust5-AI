@@ -1,0 +1,103 @@
+name: Trust5 versioned release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*", "v*.*.*-*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trust5-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extensions/chrome/package-lock.json
+      - name: Validate version tag against product versions
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $extension = (Get-Content extensions/chrome/manifest.json -Raw | ConvertFrom-Json).version
+          if ($extension -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Chrome extension version must be numeric SemVer: $extension" }
+          if ($env:GITHUB_REF_TYPE -eq 'branch') { $version = $extension; $extensionVersion = $extension }
+          else {
+            if ($tag -notmatch '^v((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?)$') { throw "Invalid Trust5 release tag: $tag" }
+            $version = $Matches[1]
+            $extensionVersion = ($version -split '-', 2)[0]
+            if ($extensionVersion -ne $extension) { throw "Release tag $version requires Chrome manifest version $extensionVersion, but found $extension" }
+          }
+          $companion = (Get-Content tools/trust5-companion/package.json -Raw | ConvertFrom-Json).version
+          if ($companion -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Companion version must be stable SemVer: $companion" }
+          "TRUST5_RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          "TRUST5_EXTENSION_VERSION=$extensionVersion" >> $env:GITHUB_ENV
+          if ($version.Contains('-')) { "TRUST5_PRERELEASE=true" >> $env:GITHUB_ENV } else { "TRUST5_PRERELEASE=false" >> $env:GITHUB_ENV }
+      - name: Install Chrome dependencies
+        working-directory: extensions/chrome
+        run: npm ci
+      - name: Chrome regression suite
+        working-directory: extensions/chrome
+        run: npm test
+      - name: Install Companion packaging dependencies
+        run: npm ci --prefix tools/trust5-companion
+      - name: Companion test suite
+        run: node --test tools/trust5-companion/src/*.test.cjs tools/trust5-companion/packageWindowsBundle.test.cjs
+      - name: Parse Companion PowerShell scripts
+        shell: pwsh
+        run: |
+          foreach ($script in @("install-startup.ps1", "uninstall-startup.ps1", "update-release.ps1")) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/trust5-companion/$script", [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | Format-List; throw "PowerShell parse failed: $script" }
+          }
+      - name: Build Chrome extension
+        working-directory: extensions/chrome
+        run: npm run build
+      - name: Validate and package Chrome extension
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path extensions/chrome/dist).Path
+          $manifest = Get-Content (Join-Path $root manifest.json) -Raw | ConvertFrom-Json
+          if ($manifest.manifest_version -ne 3 -or $manifest.version -ne $env:TRUST5_EXTENSION_VERSION) { throw "Built extension manifest is invalid or has the wrong version." }
+          if (-not (Test-Path (Join-Path $root options.html)) -or -not (Test-Path (Join-Path $root background.bundle.js))) { throw "Chrome package is missing required runtime assets." }
+          Compress-Archive -Path (Join-Path $root '*') -DestinationPath Trust5-Chrome-Extension.zip -CompressionLevel Optimal
+      - name: Package Windows Companion
+        run: node tools/trust5-companion/packageWindowsBundle.cjs
+      - name: Generate SHA-256 checksums and release manifest
+        shell: pwsh
+        run: |
+          $assets = @("Trust5-Chrome-Extension.zip", "artifacts/Trust5-Platform-Companion-Windows.zip")
+          $metadata = foreach ($file in $assets) {
+            $item = Get-Item $file
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            [pscustomobject]@{ name = [IO.Path]::GetFileName($file); size = $item.Length; sha256 = $hash; url = "https://github.com/${{ github.repository }}/releases/download/v$env:TRUST5_RELEASE_VERSION/$([IO.Path]::GetFileName($file))" }
+          }
+          $manifest = [ordered]@{
+            schema = 1; version = $env:TRUST5_RELEASE_VERSION; channel = $(if ($env:TRUST5_PRERELEASE -eq 'true') { 'beta' } else { 'stable' })
+            minimumSupportedVersion = "0.1.0"; releasedAt = (Get-Date).ToUniversalTime().ToString('o')
+            components = @{ extension = @{ version = $env:TRUST5_EXTENSION_VERSION; minimumSupportedVersion = "0.1.0"; asset = $metadata[0] }; companion = @{ version = (Get-Content tools/trust5-companion/package.json -Raw | ConvertFrom-Json).version; minimumSupportedVersion = "1.0.0"; asset = $metadata[1] } }
+            notes = "See the GitHub release notes for this version."
+          }
+          $manifest | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 trust5-update-manifest.json
+          $assets | ForEach-Object { "$(Get-FileHash $_ -Algorithm SHA256 | Select-Object -ExpandProperty Hash)  $([IO.Path]::GetFileName($_))" } | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "v$env:TRUST5_RELEASE_VERSION"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Trust5 $tag is already published; no duplicate release created."; exit 0 }
+          $args = @("release", "create", $tag, "Trust5-Chrome-Extension.zip", "artifacts/Trust5-Platform-Companion-Windows.zip", "trust5-update-manifest.json", "SHA256SUMS.txt", "--title", "Trust5 $env:TRUST5_RELEASE_VERSION", "--generate-notes")
+          if ($env:TRUST5_PRERELEASE -eq 'true') { $args += '--prerelease' }
+          gh @args

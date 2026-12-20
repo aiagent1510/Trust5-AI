@@ -26,6 +26,10 @@ function loadRouter(values = {}, keys = {}, mcpMock = {}) {
         if (id === "./openAiResponses.cjs") return require("../src/services/ai/openAiResponses.cjs");
         if (id === "./providerCapabilities.cjs") return require("../src/services/ai/providerCapabilities.cjs");
         if (id === "./modelIntelligence.cjs") return require("../src/services/ai/modelIntelligence.cjs");
+        if (id === "./modelProfiles.cjs") return require("../src/services/ai/modelProfiles.cjs");
+        if (id === "./imagePayloads.cjs") return require("../src/services/ai/imagePayloads.cjs");
+        if (id === "./openAiResponses.cjs") return require("../src/services/ai/openAiResponses.cjs");
+        if (id === "./providerCapabilities.cjs") return require("../src/services/ai/providerCapabilities.cjs");
         return require(id);
     };
     mod._compile(compiled, mod.filename);

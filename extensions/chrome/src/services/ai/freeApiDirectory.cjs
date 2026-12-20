@@ -78,4 +78,61 @@ function formatDirectoryHits(entries) {
     "  free access: "+entry.freeWhat
   ].filter(Boolean).join("\n")).join("\n");
 }
-module.exports={FREE_API_DIRECTORY,searchDirectory,directoryCount,formatDirectoryHits};
+const DEFAULT_FREE_API_SOURCE = "https://raw.githubusercontent.com/nejib1/Free-LLM/main/data/providers.json";
+const MAX_CATALOG_BYTES = 2 * 1024 * 1024;
+
+function normalizeFreeLlmCatalog(payload, now = Date.now()) {
+  if (!payload || payload.name !== "Free-LLM catalog" || !Array.isArray(payload.providers) || payload.providers.length > 500) {
+    throw new Error("The Free-LLM directory returned an unsupported catalog format.");
+  }
+  const generatedAt = Date.parse(payload.generated_at || "");
+  if (!Number.isFinite(generatedAt)) throw new Error("The Free-LLM directory has no valid generated date.");
+  if (generatedAt > now + 24 * 60 * 60 * 1000) throw new Error("The Free-LLM catalog is dated in the future. Refresh it later rather than trusting future-dated provider or quota claims.");
+  const safeHttps = (value) => { try { const url = new URL(String(value || "")); return url.protocol === "https:" ? url.href : ""; } catch (_) { return ""; } };
+  const providers = payload.providers.filter((item) => item && typeof item.slug === "string" && typeof item.name === "string").map((item) => {
+    const baseUrl = item.openai_base_url || item.base_url || "";
+    const models = Array.isArray(item.models) ? item.models.map((model) => typeof model === "string" ? model : model?.id || model?.key || model?.name).filter((model) => typeof model === "string").slice(0, 40) : [];
+    const tier = item.free_tier === "truly_free" ? "Listed as ongoing free access" : item.free_tier === "credits" ? "Listed as free credits/trial" : String(item.free_tier || "Free-tier status unspecified");
+    const limit = [item.rate_limit, item.daily_limit].filter((value) => typeof value === "string" && value.trim()).join(" · ");
+    return {
+      id: item.slug.slice(0, 100), name: item.name.slice(0, 120), category: item.category || "ai",
+      baseUrl, openAiCompatible: item.openai_compatible === true && /^https:\/\//i.test(baseUrl),
+      freeTier: [tier, item.signup_requirement ? "Access: " + item.signup_requirement : "", item.credits ? "Credits: " + item.credits + (item.credits_duration ? " (" + item.credits_duration + ")" : "") : ""].filter(Boolean).join(" · "),
+      rateLimits: limit || "Limits not listed", models, verified: item.verified === true,
+      signupUrl: safeHttps(item.key_help_url) || safeHttps(item.url) || safeHttps(item.website), docsUrl: safeHttps(item.url),
+      source: "nejib1/Free-LLM public catalog", notes: "Community catalog metadata, not an endorsement or guarantee. Confirm the provider's official terms, privacy policy, current pricing and model availability before sending data."
+    };
+  });
+  return { providers, generatedAt: new Date(generatedAt).toISOString(), source: payload.source || "https://free-llm.com" };
+}
+
+async function fetchFreeApiDirectory(options = {}) {
+  const fetchImpl = options.fetch || globalThis.fetch;
+  if (typeof fetchImpl !== "function") throw new Error("Fetch is unavailable in this browser.");
+  const response = await fetchImpl(DEFAULT_FREE_API_SOURCE, { cache: "no-store", signal: AbortSignal.timeout(15000), headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error("Free-LLM catalog request failed with HTTP " + response.status + ".");
+  const declaredLength = Number(response.headers?.get?.("content-length") || 0);
+  if (declaredLength > MAX_CATALOG_BYTES) throw new Error("Free-LLM catalog exceeds the 2 MB safety limit.");
+  let text = "";
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value?.byteLength || 0;
+      if (bytes > MAX_CATALOG_BYTES) { await reader.cancel(); throw new Error("Free-LLM catalog exceeds the 2 MB safety limit."); }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } else {
+    text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_CATALOG_BYTES) throw new Error("Free-LLM catalog exceeds the 2 MB safety limit.");
+  }
+  let payload;
+  try { payload = JSON.parse(text); } catch (_) { throw new Error("Free-LLM catalog was not valid JSON."); }
+  return normalizeFreeLlmCatalog(payload, options.now);
+}
+
+module.exports={FREE_API_DIRECTORY,searchDirectory,directoryCount,formatDirectoryHits,DEFAULT_FREE_API_SOURCE,normalizeFreeLlmCatalog,fetchFreeApiDirectory};

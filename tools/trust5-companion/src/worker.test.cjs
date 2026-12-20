@@ -29,6 +29,23 @@ test("worker sends a bounded OpenAI-compatible text request and extracts its ans
     assert.equal(sent.body.messages[1].content, "Summarise this");
 });
 
+test("scheduled routine is explicitly text-only and cannot call tool APIs", async () => {
+    const { executeRoutineTask } = require("./worker");
+    let sent;
+    const result = await executeRoutineTask({ instruction: "Prepare a daily reflection." }, {
+        config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test", apiKey: "test" },
+        fetch: async (url, options) => {
+            sent = { url, body: JSON.parse(options.body) };
+            return { ok: true, json: async () => ({ choices: [{ message: { content: "Reflection questions." } }] }) };
+        },
+        toolHandler: async () => assert.fail("routine execution must never receive a tool handler"),
+    });
+    assert.equal(result, "Reflection questions.");
+    assert.match(sent.body.messages[1].content, /unattended, text-only scheduled routine/);
+    assert.match(sent.body.messages[1].content, /no access to browser, accounts, local files, connectors, desktop, or command execution/);
+    assert.equal(Object.hasOwn(sent.body, "tools"), false);
+});
+
 test("worker reports provider errors without leaking response bodies", async () => {
     await assert.rejects(() => executeTextTask({ instruction: "x" }, {
         config: { baseUrl: "http://127.0.0.1:11434/v1", model: "m", apiKey: "k" },
@@ -83,7 +100,7 @@ test("worker releases a claimed task if stop arrives before execution begins", a
     assert.equal(executeCount, 0);
 });
 
-test("swarm runs three specialists concurrently and a manager synthesizes their reports", async () => {
+test("swarm orchestrates five read-only specialists with a concurrency cap and manager synthesis", async () => {
     const { executeSwarmTask } = require("./worker");
     const calls = [];
     let active = 0, peak = 0, callCount = 0;
@@ -94,13 +111,13 @@ test("swarm runs three specialists concurrently and a manager synthesizes their 
             active++; peak = Math.max(peak, active);
             await new Promise((resolve) => setTimeout(resolve, 5));
             active--; calls.push(task.instruction);
-            return currentCall <= 3 ? "Specialist report " + currentCall : "Manager synthesis";
+            return currentCall <= 5 ? "Specialist report " + currentCall : "Manager synthesis";
         }
     });
-    assert.equal(calls.length, 4);
-    assert.ok(peak >= 2);
-    assert.match(calls[3], /SPECIALIST REPORTS/);
-    assert.match(result, /3 specialist agents completed · 0 unavailable · 1 manager synthesis/);
+    assert.equal(calls.length, 6);
+    assert.equal(peak, 3, "provider fan-out never exceeds the configured cap");
+    assert.match(calls[5], /SPECIALIST REPORTS/);
+    assert.match(result, /5 specialist agents completed · 0 unavailable · 1 manager synthesis/);
     assert.match(result, /Manager synthesis/);
 });
 test("swarm fails closed without a configured model", async () => {
@@ -123,21 +140,25 @@ test("swarm roles can use separate user-configured models and endpoints", async 
         env,
         executeText: async (_task, options) => { configs.push(options.config); return "report"; }
     });
-    assert.equal(configs.length, 4);
-    assert.equal(configs[0].model, "research-model");
-    assert.equal(configs[0].baseUrl, "https://research.example/v1");
-    assert.equal(configs[0].apiKey, "research-secret");
-    assert.equal(configs[1].model, "default-model");
-    assert.equal(configs[3].model, "manager-model");
+    assert.equal(configs.length, 6);
+    const research = configs.find((item) => item.model === "research-model");
+    const manager = configs.find((item) => item.model === "manager-model");
+    assert.ok(research);
+    assert.equal(research.baseUrl, "https://research.example/v1");
+    assert.equal(research.apiKey, "research-secret");
+    assert.ok(configs.some((item) => item.model === "default-model"));
+    assert.ok(manager, "manager gets its separately configured endpoint");
 });
 
 test("agent worker executes an approved tool call then returns the final model response", async () => {
     const { executeAgentTask } = require("./worker");
     const requests = [];
+    const auditEvents = [];
     let call = 0;
     const result = await executeAgentTask({ instruction: "Inspect the project" }, {
         config: { baseUrl: "http://127.0.0.1:11434/v1", model: "tool-model", apiKey: "test" },
         toolHandler: async (name, args) => ({ name, workspaces: [{ id: "w1", name: "Trust5" }], args }),
+        onToolEvent: async (event, tool) => auditEvents.push({ event, tool }),
         fetch: async (_url, options) => {
             requests.push(JSON.parse(options.body));
             call++;
@@ -150,6 +171,7 @@ test("agent worker executes an approved tool call then returns the final model r
     assert.ok(requests[0].tools.some((tool) => tool.function.name === "launch_approved_app"));
     assert.equal(requests[1].messages.at(-1).role, "tool");
     assert.equal(requests[1].messages.at(-1).tool_call_id, "call-1");
+    assert.deepEqual(auditEvents, [{ event: "tool-started", tool: "list_workspaces" }, { event: "tool-succeeded", tool: "list_workspaces" }]);
 });
 
 test("swarm specialists get read-only tools while the manager receives edit and maintenance tools", async () => {
@@ -160,11 +182,12 @@ test("swarm specialists get read-only tools while the manager receives edit and 
         toolHandler: async () => ({}),
         executeText: async (_task, options) => { toolSets.push(options.tools.map((tool) => tool.function.name)); return "report"; }
     });
-    assert.equal(toolSets.length, 4);
+    assert.equal(toolSets.length, 6);
     assert.ok(toolSets[0].includes("read_file"));
     assert.equal(toolSets[0].includes("propose_edit"), false);
-    assert.ok(toolSets[3].includes("propose_edit"));
-    assert.ok(toolSets[3].includes("run_check"));
+    assert.ok(toolSets.slice(0, 5).every((tools) => !tools.includes("propose_edit")), "all specialists remain read-only");
+    assert.ok(toolSets[5].includes("propose_edit"));
+    assert.ok(toolSets[5].includes("run_check"));
 });
 
 test("desktop screenshots from agent tools are passed as image input after the tool result", async () => {
@@ -199,7 +222,7 @@ test("swarm keeps successful specialist reports when one model endpoint fails", 
             return task.instruction.includes("SPECIALIST REPORTS") ? "Manager used partial reports" : "Useful specialist report";
         }
     });
-    assert.match(result, /2 specialist agents completed · 1 unavailable/);
+    assert.match(result, /4 specialist agents completed · 1 unavailable/);
     assert.match(calls.at(-1), /SPECIALIST UNAVAILABLE/);
     assert.match(result, /Manager used partial reports/);
 });

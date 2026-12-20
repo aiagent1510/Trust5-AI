@@ -37,6 +37,38 @@ test("Scout directory tool returns count, entries and a formatted result", async
     assert.match(result.formatted, /DIRECTORY:/);
 });
 
+test("Free-LLM catalog adapter accepts bounded OpenAI-compatible metadata without treating it as a guaranteed free quota", () => {
+    const catalog = directory.normalizeFreeLlmCatalog({
+        name: "Free-LLM catalog", source: "https://free-llm.com", generated_at: "2026-12-10T12:00:00Z",
+        providers: [{ slug: "example", name: "Example", openai_compatible: true, openai_base_url: "https://api.example.test/v1", free_tier: "truly_free", signup_requirement: "registration", verified: true, rate_limit: "10 RPM", models: [{ id: "model-a" }, { id: "model-b" }] }]
+    }, Date.parse("2026-12-14T00:00:00Z"));
+    assert.equal(catalog.providers.length, 1);
+    assert.equal(catalog.providers[0].baseUrl, "https://api.example.test/v1");
+    assert.equal(catalog.providers[0].openAiCompatible, true);
+    assert.match(catalog.providers[0].freeTier, /Listed as ongoing free access/);
+    assert.match(catalog.providers[0].notes, /not an endorsement or guarantee/);
+});
+
+test("Free-LLM catalog rejects malformed or future-dated feeds and unsafe provider endpoints", () => {
+    assert.throws(() => directory.normalizeFreeLlmCatalog({ name: "wrong", providers: [] }), /unsupported catalog format/);
+    assert.throws(() => directory.normalizeFreeLlmCatalog({ name: "Free-LLM catalog", providers: [], generated_at: "2026-12-20T00:00:00Z" }, Date.parse("2026-12-14T00:00:00Z")), /future/);
+    const catalog = directory.normalizeFreeLlmCatalog({ name: "Free-LLM catalog", providers: [{ slug: "bad", name: "Bad", openai_compatible: true, base_url: "http://attacker.example/v1", models: [] }], generated_at: "2026-12-10T00:00:00Z" }, Date.parse("2026-12-14T00:00:00Z"));
+    assert.equal(catalog.providers[0].openAiCompatible, false);
+});
+
+test("Free-LLM loader requests the catalog without credentials and reports HTTP errors safely", async () => {
+    let requested;
+    const result = await directory.fetchFreeApiDirectory({ now: Date.parse("2026-12-14T00:00:00Z"), fetch: async (url, options) => {
+        requested = { url, options };
+        return { ok: true, headers: { get: () => "20" }, text: async () => JSON.stringify({ name: "Free-LLM catalog", generated_at: "2026-12-10T00:00:00Z", providers: [] }) };
+    } });
+    assert.equal(requested.url, directory.DEFAULT_FREE_API_SOURCE);
+    assert.equal(requested.options.cache, "no-store");
+    assert.equal(Object.hasOwn(requested.options, "Authorization"), false);
+    assert.equal(result.providers.length, 0);
+    await assert.rejects(() => directory.fetchFreeApiDirectory({ fetch: async () => ({ ok: false, status: 503 }) }), /HTTP 503/);
+});
+
 test("Scout parser recognises directory_search tool calls", () => {
     const parsed = scout.parseScoutReply('{"type":"tool_call","tool":"directory_search","arguments":{"query":"currency"}}');
     assert.equal(parsed.tool, "directory_search");

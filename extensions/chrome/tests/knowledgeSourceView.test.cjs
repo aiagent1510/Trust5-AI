@@ -27,7 +27,7 @@ test("evidence buttons route to the packaged options page source viewer with doc
     assert.match(userMessage, /chrome\.runtime\.getManifest\(\)\.options_ui\?\.page/);
     assert.match(userMessage, /sourceDocument/);
     assert.match(userMessage, /sourceChunk/);
-    assert.match(chat, /documentId: item\.documentId, chunkIndex: item\.chunkIndex/);
+    assert.match(chat, /knowledgeSources=\{msg\.knowledgeSources\}/);
     assert.match(options, /KnowledgeSourceViewer/);
 });
 

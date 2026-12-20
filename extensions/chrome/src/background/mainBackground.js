@@ -11,8 +11,9 @@ const { isSiteAccessGranted, getActiveAgentTabIds } = siteAccess;
 // Init agent listeners
 setupAgentMessageListeners();
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
     console.log("Trust5 installed.");
+    if (details?.reason === "update") chrome.storage.local.remove(["trust5ExtensionUpdateReady", "trust5GitHubUpdateAvailable"]);
     chrome.storage.local.set({ isPanelOpen: false });
     restoreScheduledReminders().catch((error) => console.warn("Could not restore Trust5 reminders:", error));
     scheduleUpdateChecks().catch((error) => console.warn("Could not schedule Trust5 update checks:", error));
@@ -33,6 +34,18 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.notifications.onClicked.addListener(() => {
     chrome.runtime.openOptionsPage();
+});
+
+// Chrome alone downloads and activates the Web Store extension package.
+// Persist readiness for the UI; only the user's button calls runtime.reload().
+chrome.runtime.onUpdateAvailable.addListener((details) => {
+    const version = typeof details?.version === "string" ? details.version : "available";
+    chrome.storage.local.set({ trust5ExtensionUpdateReady: version });
+    chrome.notifications.create("trust5-extension-update-ready", {
+        type: "basic", iconUrl: chrome.runtime.getURL("images/icon128.png"),
+        title: "Trust5 update ready · " + version,
+        message: "Chrome downloaded the update. Open Trust5 and choose Update & restart when ready.", priority: 1,
+    });
 });
 
 async function hasSiteAccess(url) {

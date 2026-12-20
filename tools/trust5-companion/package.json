@@ -10,5 +10,8 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.4"
   }
 }
