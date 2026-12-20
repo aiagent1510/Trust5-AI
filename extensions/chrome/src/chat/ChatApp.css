@@ -41,3 +41,9 @@
 .chat-app .chat-box .trust5-plus-button:hover:not(:disabled){background:#edf6ef!important;color:#08794c!important;border-color:#c9dfcf!important}
 .chat-app .chat-box .trust5-menu-agent-toggle{display:flex!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;height:auto!important;min-height:36px!important;padding:8px 10px!important;border:1px solid #dce9df!important;border-radius:8px!important;background:#f8fbf8!important;color:#355a45!important;text-align:left!important;font-size:12px!important}
 .chat-app .chat-box .trust5-menu-agent-toggle:hover:not(:disabled){background:#edf6ef!important;color:#08794c!important;border-color:#c9dfcf!important}
+.chat-app .sidekick-thinking{margin:2px 0 8px;padding:7px 10px;border:1px solid #dfeae1;border-radius:10px;background:#f7faf8;color:#5f7566;font-size:12px}
+.chat-app .sidekick-thinking summary{cursor:pointer;font-weight:600;color:#41624c;list-style:none}
+.chat-app .sidekick-thinking summary::-webkit-details-marker{display:none}
+.chat-app .sidekick-thinking summary::before{content:"▸ ";color:#7d9484}
+.chat-app .sidekick-thinking[open] summary::before{content:"▾ "}
+.chat-app .sidekick-thinking-text{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;max-height:220px;overflow-y:auto;color:#5f7566}
