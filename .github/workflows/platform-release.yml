@@ -1,0 +1,243 @@
+name: Trust5 platform release
+
+# Builds and signs the Trust5 platform release: desktop platform, Companion,
+# Chrome extension package, llama.cpp runtime package, Windows installer and
+# signed release manifest. Stable releases are never overwritten.
+#
+# Required secrets for publishing:
+#   TRUST5_RELEASE_PRIVATE_KEY  Ed25519 private key (PEM) used to sign artifacts and the manifest
+#   (optional) TRUST5_CWS_PUBLISHER_ID, TRUST5_CWS_EXTENSION_ID, TRUST5_CWS_CLIENT_ID,
+#              TRUST5_CWS_CLIENT_SECRET, TRUST5_CWS_REFRESH_TOKEN for Chrome Web Store upload
+#
+# Without the signing key the workflow still builds and tests, but it will not publish.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (for example 0.33.0)"
+        required: true
+      channel:
+        description: "Release channel"
+        type: choice
+        options: [stable, beta, dev]
+        default: stable
+      publish:
+        description: "Publish a GitHub Release (needs the signing key secret)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Extension unit tests
+        run: npm test
+      - name: Platform unit and integration tests
+        run: node --test platform/tests/*.test.mjs
+      - name: Companion tests
+        working-directory: tools/trust5-companion
+        run: node --test src/*.test.cjs
+      - name: Extension E2E (Chromium)
+        run: |
+          npx playwright install chromium --with-deps
+          node tests/oneclick-e2e.mjs
+      - name: Doctor
+        run: node tools/doctor.mjs
+
+  package-linux:
+    # Builds the real NSIS Windows installer EXE, every release package, the
+    # signed release manifest and the trustfive.co.uk website folder on Linux.
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      TRUST5_RELEASE_PRIVATE_KEY: ${{ secrets.TRUST5_RELEASE_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install NSIS and zip tools
+        run: sudo apt-get update && sudo apt-get install -y nsis zip unzip
+      - name: Build installer, packages, signed manifest and website
+        env:
+          MAKENSIS: /usr/bin/makensis
+        run: node platform/scripts/build-installer.mjs
+      - name: Verify the signed release manifest
+        run: |
+          node platform/scripts/release.mjs verify --manifest dist/release/manifest.json --public-key dist/release/release-public-key.pem
+          file dist/release/Trust5-Setup-*.exe
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust5-release-${{ github.run_id }}
+          path: |
+            dist/release/**
+            dist/release-report.json
+          if-no-files-found: error
+      - name: Upload website for trustfive.co.uk
+        uses: actions/upload-artifact@v4
+        with:
+          name: trustfive-website-${{ github.run_id }}
+          path: dist/website/**
+          if-no-files-found: error
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+    outputs:
+      installer: ${{ steps.package.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate the version and channel
+        shell: pwsh
+        run: |
+          if ("$env:VERSION" -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Version must look like 1.2.3 or 1.2.3-beta.1" }
+          if ("$env:CHANNEL" -notin @("stable","beta","dev")) { throw "Unknown channel" }
+          if ("$env:CHANNEL" -eq "stable" -and "$env:VERSION" -match "-") { throw "A prerelease cannot use the stable channel" }
+          node -e "const p=require('./package.json'); if(p.version!==process.env.VERSION) throw new Error('package.json version must match the release version')"
+      - name: Prepare payload folders
+        shell: pwsh
+        run: |
+          $v = "$env:VERSION"
+          $stage = "dist\installer\payload"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item package.json, manifest.json, README.md, LICENSE, START-HERE.txt -Destination $stage
+          Copy-Item Install-Trust5.ps1, Install-Trust5.cmd, Start-Trust5.cmd, Scan-Trust5.cmd, Trust5-Startup.cmd, Trust5-Native-Host.cmd, Trust5-Bridge-Host.cmd, install-bridge.cmd, Run-Helper-Hidden.vbs, Run-Scan-Hidden.vbs -Destination $stage
+          foreach ($d in @("src","icons","agent","service","platform","docs")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $stage $d) | Out-Null
+            Copy-Item -Path "$d\*" -Destination (Join-Path $stage $d) -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path "$stage\tools\trust5-companion\src" | Out-Null
+          Copy-Item -Path "tools\trust5-companion\src\*" -Destination "$stage\tools\trust5-companion\src" -Recurse -Force
+          Copy-Item tools\trust5-companion\package.json, tools\trust5-companion\release-public-key.pem, tools\trust5-companion\Dpapi-Config.ps1 -Destination "$stage\tools\trust5-companion" -Force
+          Remove-Item -Recurse -Force -Path "$stage\tools\trust5-companion\src\*.test.cjs" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force -Path "$stage\platform\tests", "$stage\platform\scripts" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force -Path "$stage\service\*.test.*" -ErrorAction SilentlyContinue
+      - name: Build Chrome extension package
+        shell: pwsh
+        run: |
+          $zip = "dist\trust5-chrome-$env:VERSION.zip"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path dist\installer\payload\manifest.json, dist\installer\payload\src, dist\installer\payload\icons, dist\installer\payload\docs -DestinationPath $zip -Force
+      - name: Build Companion package
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\companion-pkg\tools\trust5-companion | Out-Null
+          Copy-Item tools\trust5-companion\package.json, tools\trust5-companion\README.md, tools\trust5-companion\Dpapi-Config.ps1, tools\trust5-companion\release-public-key.pem -Destination dist\companion-pkg\tools\trust5-companion
+          Copy-Item tools\trust5-companion\src -Destination dist\companion-pkg\tools\trust5-companion\src -Recurse
+          Compress-Archive -Path dist\companion-pkg\tools -DestinationPath "dist\trust5-companion-$env:VERSION.zip" -Force
+        shell: pwsh
+      - name: Build llama.cpp runtime package
+        shell: pwsh
+        run: |
+          # GitHub's "latest" release can be tag-only, so use the newest release that has a Windows CPU asset.
+          $list = Invoke-RestMethod -Headers @{ "User-Agent" = "Trust5-CI" } -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15"
+          $rel = $null; $asset = $null
+          foreach ($r in $list) {
+            if ($r.draft) { continue }
+            $a = $r.assets | Where-Object { $_.name -match '^llama-.*win-cpu-x64\.zip$' } | Select-Object -First 1
+            if ($a) { $rel = $r; $asset = $a; break }
+          }
+          if (-not $asset) { throw "No Windows CPU llama.cpp asset found in the recent releases" }
+          $out = "dist\llama-runtime-$($rel.tag_name).zip"
+          Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $out
+          $hash = (Get-FileHash -Path $out -Algorithm SHA256).Hash.ToLower()
+          Write-Host "llama.cpp $($rel.tag_name) SHA-256 $hash"
+          if ($asset.digest -and $asset.digest.ToLower() -ne "sha256:$hash") { throw "llama.cpp upstream checksum mismatch" }
+          "$hash  $(Split-Path -Leaf $out)" | Set-Content "dist\llama-runtime-$($rel.tag_name).sha256"
+          "llama_tag=$($rel.tag_name)" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
+      - name: Bundle extension ZIP (starter layout)
+        shell: pwsh
+        run: |
+          Copy-Item "dist\trust5-chrome-$env:VERSION.zip" "dist\installer\payload\trust5-chrome.zip" -ErrorAction SilentlyContinue
+      - name: Build Windows installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$env:VERSION" "/DPayloadDir=dist\installer\payload" "/DOutputDir=dist\installer" "platform\installer\Trust5-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
+      - name: Collect artifacts and install checksums
+        id: package
+        shell: pwsh
+        run: |
+          Copy-Item "dist\llama-runtime-$env:llama_tag.zip" "dist\trust5-llama-$env:llama_tag.zip" -Force
+          Compress-Archive -Path dist\installer\payload -DestinationPath "dist\trust5-platform-$env:VERSION.zip" -Force
+          Get-ChildItem dist\*.zip, dist\installer\Trust5-Setup-*.exe | ForEach-Object { $_.Name } | Set-Content dist\artifact-names.txt
+          node platform/scripts/release.mjs checksums dist\*.zip dist\installer\Trust5-Setup-*.exe | Set-Content dist\SHA256SUMS.txt
+          "installer=Trust5-Setup-$env:VERSION.exe" | Out-File -Append -FilePath $env:GITHUB_OUTPUT -Encoding utf8
+      - name: Sign artifacts and write the signed release manifest
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          TRUST5_RELEASE_PRIVATE_KEY: ${{ secrets.TRUST5_RELEASE_PRIVATE_KEY }}
+        run: |
+          if (-not $env:TRUST5_RELEASE_PRIVATE_KEY) { throw "TRUST5_RELEASE_PRIVATE_KEY is not set. Add it in repository secrets." }
+          $keyFile = Join-Path $env:RUNNER_TEMP "trust5-release-private.pem"
+          [IO.File]::WriteAllText($keyFile, $env:TRUST5_RELEASE_PRIVATE_KEY)
+          node -e "const {createPublicKey}=require('node:crypto'),fs=require('node:fs');fs.writeFileSync('platform/release-public-key.pem',createPublicKey(fs.readFileSync(process.argv[1],'utf8')).export({type:'spki',format:'pem'}))" $keyFile
+          $base = "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION"
+          $releases = @()
+          $files = @(
+            @{ c = "desktop"; f = "dist\trust5-platform-$env:VERSION.zip"; n = "trust5-platform-$env:VERSION.zip" },
+            @{ c = "companion"; f = "dist\trust5-companion-$env:VERSION.zip"; n = "trust5-companion-$env:VERSION.zip" },
+            @{ c = "chrome-extension"; f = "dist\trust5-chrome-$env:VERSION.zip"; n = "trust5-chrome-$env:VERSION.zip" },
+            @{ c = "llama"; f = "dist\trust5-llama-$env:llama_tag.zip"; n = "trust5-llama-$env:llama_tag.zip" },
+            @{ c = "desktop"; f = "dist\installer\Trust5-Setup-$env:VERSION.exe"; n = "Trust5-Setup-$env:VERSION.exe" }
+          )
+          foreach ($x in $files) {
+            $ver = if ($x.c -eq "llama") { $env:llama_tag } else { $env:VERSION }
+            $meta = node platform/scripts/release.mjs metadata --file $x.f --component $x.c --version $ver --channel $env:CHANNEL --url "$base/$($x.n)" --key $keyFile
+            $releases += ($meta | ConvertFrom-Json)
+          }
+          @{ channel = $env:CHANNEL; releases = $releases } | ConvertTo-Json -Depth 8 | Set-Content dist\release-input.json -Encoding UTF8
+          node platform/scripts/release.mjs manifest --in dist\release-input.json --out dist\manifest.json --key $keyFile
+          node platform/scripts/release.mjs verify --manifest dist\manifest.json --public-key platform\release-public-key.pem
+      - name: Refuse to overwrite an existing stable release
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exists = gh release view "v$env:VERSION" --repo "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -eq 0 -and $env:CHANNEL -eq "stable") { throw "Stable release v$env:VERSION already exists. Stable releases cannot be overwritten." }
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v$env:VERSION"
+          $pre = if ($env:CHANNEL -ne "stable") { "--prerelease" } else { "" }
+          $files = (Get-Content dist\artifact-names.txt | ForEach-Object { "dist\$($_)" }) + @("dist\manifest.json", "dist\SHA256SUMS.txt", "platform\release-public-key.pem")
+          if ($env:CHANNEL -ne "stable") { gh release create $tag @files --title "Trust5 $tag ($env:CHANNEL)" --notes "Trust5 $tag" --target "${{ github.sha }}" --prerelease; if ($LASTEXITCODE -ne 0) { throw "Release publish failed" } }
+          else { gh release create $tag @files --title "Trust5 $tag" --notes "Trust5 $tag" --target "${{ github.sha }}"; if ($LASTEXITCODE -ne 0) { throw "Release publish failed" } }
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust5-platform-${{ inputs.version }}
+          path: |
+            dist/*.zip
+            dist/installer/*.exe
+            dist/manifest.json
+            dist/SHA256SUMS.txt
+            platform/release-public-key.pem
+      - name: Prepare Chrome Web Store submission package
+        if: ${{ inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-web-store-submission-${{ inputs.version }}
+          path: dist/trust5-chrome-${{ inputs.version }}.zip
