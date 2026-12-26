@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trust5 Developer</title>
+    <link rel="stylesheet" href="developer.css" />
+  </head>
+  <body>
+    <header class="dev-top">
+      <div class="dev-brand">
+        <img src="../../icons/icon32.png" alt="" width="26" height="26" />
+        <div class="dev-brand-copy">
+          <strong>Trust5 Developer</strong>
+          <span class="dev-sub">Run bug tests, self-code with your active model, review and deploy through GitHub.</span>
+        </div>
+      </div>
+      <div class="dev-actions">
+        <span id="dev-badge" class="dev-badge" data-state="idle">Checking…</span>
+        <button type="button" id="dev-refresh" class="dev-btn dev-btn-ghost">Refresh</button>
+      </div>
+    </header>
+
+    <p id="dev-status" class="dev-status" role="status"></p>
+
+    <main class="dev-main">
+      <section class="dev-card" aria-labelledby="dev-mode-title">
+        <div class="dev-card-head">
+          <div>
+            <p class="dev-eyebrow">Setup</p>
+            <h2 id="dev-mode-title">Developer mode</h2>
+          </div>
+          <a class="dev-btn dev-btn-ghost" href="../options/options.html#sec-github" target="_blank" rel="noopener">GitHub settings</a>
+        </div>
+        <p class="dev-hint">Developer mode uses the token, repo and base branch from Settings → GitHub fixes. The token needs Contents, Pull requests, Issues and Actions read and write on this repo. Self-deploy is a second switch and stays off until you turn it on.</p>
+        <div class="dev-toggles">
+          <label class="dev-check"><input type="checkbox" id="dev-enabled" /> Enable Developer mode</label>
+          <label class="dev-check"><input type="checkbox" id="dev-self-deploy" /> Allow self-deploy (merge and release)</label>
+        </div>
+        <p class="dev-line" id="dev-repo-status"></p>
+      </section>
+
+      <section class="dev-card" aria-labelledby="dev-tests-title">
+        <div class="dev-card-head">
+          <div>
+            <p class="dev-eyebrow">Step 1</p>
+            <h2 id="dev-tests-title">Bug tests</h2>
+          </div>
+          <button type="button" id="dev-run-tests" class="dev-btn dev-btn-primary">Run bug tests</button>
+        </div>
+        <p class="dev-hint">Runs the Trust5 test workflow on GitHub (unit tests, Companion tests, builder policy tests and version pins). It needs no key. A pull request from self-coding also runs these tests automatically.</p>
+        <p class="dev-line" id="dev-tests-status"></p>
+      </section>
+
+      <section class="dev-card" aria-labelledby="dev-code-title">
+        <div class="dev-card-head">
+          <div>
+            <p class="dev-eyebrow">Step 2</p>
+            <h2 id="dev-code-title">Self-coding</h2>
+          </div>
+        </div>
+        <label class="dev-field">
+          <span>What should Trust5 change or fix?</span>
+          <textarea id="dev-task" rows="4" maxlength="2000" placeholder="Example: Add a small note under the model list that says where the key is saved."></textarea>
+        </label>
+        <label class="dev-field">
+          <span>Files to look at (optional)</span>
+          <input id="dev-files" type="text" placeholder="src/options/options.js, src/common/developer.js" autocomplete="off" spellcheck="false" />
+          <small>Leave blank and the active model picks up to four files. Only src/, tests/, docs/ and tools/trust5-companion/src/ can change. Manifests, workflows, package files and security modules are always refused.</small>
+        </label>
+        <div class="dev-row">
+          <button type="button" id="dev-code" class="dev-btn dev-btn-primary">Make the code and open a PR</button>
+          <button type="button" id="dev-builder" class="dev-btn dev-btn-ghost" title="Uses the trust5-builder.yml GitHub Actions workflow and the repository TRUST5_AGENT_* secret and variables">Send to GitHub builder</button>
+        </div>
+        <p class="dev-line" id="dev-code-status"></p>
+        <p class="dev-hint">Make the code uses your active Trust5 model and your GitHub token. It reads the files, asks the model for exact edits, commits them to a new trust5/local-* branch and opens a pull request for review. The GitHub builder is the pre-built Actions workflow: it needs the repository secret TRUST5_AGENT_API_KEY and the variables TRUST5_AGENT_BASE_URL and TRUST5_AGENT_MODEL.</p>
+        <details class="dev-more">
+          <summary>Activity log</summary>
+          <pre id="dev-log" class="dev-log"></pre>
+        </details>
+      </section>
+
+      <section class="dev-card" aria-labelledby="dev-prs-title">
+        <div class="dev-card-head">
+          <div>
+            <p class="dev-eyebrow">Step 3</p>
+            <h2 id="dev-prs-title">Review and deploy</h2>
+          </div>
+          <button type="button" id="dev-refresh-prs" class="dev-btn dev-btn-ghost">Refresh pull requests</button>
+        </div>
+        <p class="dev-hint">Only pull requests from trust5/local-* and trust5/agent-* branches can be deployed here. Deploy needs a passing bug-test run for the pull request. It merges the pull request, bumps the version on the base branch and starts the release workflow (Setup EXE, ZIPs, GitHub Release and the Chrome Web Store update when the store secrets are set).</p>
+        <div class="dev-row dev-version">
+          <label class="dev-field dev-version-field">
+            <span>Next version</span>
+            <input id="dev-version" type="text" placeholder="1.7.0" autocomplete="off" spellcheck="false" />
+          </label>
+          <span class="dev-hint" id="dev-version-hint"></span>
+        </div>
+        <p class="dev-line" id="dev-deploy-status" role="status"></p>
+        <div id="dev-prs" class="dev-prs"></div>
+      </section>
+
+      <section class="dev-card" aria-labelledby="dev-help-title">
+        <p class="dev-eyebrow">Setup checklist</p>
+        <h2 id="dev-help-title">What GitHub needs</h2>
+        <ul class="dev-list">
+          <li><strong>GitHub token in Settings → GitHub fixes:</strong> fine-grained token with Contents, Pull requests, Issues and Actions read and write on this repo. The repo is owner/name and the base branch is where tests run and releases land.</li>
+          <li><strong>Self-coding with your model:</strong> an active provider and model in Settings. No repository secret is needed.</li>
+          <li><strong>GitHub builder (optional):</strong> repository secret TRUST5_AGENT_API_KEY and variables TRUST5_AGENT_BASE_URL and TRUST5_AGENT_MODEL under Settings → Secrets and variables → Actions on GitHub.</li>
+          <li><strong>Chrome Web Store update:</strong> repository secrets TRUST5_CWS_CLIENT_ID, TRUST5_CWS_CLIENT_SECRET and TRUST5_CWS_REFRESH_TOKEN. Without them the release still builds and publishes the GitHub Release.</li>
+        </ul>
+      </section>
+    </main>
+    <script type="module" src="developer.js"></script>
+  </body>
+</html>

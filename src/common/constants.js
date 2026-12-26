@@ -373,6 +373,14 @@ export const DEFAULT_CONFIG = {
     repo: "",
     branch: "main",
   },
+  // Developer mode: self-development area (bug tests, self-coding with the
+  // active model, review and deploy). Off until switched on in Settings.
+  // Self-deploy (merge a self-dev pull request and start the release) is a
+  // second, separate switch.
+  developer: {
+    enabled: false,
+    selfDeploy: false,
+  },
   // User notifications: one webhook URL (Slack, Discord or any endpoint that
   // takes {"text": ...}). Off until switched on with a valid URL.
   notify: {
@@ -472,6 +480,8 @@ export const MSG = {
   WATCH_DRAIN: "watch_drain",
   // options -> worker: look up the user's Telegram chat ID for the bot token
   REMOTE_TELEGRAM_FIND: "remote_telegram_find",
+  REMOTE_TELEGRAM_TEST: "remote_telegram_test",
+  REMOTE_TELEGRAM_SEND: "remote_telegram_send",
   // side panel -> worker: Trust5 updates
   UPDATE_STATUS: "update_status",
   UPDATE_CHECK: "update_check",

@@ -317,7 +317,7 @@ test("pollSms and sendSmsReply handle bad setup and Twilio errors without the to
 test("Settings has the Remote chat card and the worker wires the bridge", () => {
   const html = fs.readFileSync(path.join(root, "src/options/options.html"), "utf8");
   const js = fs.readFileSync(path.join(root, "src/options/options.js"), "utf8");
-  for (const id of ["sec-remote", "rm-enabled", "rm-status", "rm-tg-enabled", "rm-tg-token", "rm-tg-chat", "rm-tg-find", "rm-tg-status", "rm-sms-enabled", "rm-sms-from", "rm-sms-status"]) {
+  for (const id of ["sec-remote", "rm-enabled", "rm-status", "rm-tg-enabled", "rm-tg-token", "rm-tg-chat", "rm-tg-find", "rm-tg-status", "rm-tg-test", "rm-tg-send", "rm-tg-test-status", "rm-sms-enabled", "rm-sms-from", "rm-sms-status"]) {
     assert.ok(html.includes(`id="${id}"`), `options.html has #${id}`);
   }
   assert.ok(html.includes('href="#sec-remote"'), "rail links to the card");
@@ -328,11 +328,17 @@ test("Settings has the Remote chat card and the worker wires the bridge", () => 
   assert.ok(js.includes("async function findTelegramChat("), "options.js has findTelegramChat");
   assert.ok(js.includes("findTelegramChat);"), "the Find button calls findTelegramChat");
   assert.ok(js.includes("MSG.REMOTE_TELEGRAM_FIND"), "Find button asks the worker");
+  assert.ok(js.includes("async function testTelegramBot("), "options.js has testTelegramBot");
+  assert.ok(js.includes("async function sendTelegramTest("), "options.js has sendTelegramTest");
+  assert.ok(js.includes("MSG.REMOTE_TELEGRAM_TEST"), "Test bot asks the worker");
+  assert.ok(js.includes("MSG.REMOTE_TELEGRAM_SEND"), "Send test message asks the worker");
   const constants = fs.readFileSync(path.join(root, "src/common/constants.js"), "utf8");
   assert.match(constants, /remote: \{\s*enabled: false,\s*telegramEnabled: false,\s*telegramToken: "",\s*telegramChatId: "",\s*smsEnabled: false,\s*smsAllowFrom: ""/);
   assert.ok(constants.includes('REMOTE_TELEGRAM_FIND: "remote_telegram_find"'));
+  assert.ok(constants.includes('REMOTE_TELEGRAM_TEST: "remote_telegram_test"'));
+  assert.ok(constants.includes('REMOTE_TELEGRAM_SEND: "remote_telegram_send"'));
   const sw = fs.readFileSync(path.join(root, "src/background/service-worker.js"), "utf8");
-  for (const bit of ["REMOTE_ALARM", "pollRemoteOnce", "runRemoteTask", "syncRemote()", "MSG.REMOTE_TELEGRAM_FIND", "sendSmsReply", "sendTelegramMessage"]) {
+  for (const bit of ["REMOTE_ALARM", "pollRemoteOnce", "runRemoteTask", "syncRemote()", "MSG.REMOTE_TELEGRAM_FIND", "MSG.REMOTE_TELEGRAM_TEST", "MSG.REMOTE_TELEGRAM_SEND", "telegramGetMe", "sendSmsReply", "sendTelegramMessage"]) {
     assert.ok(sw.includes(bit), `service-worker.js has ${bit}`);
   }
   const backup = fs.readFileSync(path.join(root, "src/common/full-backup.js"), "utf8");

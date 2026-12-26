@@ -18,15 +18,14 @@ function fail(message) {
 
 async function buildContext() {
   const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+  // Main-line Trust5 now lives in src/ and tests/ at the repository root.
   const selected = files.filter((p) =>
-    (p.startsWith("extensions/chrome/src/") || p.startsWith("extensions/chrome/tests/") ||
-      p.startsWith("tools/trust5-companion/src/") || p.startsWith("docs/")) &&
-    /\.(?:js|jsx|cjs|mjs|md|json)$/.test(p) && !p.includes("/node_modules/")
+    isAllowedPath(p) && /\.(?:js|jsx|cjs|mjs|md|json|txt)$/.test(p) && !p.includes("/node_modules/")
   );
   let context = "Repository files (paths relative to repository root):\n" + selected.join("\n") + "\n\n";
   const priority = [
-    "README.md", "docs/FEATURE_PARITY.md", "docs/TRUST5_ASSISTANT_PRODUCT_ROADMAP.md",
-    "tools/trust5-companion/README.md", "tools/trust5-companion/package.json",
+    "README.md", "START-HERE.txt", "manifest.json", "docs/FEATURE_PARITY.md",
+    "tools/trust5-companion/README.md",
   ];
   const ordered = [...priority.filter((p) => files.includes(p)), ...selected.filter((p) => !priority.includes(p))];
   let used = context.length;

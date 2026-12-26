@@ -94,6 +94,7 @@
             <a href="#sec-trustfive">TrustFive UK tools</a>
             <a href="#sec-email">Agent email</a>
             <a href="#sec-github">GitHub fixes</a>
+            <a href="#sec-developer">Developer mode</a>
             <a href="#sec-notify">Notifications</a>
             <a href="#sec-sms">Text messages</a>
             <a href="#sec-remote">Remote chat</a>
@@ -1274,6 +1275,31 @@
           </div>
         </details>
 
+        <details class="card xcard" id="sec-developer">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Developer mode</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Let Trust5 work on its own code. Developer mode adds a <strong>Developer</strong> icon to the side panel rail. Its page can run bug tests on GitHub, make code changes with your active model and open a pull request, and (when you allow it) merge a self-dev pull request, bump the version and start the release. It uses the GitHub token and repo from <a href="#sec-github">GitHub fixes</a> above. Off by default.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dv-enabled" /> Enable Developer mode</label>
+              <p class="hint" id="dv-status"></p>
+            </div>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dv-self-deploy" /> Allow self-deploy</label>
+              <p class="hint">Lets the Developer page merge its own pull request after the bug tests pass, bump the version and let the release workflow build the new Setup and ZIPs (and send the update to the Chrome Web Store when the store secrets are set). Keep this off to review and merge by hand.</p>
+            </div>
+
+            <div class="field">
+              <a class="btn btn-ghost small" href="../developer/developer.html" target="_blank" rel="noopener">Open Developer area</a>
+            </div>
+          </div>
+        </details>
+
         <details class="card xcard" id="sec-notify">
           <summary class="xhead">
             <span class="eyebrow">Extras</span>
@@ -1347,10 +1373,11 @@
               <p class="hint" id="rm-tg-status"></p>
               <label for="rm-tg-token">Bot token from @BotFather</label>
               <input type="password" id="rm-tg-token" placeholder="123456789:AA..." autocomplete="off" />
-              <p class="hint">In Telegram, open @BotFather, send /newbot, pick a name, then paste the token it gives you.</p>
+              <p class="hint">In Telegram, open @BotFather, send /newbot, pick a name, then paste the token it gives you. <button type="button" id="rm-tg-test" class="btn btn-ghost small">Test bot</button></p>
+              <p class="hint" id="rm-tg-test-status" role="status"></p>
               <label for="rm-tg-chat">Your Telegram chat ID</label>
               <input type="text" id="rm-tg-chat" placeholder="123456789" autocomplete="off" />
-              <p class="hint">Send any message to your bot, then press <button type="button" id="rm-tg-find" class="btn btn-ghost small">Find my chat ID</button> Only this chat can send tasks.</p>
+              <p class="hint">Send any message to your bot, then press <button type="button" id="rm-tg-find" class="btn btn-ghost small">Find my chat ID</button> Only this chat can send tasks. <button type="button" id="rm-tg-send" class="btn btn-ghost small">Send test message</button></p>
             </div>
 
             <div class="field">

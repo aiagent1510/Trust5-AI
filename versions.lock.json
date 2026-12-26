@@ -1,7 +1,7 @@
 {
   "productName": "TrustFive Agent",
   "agentVersion": "0.1.0",
-  "extensionVersion": "1.6.0",
+  "extensionVersion": "1.7.0",
   "node": "24.22.1",
   "nodeChannel": "LTS",
   "nodeSha256": "d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5",

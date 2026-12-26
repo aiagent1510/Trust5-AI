@@ -1,7 +1,7 @@
 TRUST5 - START HERE (Windows)
 
 FIRST TIME ONLY:
-1. Double-click Trust5-Setup-1.6.0.exe (or Install-Trust5.cmd in the
+1. Double-click Trust5-Setup-1.7.0.exe (or Install-Trust5.cmd in the
    extracted folder). It installs Trust5 in your user folder, adds a private
    Node.js copy if your PC has none, starts the helper and local AI, and
    opens Chrome on the Trust5 store listing.
@@ -65,6 +65,48 @@ You only need an internet connection for that first download.
 The helper only reads this PC and your own network. It does not upload your
 keys. Only scan machines and accounts you own or have permission to test.
 
+
+NEW IN v1.7.0 - Developer mode: bug tests, self-coding and self-deploy on GitHub
+- New Developer icon at the bottom of the side panel rail (a code mark, next
+  to Settings). It opens the Developer page. Turn the mode on in Settings >
+  Extras > Developer mode (or on the page itself). Developer mode is off
+  until you switch it on and needs the GitHub token and repo from
+  Settings > Extras > GitHub fixes.
+- Developer page, step 1 - Bug tests: Run bug tests starts the new "Trust5
+  self-dev tests" GitHub Actions workflow (unit tests, Companion tests,
+  builder policy tests and version pins). No key is needed. Pull requests
+  from self-coding run the same tests automatically.
+- Step 2 - Self-coding:
+  * Make the code and open a PR uses your active Trust5 model. It picks up
+    to 4 allowed files (or the files you type), reads them, asks the model
+    for exact edits, commits to a new trust5/local-* branch and opens a
+    pull request. No repository secret is needed. Files outside src/,
+    tests/, docs/, tools/trust5-companion/src/, README.md and START-HERE.txt
+    are refused. Manifests, package files, workflows, builder files,
+    security modules and secrets are always refused.
+  * Send to GitHub builder starts the existing self-improvement workflow.
+    It now targets the main-line root extension and needs the repository
+    secret TRUST5_AGENT_API_KEY and variables TRUST5_AGENT_BASE_URL and
+    TRUST5_AGENT_MODEL (GitHub > Settings > Secrets and variables > Actions).
+- Step 3 - Review and deploy: lists open pull requests and the bug-test
+  result for each trust5/local-* or trust5/agent-* pull request. Deploy is
+  off until you also switch on Allow self-deploy. Deploy needs a passing
+  bug-test run; then it merges the pull request, makes one version-bump
+  commit on the base branch and starts the release workflow (Setup EXE,
+  ZIPs, GitHub Release, and the Chrome Web Store update when the TRUST5_CWS_*
+  store secrets exist).
+- GitHub token: use a fine-grained token with Contents, Pull requests,
+  Issues and Actions read and write on the repo.
+- Telegram remote chat (from v0.79.0) now has Test bot and Send test
+  message buttons in Settings > Extras > Remote chat. Paste the token from
+  @BotFather, press Test bot, send any message to the bot in Telegram,
+  press Find my chat ID, switch on Telegram bot and Enable remote chat.
+  The PC must stay on with Chrome open (Run 24/7). If a token was shared in
+  a chat or email, revoke it in @BotFather and paste the new one.
+- Checks: unit tests, Companion tests, builder policy tests and version
+  pins pass locally. Self-coding and deploy were tested against a fake
+  GitHub API and a fake model; they were not run live on GitHub from this
+  build. The Telegram buttons were not tried live with a real bot.
 
 NEW IN v1.6.0 - Main line on GitHub and direct Chrome Web Store updates
 - Version 1.6.0 starts the new main line. It is higher than the 1.5.1
