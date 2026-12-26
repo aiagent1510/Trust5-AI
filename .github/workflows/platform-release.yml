@@ -38,6 +38,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Companion dependencies
+        working-directory: tools/trust5-companion
+        run: npm ci --omit=dev --no-audit --no-fund
       - name: Extension unit tests
         run: npm test
       - name: Platform unit and integration tests
