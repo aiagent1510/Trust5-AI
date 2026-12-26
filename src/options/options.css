@@ -163,6 +163,15 @@ body {
 .rail-group[open] > summary::after {
   transform: rotate(45deg);
 }
+/* The group that holds the section on screen stays closed but is marked, so
+   the rail reads as a tidy stack of category names. */
+.rail-group.has-active > summary {
+  color: var(--os-accent);
+  box-shadow: inset 3px 0 0 var(--os-accent);
+}
+.rail-group.has-active > summary::after {
+  opacity: 1;
+}
 .rail-group > summary:hover,
 .rail-group > summary:focus-visible {
   background: var(--os-hover);
@@ -681,6 +690,33 @@ input[type="radio"] {
 
 .provider-body > .field:last-child {
   margin-bottom: 0;
+}
+
+/* Colab / Kaggle server finder at the top of those provider cards --------- */
+.gpu-finder {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--os-line);
+  border-radius: var(--os-r);
+  background: var(--os-surface-2);
+}
+.gpu-finder-hint {
+  margin: 0 0 8px;
+}
+.gpu-finder-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.gpu-finder-links a.txt {
+  font-size: var(--os-fs-13);
+}
+.gpu-finder-links .gpu-find {
+  margin-left: auto;
+}
+.gpu-find-status {
+  margin: 8px 0 0;
 }
 .active-radio {
   display: flex;

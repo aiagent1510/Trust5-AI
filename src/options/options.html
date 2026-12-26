@@ -53,9 +53,14 @@
             <a href="#sec-free">Free mode</a>
             <a href="#sec-connect-tools">Connect coding tools</a>
             <a href="#sec-media">Voice &amp; media</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Tools</summary>
+          <div class="rail-links">
             <a href="#sec-scout">Scout AI</a>
-            <a href="#sec-vault">Key vault</a>
             <a href="#sec-webdata">Any site as API</a>
+            <a href="#sec-vault">Key vault</a>
             <a href="#sec-scanner">Key scanner</a>
             <a href="#sec-inventory">Provider discovery</a>
             <a href="#sec-pc-scan">PC scanner</a>
@@ -65,8 +70,11 @@
           <summary>Agent</summary>
           <div class="rail-links">
             <a href="#sec-behavior">Behavior</a>
+            <a href="#sec-run247">Run 24/7</a>
             <a href="#sec-sites">Site permissions</a>
             <a href="#sec-specialists">Specialist agents</a>
+            <a href="#sec-sched">Scheduled tasks</a>
+            <a href="#sec-workflows">Workflows</a>
           </div>
         </details>
         <details class="rail-group">
@@ -83,15 +91,9 @@
           </div>
         </details>
         <details class="rail-group">
-          <summary>Extras</summary>
+          <summary>Connect</summary>
           <div class="rail-links">
-            <a href="#sec-prompts">Saved prompts</a>
-            <a href="#sec-run247">Run 24/7</a>
-            <a href="#sec-sched">Scheduled tasks</a>
-            <a href="#sec-workflows">Workflows</a>
             <a href="#sec-mcp">MCP tool servers</a>
-            <a href="#sec-skills">Skills</a>
-            <a href="#sec-trustfive">TrustFive UK tools</a>
             <a href="#sec-email">Agent email</a>
             <a href="#sec-github">GitHub fixes</a>
             <a href="#sec-developer">Developer mode</a>
@@ -99,7 +101,17 @@
             <a href="#sec-sms">Text messages</a>
             <a href="#sec-remote">Remote chat</a>
             <a href="#sec-desktop">Desktop control</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Extras</summary>
+          <div class="rail-links">
+            <a href="#sec-prompts">Saved prompts</a>
+            <a href="#sec-skills">Skills</a>
+            <a href="#sec-websearch">Web search</a>
+            <a href="#sec-imagegen">Image generation</a>
             <a href="#smart-checks">Smart checks</a>
+            <a href="#sec-trustfive">TrustFive UK tools</a>
           </div>
         </details>
       </nav>
@@ -126,6 +138,7 @@
             <button id="restore-banner-import" class="btn">Import everything…</button>
           </div>
         </section>
+
 
         <section class="card" id="sec-mode">
           <p class="eyebrow">Setup</p>
@@ -183,6 +196,7 @@
           </div>
         </section>
 
+
         <section class="card" id="sec-providers">
           <p class="eyebrow">Setup</p>
           <h2>Providers</h2>
@@ -193,6 +207,71 @@
             <button type="button" id="local-ai-start" class="btn btn-ghost small">Start router</button>
             <button type="button" id="local-ai-dashboard" class="btn btn-ghost small">Open router dashboard</button>
           </div>
+
+          <div class="add-row">
+            <select id="preset-select">
+              <option value="">Add a provider…</option>
+            </select>
+            <button id="add-provider" class="btn">Add</button>
+          </div>
+
+          <details class="model-help catalog-wrap" id="catalog-wrap">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              <span id="catalog-headline">Find and add a provider — open the catalog</span>
+            </summary>
+            <div class="model-help-body catalog-body">
+
+              <div class="free-center">
+                <p class="eyebrow">Free Key Center</p>
+                <p class="hint">
+                  The providers that <strong>give you a key free</strong> for
+                  learning and building, ranked by what you get. Grab the keys
+                  (each takes about a minute), add them here, and the agent
+                  automatically hops to the next one when a free quota runs out
+                  mid-task. The first entry needs no key at all.
+                </p>
+                <div id="free-list" class="catalog-list"></div>
+              </div>
+              <p class="hint">
+                Then the full catalog — one hundred places to get an API key:
+                the big labs, the fast inference hosts, the discount routers
+                (TeamoRouter, Requesty, CheapRouter), the free community
+                gateways, the EU and CN underdogs. Search by name or by what
+                you want (“z.ai”, “cheap eu”, “free gem”, “router”, “local”).
+              </p>
+
+              <div class="cat-tag-chips">
+                <button class="cat-tag-chip" data-term="top10">top 10 free</button>
+                <button class="cat-tag-chip" data-term="free">free tiers</button>
+                <button class="cat-tag-chip" data-term="cheap">cheap</button>
+                <button class="cat-tag-chip" data-term="gem">hidden gems</button>
+              </div>
+              <input id="catalog-search" type="search" placeholder="Search all providers — name, tag, like free or local, or a model…" autocomplete="off" />
+              <p id="catalog-count" class="hint"></p>
+              <div id="catalog-list" class="catalog-list"></div>
+            </div>
+          </details>
+
+          <details class="model-help" id="discover-wrap">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              Find a provider by address, or check this PC for local servers
+            </summary>
+            <div class="model-help-body">
+              <div class="discover-block">
+
+            <p class="hint">Find providers: paste a base URL or a local address such as <code>localhost:11434</code>. Trust5 works out the provider type before you add it. Nothing is added until you click Add provider.</p>
+            <div class="discover-row">
+              <input id="discover-url" type="search" placeholder="https://…/v1 or localhost:11434" aria-label="Address to find a provider" autocomplete="off" />
+              <button id="discover-find" class="btn btn-ghost small">Find</button>
+              <button id="discover-local" class="btn btn-ghost small">Check local servers</button>
+            </div>
+            <p id="discover-status" class="hint" role="status" hidden></p>
+            <div id="discover-results" class="discover-results"></div>
+              </div>
+            </div>
+          </details>
 
           <details class="model-help">
             <summary>
@@ -247,72 +326,14 @@
             </div>
           </details>
 
-          <div class="add-row">
-            <select id="preset-select">
-              <option value="">Add a provider…</option>
-            </select>
-            <button id="add-provider" class="btn">Add</button>
-          </div>
-
-          <div class="discover-block">
-            <p class="hint">Find providers: paste a base URL or a local address such as <code>localhost:11434</code>. Trust5 works out the provider type before you add it. Nothing is added until you click Add provider.</p>
-            <div class="discover-row">
-              <input id="discover-url" type="search" placeholder="https://…/v1 or localhost:11434" aria-label="Address to find a provider" autocomplete="off" />
-              <button id="discover-find" class="btn btn-ghost small">Find</button>
-              <button id="discover-local" class="btn btn-ghost small">Check local servers</button>
-            </div>
-            <p id="discover-status" class="hint" role="status" hidden></p>
-            <div id="discover-results" class="discover-results"></div>
-          </div>
-
-          <div class="provider-filter-row">
+          <div class="provider-filter-row" id="provider-filter-row" hidden>
             <input id="provider-filter" type="search" placeholder="Filter your providers by name…" autocomplete="off" />
           </div>
-
-          <div class="provider-filter-row">
-            <input id="provider-catalog-find" type="search" placeholder="Find any provider — type a name, a tag like free or local, or a model…" autocomplete="off" />
-            <p class="hint">Searches every model provider in the catalog below. Typing opens the list and filters it as you type.</p>
-          </div>
-
-          <details class="model-help catalog-wrap" id="catalog-wrap">
-            <summary>
-              <svg class="ic"><use href="#ic-chevron-down" /></svg>
-              <span id="catalog-headline">Browse the provider catalog</span>
-              <span class="cat-tag-chips">
-                <button class="cat-tag-chip" data-term="top10">top 10 free</button>
-                <button class="cat-tag-chip" data-term="free">free tiers</button>
-                <button class="cat-tag-chip" data-term="cheap">cheap</button>
-                <button class="cat-tag-chip" data-term="gem">hidden gems</button>
-              </span>
-            </summary>
-            <div class="model-help-body catalog-body">
-              <div class="free-center">
-                <p class="eyebrow">Free Key Center</p>
-                <p class="hint">
-                  The providers that <strong>give you a key free</strong> for
-                  learning and building, ranked by what you get. Grab the keys
-                  (each takes about a minute), add them here, and the agent
-                  automatically hops to the next one when a free quota runs out
-                  mid-task. The first entry needs no key at all.
-                </p>
-                <div id="free-list" class="catalog-list"></div>
-              </div>
-              <p class="hint">
-                Then the full catalog — one hundred places to get an API key:
-                the big labs, the fast inference hosts, the discount routers
-                (TeamoRouter, Requesty, CheapRouter), the free community
-                gateways, the EU and CN underdogs. Search by name or by what
-                you want (“z.ai”, “cheap eu”, “free gem”, “router”, “local”).
-              </p>
-              <input id="catalog-search" type="search" placeholder="Search the catalog — name, tag, or note…" autocomplete="off" />
-              <p id="catalog-count" class="hint"></p>
-              <div id="catalog-list" class="catalog-list"></div>
-            </div>
-          </details>
 
           <div id="provider-list" class="provider-list"></div>
           <p id="no-providers" class="empty-note">No providers yet. Add one above to get started.</p>
         </section>
+
 
         <details class="card xcard" id="sec-profiles">
           <summary class="xhead">
@@ -325,6 +346,7 @@
           <div id="agent-profiles-list" class="agent-profiles"></div>
           </div>
         </details>
+
 
         <details class="card xcard" id="sec-free">
           <summary class="xhead">
@@ -359,6 +381,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-connect-tools">
           <summary class="xhead">
             <span class="eyebrow">Setup</span>
@@ -375,6 +398,7 @@
           <div id="tools-list" class="catalog-list"></div>
           </div>
         </details>
+
 
         <details class="card xcard" id="sec-media">
           <summary class="xhead">
@@ -427,6 +451,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-scout">
           <summary class="xhead">
             <span class="eyebrow">Unrestricted AI</span>
@@ -474,9 +499,105 @@
           </div>
         </details>
 
-        <section class="card" id="sec-vault">
-          <p class="eyebrow">Setup</p>
-          <h2>API Key Vault</h2>
+
+        <details class="card xcard" id="sec-webdata">
+          <summary class="xhead">
+            <span class="eyebrow">APIs</span>
+            <h2>Any site as API — web data</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+          <p class="hint">
+            Turn a website page into JSON. <strong>api-anything</strong> (version 0.12.0, MIT licence)
+            runs inside the Trust5 local helper. It learns the public requests a
+            website's own pages make and sends only the request that brings the
+            data. It reads public pages only: no account, no API key, no browser
+            window and no writes. 200 bundled site readers are included, such as
+            Google Maps, Hacker News, arXiv, IMDb, Steam and Reddit.
+          </p>
+
+          <div class="webdata-try">
+            <h3>Try it</h3>
+            <p class="hint">
+              You need Node 22.13 or newer on this PC, and no account, API key or
+              browser. <code>tier: 1</code> means plain HTTP, with no browser. If a
+              call fails, the answer says why and what to do next.
+            </p>
+            <pre class="webdata-cli"><code id="webdata-cli-example">npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' --fields name,rating,reviews</code></pre>
+            <p class="hint">
+              That line is for a terminal, not for PowerShell. In Windows PowerShell
+              do not paste the example JSON answer: it starts with <code>{</code> and
+              PowerShell then shows <code>Unexpected token ':true'</code>. Only the
+              first command above is needed; its answer is JSON text. To use it in
+              PowerShell, run <code>tools\api-anything\Invoke-ApiAnything.ps1</code>
+              or pipe the command through <code>ConvertFrom-Json</code>.
+            </p>
+            <div class="vault-actions">
+              <button type="button" id="webdata-try" class="btn btn-ghost small">Try it: fill the example</button>
+              <button type="button" id="webdata-try-hn" class="btn btn-ghost small">Try another: Hacker News search</button>
+              <button type="button" id="webdata-copy-cli" class="btn btn-ghost small">Copy terminal command</button>
+              <a href="../../docs/WEB-DATA.md" target="_blank" rel="noopener" class="txt">Open the web data guide</a>
+            </div>
+          </div>
+
+          <div class="scanner-grid">
+            <div class="field">
+              <label for="webdata-url">Website address (a supported site page)</label>
+              <input id="webdata-url" type="url" placeholder="https://www.google.com/maps/search/ramen+in+vancouver" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="webdata-fields">Fields to keep (optional, comma-separated)</label>
+              <input id="webdata-fields" type="text" placeholder="name,rating,reviews" autocomplete="off" spellcheck="false" />
+            </div>
+          </div>
+
+          <details class="webdata-advanced">
+            <summary>Advanced: call by site and operation</summary>
+            <p class="hint">
+              Use this when you know a bundled site and operation instead of a page
+              address. In a terminal, <code>npx -y api-anything sites</code> lists
+              site names and <code>npx -y api-anything ops &lt;site&gt;</code> lists
+              its operations and arguments. Give a site and an operation, or a
+              website address above, not both.
+            </p>
+            <div class="scanner-grid">
+              <div class="field">
+                <label for="webdata-site">Site</label>
+                <input id="webdata-site" type="text" placeholder="hacker-news" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="webdata-op">Operation</label>
+                <input id="webdata-op" type="text" placeholder="search" autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="webdata-args">Arguments (optional, name=value pairs with commas)</label>
+              <input id="webdata-args" type="text" placeholder="query=sqlite" autocomplete="off" spellcheck="false" />
+            </div>
+          </details>
+
+          <div class="vault-actions">
+            <button type="button" id="webdata-run" class="btn">Call site as API</button>
+          </div>
+          <p id="webdata-status" class="hint" role="status" hidden></p>
+          <pre id="webdata-result" class="webdata-result" hidden></pre>
+          <p class="hint">
+            Private and local network addresses are blocked. The agent can use the
+            same tool in chat as <code>web_data</code>. For a site that is not
+            bundled, run <code>npx -y api-anything learn &lt;address&gt;</code> in a
+            terminal (this needs a browser) to add it to the local readers.
+          </p>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-vault">
+          <summary class="xhead">
+            <span class="eyebrow">Setup</span>
+            <h2>API Key Vault</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
           <p class="hint">
             Point Trust5 at folders on this PC and it sweeps them for API keys
             (.env files, CLI configs, settings JSON), guesses which provider each
@@ -592,95 +713,6 @@
             <input type="file" id="import-vault-input" accept=".json,application/json" hidden />
             <input type="file" id="import-all-input" accept=".json,application/json" hidden />
           </div>
-        </section>
-
-        <details class="card xcard" id="sec-webdata">
-          <summary class="xhead">
-            <span class="eyebrow">APIs</span>
-            <h2>Any site as API — web data</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-          <p class="hint">
-            Turn a website page into JSON. <strong>api-anything</strong> (version 0.12.0, MIT licence)
-            runs inside the Trust5 local helper. It learns the public requests a
-            website's own pages make and sends only the request that brings the
-            data. It reads public pages only: no account, no API key, no browser
-            window and no writes. 200 bundled site readers are included, such as
-            Google Maps, Hacker News, arXiv, IMDb, Steam and Reddit.
-          </p>
-
-          <div class="webdata-try">
-            <h3>Try it</h3>
-            <p class="hint">
-              You need Node 22.13 or newer on this PC, and no account, API key or
-              browser. <code>tier: 1</code> means plain HTTP, with no browser. If a
-              call fails, the answer says why and what to do next.
-            </p>
-            <pre class="webdata-cli"><code id="webdata-cli-example">npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' --fields name,rating,reviews</code></pre>
-            <p class="hint">
-              That line is for a terminal, not for PowerShell. In Windows PowerShell
-              do not paste the example JSON answer: it starts with <code>{</code> and
-              PowerShell then shows <code>Unexpected token ':true'</code>. Only the
-              first command above is needed; its answer is JSON text. To use it in
-              PowerShell, run <code>tools\api-anything\Invoke-ApiAnything.ps1</code>
-              or pipe the command through <code>ConvertFrom-Json</code>.
-            </p>
-            <div class="vault-actions">
-              <button type="button" id="webdata-try" class="btn btn-ghost small">Try it: fill the example</button>
-              <button type="button" id="webdata-try-hn" class="btn btn-ghost small">Try another: Hacker News search</button>
-              <button type="button" id="webdata-copy-cli" class="btn btn-ghost small">Copy terminal command</button>
-              <a href="../../docs/WEB-DATA.md" target="_blank" rel="noopener" class="txt">Open the web data guide</a>
-            </div>
-          </div>
-
-          <div class="scanner-grid">
-            <div class="field">
-              <label for="webdata-url">Website address (a supported site page)</label>
-              <input id="webdata-url" type="url" placeholder="https://www.google.com/maps/search/ramen+in+vancouver" autocomplete="off" spellcheck="false" />
-            </div>
-            <div class="field">
-              <label for="webdata-fields">Fields to keep (optional, comma-separated)</label>
-              <input id="webdata-fields" type="text" placeholder="name,rating,reviews" autocomplete="off" spellcheck="false" />
-            </div>
-          </div>
-
-          <details class="webdata-advanced">
-            <summary>Advanced: call by site and operation</summary>
-            <p class="hint">
-              Use this when you know a bundled site and operation instead of a page
-              address. In a terminal, <code>npx -y api-anything sites</code> lists
-              site names and <code>npx -y api-anything ops &lt;site&gt;</code> lists
-              its operations and arguments. Give a site and an operation, or a
-              website address above, not both.
-            </p>
-            <div class="scanner-grid">
-              <div class="field">
-                <label for="webdata-site">Site</label>
-                <input id="webdata-site" type="text" placeholder="hacker-news" autocomplete="off" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label for="webdata-op">Operation</label>
-                <input id="webdata-op" type="text" placeholder="search" autocomplete="off" spellcheck="false" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="webdata-args">Arguments (optional, name=value pairs with commas)</label>
-              <input id="webdata-args" type="text" placeholder="query=sqlite" autocomplete="off" spellcheck="false" />
-            </div>
-          </details>
-
-          <div class="vault-actions">
-            <button type="button" id="webdata-run" class="btn">Call site as API</button>
-          </div>
-          <p id="webdata-status" class="hint" role="status" hidden></p>
-          <pre id="webdata-result" class="webdata-result" hidden></pre>
-          <p class="hint">
-            Private and local network addresses are blocked. The agent can use the
-            same tool in chat as <code>web_data</code>. For a site that is not
-            bundled, run <code>npx -y api-anything learn &lt;address&gt;</code> in a
-            terminal (this needs a browser) to add it to the local readers.
-          </p>
           </div>
         </details>
 
@@ -780,6 +812,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-inventory">
           <summary class="xhead">
             <span class="eyebrow">Setup</span>
@@ -830,6 +863,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-pc-scan">
           <summary class="xhead">
             <span class="eyebrow">Setup</span>
@@ -865,9 +899,14 @@
           </div>
         </details>
 
-        <section class="card" id="sec-behavior">
-          <p class="eyebrow">Agent</p>
-          <h2>Behavior</h2>
+
+        <details class="card xcard" id="sec-behavior">
+          <summary class="xhead">
+            <span class="eyebrow">Agent</span>
+            <h2>Behavior</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
 
           <div class="field">
             <label>Autonomy</label>
@@ -935,18 +974,24 @@
               <p class="hint">Adds read_console / read_network tools for debugging pages, via the browser's debugger. The browser shows a “debugging this browser” banner while a task runs; it clears when the task ends.</p>
             </details>
           </div>
-        </section>
+          </div>
+        </details>
 
-        <section class="card" id="sec-run247">
-          <p class="eyebrow">Always on</p>
-          <h2>Run 24/7</h2>
+        <details class="card xcard" id="sec-run247">
+          <summary class="xhead">
+            <span class="eyebrow">Always on</span>
+            <h2>Run 24/7</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
 
           <div class="field">
             <label class="radio"><input type="checkbox" id="run247" /> Keep Trust5 on 24/7 on this PC <span class="chip good">helper</span></label>
             <p class="hint">When on, the Trust5 helper on this PC keeps running after you close Chrome, and starts again if it stops. On Windows it opens Chrome with Trust5 if Chrome is closed, so scheduled tasks and page watches run on time. The PC must be on and awake. Sensitive actions still need your approval; an unattended scheduled run cannot buy, pay or delete.</p>
             <p class="hint">This switch is saved on this PC by the Trust5 helper. It needs Trust5 Setup, the local helper and the Trust5 bridge. On other systems it keeps the helper running only.</p>
           </div>
-        </section>
+          </div>
+        </details>
 
         <details class="card xcard" id="sec-sites">
           <summary class="xhead">
@@ -989,56 +1034,6 @@
           </div>
         </details>
 
-        <section class="card" id="sec-history">
-          <p class="eyebrow">Data</p>
-          <h2>Chat history</h2>
-          <div class="field">
-            <label class="radio"><input type="checkbox" id="keep-history" /> Keep chat history on this device <span class="chip">on by default</span></label>
-            <p class="hint">Keeps your 20 most recent chats in this browser so you can reopen them from the side panel. Never sent anywhere.</p>
-            <details class="more">
-              <summary>Learn more</summary>
-              <p class="hint">History keeps what you see in the chat: your messages and the assistant's replies. It doesn't keep screenshots, the page text the assistant read, or the steps it took. A chat that reads or opens a banking, payment or crypto site is never saved. Your prompt history (↑ in the chat box) follows this switch too. Turning it off deletes both; the chat that's open stays until the browser closes. When you continue a saved chat, its earlier messages are sent to the model you're using now.</p>
-            </details>
-          </div>
-          <div class="field history-row">
-            <span id="history-count" class="hint"></span>
-            <button id="clear-history" class="btn btn-danger small">Clear history</button>
-          </div>
-          <p id="clear-history-status" class="hint" role="status"></p>
-        </section>
-
-        <section class="card" id="sec-memory">
-          <p class="eyebrow">Data</p>
-          <h2>Memory</h2>
-          <p class="hint">Facts the agent remembers about you between chats. These stay in this browser and are added to each new chat's prompt. Review, correct, delete or export them here. The agent can still save new facts with its memory tool.</p>
-          <div class="memory-add">
-            <input id="memory-add-text" type="text" maxlength="400" placeholder="Add a fact, e.g. Prefers trains over planes" aria-label="New memory text" />
-            <input id="memory-add-tags" type="text" placeholder="tags (optional)" aria-label="New memory tags" />
-            <button id="memory-add" class="btn btn-ghost small">Add</button>
-          </div>
-          <p id="memory-status" class="hint" role="status" hidden></p>
-          <div class="memory-tools">
-            <input id="memory-search" type="search" placeholder="Search memories…" aria-label="Search memories" />
-            <span id="memory-count" class="hint"></span>
-            <button id="memory-export" class="btn btn-ghost small">Export JSON</button>
-            <button id="memory-import" class="btn btn-ghost small">Import JSON</button>
-            <input id="memory-import-input" type="file" accept=".json,application/json" hidden />
-          </div>
-          <div id="memory-list" class="memory-list"></div>
-          <p id="no-memory" class="empty-note">No memories yet. The agent saves facts when you ask it to, or add one above.</p>
-        </section>
-
-        <details class="card xcard" id="sec-cloud">
-          <summary class="xhead">
-            <span class="eyebrow">Account</span>
-            <h2>Trust5 Cloud</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-          <p class="hint">Optional. Connect Trust5 to your Trust5 Cloud account for hosted tasks, plans and usage. It works with the local cloud server by default. Your password is sent only to the server address you enter here and is never stored. No token is shown on this page.</p>
-          <div id="cloud-panel" class="cloud-panel"></div>
-          </div>
-        </details>
 
         <details class="card xcard" id="sec-specialists">
           <summary class="xhead">
@@ -1060,23 +1055,7 @@
           </div>
         </details>
 
-        <!-- Extras stay folded until they hold something: a fresh install
-             should read as two short bands, not eight equal cards. -->
-        <details class="card xcard" id="sec-prompts">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Saved prompts</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Reusable prompts. In the chat, type <code>/</code> to insert one.</p>
-            <div id="prompt-list" class="stack"></div>
-            <p id="no-prompts" class="empty-note">No saved prompts yet.</p>
-            <button id="add-prompt" class="btn btn-ghost small">
-              <svg class="ic"><use href="#ic-plus" /></svg> Add prompt
-            </button>
-          </div>
-        </details>
+        
 
         <details class="card xcard" id="sec-sched">
           <summary class="xhead">
@@ -1094,6 +1073,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-workflows">
           <summary class="xhead">
             <span class="eyebrow">Extras</span>
@@ -1106,6 +1086,69 @@
             <p id="no-wf" class="empty-note">No workflows yet.</p>
           </div>
         </details>
+
+
+        <details class="card xcard" id="sec-history">
+          <summary class="xhead">
+            <span class="eyebrow">Data</span>
+            <h2>Chat history</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="keep-history" /> Keep chat history on this device <span class="chip">on by default</span></label>
+            <p class="hint">Keeps your 20 most recent chats in this browser so you can reopen them from the side panel. Never sent anywhere.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">History keeps what you see in the chat: your messages and the assistant's replies. It doesn't keep screenshots, the page text the assistant read, or the steps it took. A chat that reads or opens a banking, payment or crypto site is never saved. Your prompt history (↑ in the chat box) follows this switch too. Turning it off deletes both; the chat that's open stays until the browser closes. When you continue a saved chat, its earlier messages are sent to the model you're using now.</p>
+            </details>
+          </div>
+          <div class="field history-row">
+            <span id="history-count" class="hint"></span>
+            <button id="clear-history" class="btn btn-danger small">Clear history</button>
+          </div>
+          <p id="clear-history-status" class="hint" role="status"></p>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-memory">
+          <summary class="xhead">
+            <span class="eyebrow">Data</span>
+            <h2>Memory</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+          <p class="hint">Facts the agent remembers about you between chats. These stay in this browser and are added to each new chat's prompt. Review, correct, delete or export them here. The agent can still save new facts with its memory tool.</p>
+          <div class="memory-add">
+            <input id="memory-add-text" type="text" maxlength="400" placeholder="Add a fact, e.g. Prefers trains over planes" aria-label="New memory text" />
+            <input id="memory-add-tags" type="text" placeholder="tags (optional)" aria-label="New memory tags" />
+            <button id="memory-add" class="btn btn-ghost small">Add</button>
+          </div>
+          <p id="memory-status" class="hint" role="status" hidden></p>
+          <div class="memory-tools">
+            <input id="memory-search" type="search" placeholder="Search memories…" aria-label="Search memories" />
+            <span id="memory-count" class="hint"></span>
+            <button id="memory-export" class="btn btn-ghost small">Export JSON</button>
+            <button id="memory-import" class="btn btn-ghost small">Import JSON</button>
+            <input id="memory-import-input" type="file" accept=".json,application/json" hidden />
+          </div>
+          <div id="memory-list" class="memory-list"></div>
+          <p id="no-memory" class="empty-note">No memories yet. The agent saves facts when you ask it to, or add one above.</p>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-cloud">
+          <summary class="xhead">
+            <span class="eyebrow">Account</span>
+            <h2>Trust5 Cloud</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+          <p class="hint">Optional. Connect Trust5 to your Trust5 Cloud account for hosted tasks, plans and usage. It works with the local cloud server by default. Your password is sent only to the server address you enter here and is never stored. No token is shown on this page.</p>
+          <div id="cloud-panel" class="cloud-panel"></div>
+          </div>
+        </details>
+
 
         <details class="card xcard" id="sec-mcp">
           <summary class="xhead">
@@ -1130,6 +1173,227 @@
           </div>
         </details>
 
+
+        <details class="card xcard" id="sec-email">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Agent email</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Give the agent its own email address with <strong>AgentMail</strong>. It gets tools to create an inbox, wait for and read new mail (with sign-up links and codes), and send mail. Use it for jobs that need email, such as signing up and verifying an account. Off until a key is set. The key stays in this browser and goes only to api.agentmail.to.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="em-enabled" /> Enable agent email</label>
+              <p class="hint" id="em-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="em-key">AgentMail API key <a class="key-link" href="https://console.agentmail.to" target="_blank" rel="noopener">get one ↗</a></label>
+              <input type="password" id="em-key" placeholder="am_..." autocomplete="off" />
+              <p class="hint">Free tier, no card. Sign up in the AgentMail console and create a key under API Keys.</p>
+            </div>
+
+            <div class="field">
+              <label for="em-inbox">Agent email address</label>
+              <input type="text" id="em-inbox" placeholder="Created on first use" autocomplete="off" />
+              <p class="hint">Filled in by itself the first time the agent makes its inbox. You can also paste an inbox address you already have on AgentMail.</p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-github">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>GitHub fixes</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Let the agent work on your code in GitHub. It gets tools to list and read files, search the code, commit a fix on a new branch, open a pull request and comment on it, open and list issues, and read the latest GitHub Actions results for a branch. It cannot merge. Use a fine-grained token that can reach only the repo you name. Off until a token and repo are set.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="gh-enabled" /> Enable GitHub tools</label>
+              <p class="hint" id="gh-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="gh-token">GitHub token <a class="key-link" href="https://github.com/settings/tokens" target="_blank" rel="noopener">get one ↗</a></label>
+              <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" />
+              <p class="hint">Fine-grained token with Contents, Pull requests and Issues read and write, and Actions read-only, on this repo.</p>
+            </div>
+
+            <div class="field">
+              <label for="gh-repo">Repo</label>
+              <input type="text" id="gh-repo" placeholder="owner/repo" autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="gh-branch">Base branch</label>
+              <input type="text" id="gh-branch" placeholder="main" autocomplete="off" />
+              <p class="hint">The agent opens pull requests against this branch. It commits fixes to a new branch.</p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-developer">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Developer mode</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Let Trust5 work on its own code. Developer mode adds a <strong>Developer</strong> icon to the side panel rail. Its page can run bug tests on GitHub, make code changes with your active model and open a pull request, and (when you allow it) merge a self-dev pull request, bump the version and start the release. It uses the GitHub token and repo from <a href="#sec-github">GitHub fixes</a> above. Off by default.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dv-enabled" /> Enable Developer mode</label>
+              <p class="hint" id="dv-status"></p>
+            </div>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dv-self-deploy" /> Allow self-deploy</label>
+              <p class="hint">Lets the Developer page merge its own pull request after the bug tests pass, bump the version and let the release workflow build the new Setup and ZIPs (and send the update to the Chrome Web Store when the store secrets are set). Keep this off to review and merge by hand.</p>
+            </div>
+
+            <div class="field">
+              <a class="btn btn-ghost small" href="../developer/developer.html" target="_blank" rel="noopener">Open Developer area</a>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-notify">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Notifications</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Give the agent a <strong>notify_user</strong> tool so it can send you one short message when a long task or build loop ends, or when it needs you. Works with a Slack incoming webhook, a Discord webhook, or any endpoint that accepts JSON with a <strong>text</strong> field. The webhook URL is a secret: it stays in this browser and goes only to that URL.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="nt-enabled" /> Enable notifications</label>
+              <p class="hint" id="nt-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="nt-url">Webhook URL</label>
+              <input type="password" id="nt-url" placeholder="https://hooks.slack.com/services/..." autocomplete="off" />
+              <p class="hint">Slack: create an Incoming Webhook in your workspace. Discord: Server Settings &gt; Integrations &gt; Webhooks. Other tools: any URL that takes JSON with a text field.</p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-sms">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Text messages</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Give the agent a phone number and two tools: <strong>sms_list</strong> reads texts sent to that number (for sign-up codes that arrive by SMS) and <strong>sms_send</strong> sends a text. Uses <strong>Twilio</strong>; each text costs money. The agent reads the Twilio message list itself, so no web server or webhook is needed. Details stay in this browser and go only to api.twilio.com.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="sms-enabled" /> Enable text messages</label>
+              <p class="hint" id="sms-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="sms-sid">Twilio Account SID</label>
+              <input type="text" id="sms-sid" placeholder="AC..." autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="sms-token">Twilio auth token</label>
+              <input type="password" id="sms-token" placeholder="Auth token" autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="sms-from">Twilio phone number <a class="key-link" href="https://console.twilio.com" target="_blank" rel="noopener">Twilio console ↗</a></label>
+              <input type="text" id="sms-from" placeholder="+15551234567" autocomplete="off" />
+              <p class="hint">A number that can receive SMS, in full international form. Give it to a website when the site asks for a phone number.</p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-remote">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Remote chat</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Talk to Trust5 from your phone while you are away. A message from your approved Telegram chat or your mobile number runs a task on this PC and the answer comes back there. Your PC must stay on with Chrome open and Trust5 running (switch on Run 24/7 for that). The agent still cannot buy, pay or sign in without you at the PC: those steps stop and say so in the reply. Only the one chat and the one number you approve here can command the agent.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="rm-enabled" /> Enable remote chat</label>
+              <p class="hint" id="rm-status"></p>
+            </div>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="rm-tg-enabled" /> Telegram bot</label>
+              <p class="hint" id="rm-tg-status"></p>
+              <label for="rm-tg-token">Bot token from @BotFather</label>
+              <input type="password" id="rm-tg-token" placeholder="123456789:AA..." autocomplete="off" />
+              <p class="hint">In Telegram, open @BotFather, send /newbot, pick a name, then paste the token it gives you. <button type="button" id="rm-tg-test" class="btn btn-ghost small">Test bot</button></p>
+              <p class="hint" id="rm-tg-test-status" role="status"></p>
+              <label for="rm-tg-chat">Your Telegram chat ID</label>
+              <input type="text" id="rm-tg-chat" placeholder="123456789" autocomplete="off" />
+              <p class="hint">Send any message to your bot, then press <button type="button" id="rm-tg-find" class="btn btn-ghost small">Find my chat ID</button> Only this chat can send tasks. <button type="button" id="rm-tg-send" class="btn btn-ghost small">Send test message</button></p>
+            </div>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="rm-sms-enabled" /> Answer texts to the Twilio number</label>
+              <p class="hint" id="rm-sms-status"></p>
+              <label for="rm-sms-from">Your mobile number</label>
+              <input type="text" id="rm-sms-from" placeholder="+15551234567" autocomplete="off" />
+              <p class="hint">A text to the Twilio number from this number runs a task and gets a text back. It uses the Twilio Account SID, auth token and number from Text messages above. Each reply costs money on Twilio.</p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-desktop">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Desktop control</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Let the agent see and use this computer, outside the browser tab: take a screenshot, list windows, click, scroll, type, press keys, open apps or folders and switch windows. It runs through the local Trust5 helper on this PC. The agent uses your active Trust5 model for this, including a local or abliterated vision model that supports tool calling — switch on <strong>Enable vision</strong> under Agent → Behavior. Press <strong>Check helper</strong> to see if desktop control works on this computer. Desktop actions ask for your approval first unless Auto mode is on. Adapted from Opensky (MIT). See docs/DESKTOP.md.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dk-enabled" /> Enable desktop control</label>
+              <p class="hint" id="dk-status"></p>
+            </div>
+
+            <div class="field">
+              <p class="hint"><button type="button" id="dk-check" class="btn btn-ghost small">Check helper</button> <span id="dk-check-status"></span></p>
+            </div>
+          </div>
+        </details>
+
+
+        <details class="card xcard" id="sec-prompts">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Saved prompts</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Reusable prompts. In the chat, type <code>/</code> to insert one.</p>
+            <div id="prompt-list" class="stack"></div>
+            <p id="no-prompts" class="empty-note">No saved prompts yet.</p>
+            <button id="add-prompt" class="btn btn-ghost small">
+              <svg class="ic"><use href="#ic-plus" /></svg> Add prompt
+            </button>
+          </div>
+        </details>
+
+
         <details class="card xcard" id="sec-skills">
           <summary class="xhead">
             <span class="eyebrow">Extras</span>
@@ -1152,6 +1416,7 @@
             </div>
           </div>
         </details>
+
 
         <details class="card xcard" id="sec-websearch">
           <summary class="xhead">
@@ -1192,6 +1457,7 @@
           </div>
         </details>
 
+
         <details class="card xcard" id="sec-imagegen">
           <summary class="xhead">
             <span class="eyebrow">Extras</span>
@@ -1214,201 +1480,6 @@
           </div>
         </details>
 
-        <details class="card xcard" id="sec-email">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Agent email</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Give the agent its own email address with <strong>AgentMail</strong>. It gets tools to create an inbox, wait for and read new mail (with sign-up links and codes), and send mail. Use it for jobs that need email, such as signing up and verifying an account. Off until a key is set. The key stays in this browser and goes only to api.agentmail.to.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="em-enabled" /> Enable agent email</label>
-              <p class="hint" id="em-status"></p>
-            </div>
-
-            <div class="field">
-              <label for="em-key">AgentMail API key <a class="key-link" href="https://console.agentmail.to" target="_blank" rel="noopener">get one ↗</a></label>
-              <input type="password" id="em-key" placeholder="am_..." autocomplete="off" />
-              <p class="hint">Free tier, no card. Sign up in the AgentMail console and create a key under API Keys.</p>
-            </div>
-
-            <div class="field">
-              <label for="em-inbox">Agent email address</label>
-              <input type="text" id="em-inbox" placeholder="Created on first use" autocomplete="off" />
-              <p class="hint">Filled in by itself the first time the agent makes its inbox. You can also paste an inbox address you already have on AgentMail.</p>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-github">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>GitHub fixes</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Let the agent work on your code in GitHub. It gets tools to list and read files, search the code, commit a fix on a new branch, open a pull request and comment on it, open and list issues, and read the latest GitHub Actions results for a branch. It cannot merge. Use a fine-grained token that can reach only the repo you name. Off until a token and repo are set.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="gh-enabled" /> Enable GitHub tools</label>
-              <p class="hint" id="gh-status"></p>
-            </div>
-
-            <div class="field">
-              <label for="gh-token">GitHub token <a class="key-link" href="https://github.com/settings/tokens" target="_blank" rel="noopener">get one ↗</a></label>
-              <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" />
-              <p class="hint">Fine-grained token with Contents, Pull requests and Issues read and write, and Actions read-only, on this repo.</p>
-            </div>
-
-            <div class="field">
-              <label for="gh-repo">Repo</label>
-              <input type="text" id="gh-repo" placeholder="owner/repo" autocomplete="off" />
-            </div>
-
-            <div class="field">
-              <label for="gh-branch">Base branch</label>
-              <input type="text" id="gh-branch" placeholder="main" autocomplete="off" />
-              <p class="hint">The agent opens pull requests against this branch. It commits fixes to a new branch.</p>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-developer">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Developer mode</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Let Trust5 work on its own code. Developer mode adds a <strong>Developer</strong> icon to the side panel rail. Its page can run bug tests on GitHub, make code changes with your active model and open a pull request, and (when you allow it) merge a self-dev pull request, bump the version and start the release. It uses the GitHub token and repo from <a href="#sec-github">GitHub fixes</a> above. Off by default.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="dv-enabled" /> Enable Developer mode</label>
-              <p class="hint" id="dv-status"></p>
-            </div>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="dv-self-deploy" /> Allow self-deploy</label>
-              <p class="hint">Lets the Developer page merge its own pull request after the bug tests pass, bump the version and let the release workflow build the new Setup and ZIPs (and send the update to the Chrome Web Store when the store secrets are set). Keep this off to review and merge by hand.</p>
-            </div>
-
-            <div class="field">
-              <a class="btn btn-ghost small" href="../developer/developer.html" target="_blank" rel="noopener">Open Developer area</a>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-notify">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Notifications</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Give the agent a <strong>notify_user</strong> tool so it can send you one short message when a long task or build loop ends, or when it needs you. Works with a Slack incoming webhook, a Discord webhook, or any endpoint that accepts JSON with a <strong>text</strong> field. The webhook URL is a secret: it stays in this browser and goes only to that URL.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="nt-enabled" /> Enable notifications</label>
-              <p class="hint" id="nt-status"></p>
-            </div>
-
-            <div class="field">
-              <label for="nt-url">Webhook URL</label>
-              <input type="password" id="nt-url" placeholder="https://hooks.slack.com/services/..." autocomplete="off" />
-              <p class="hint">Slack: create an Incoming Webhook in your workspace. Discord: Server Settings &gt; Integrations &gt; Webhooks. Other tools: any URL that takes JSON with a text field.</p>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-sms">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Text messages</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Give the agent a phone number and two tools: <strong>sms_list</strong> reads texts sent to that number (for sign-up codes that arrive by SMS) and <strong>sms_send</strong> sends a text. Uses <strong>Twilio</strong>; each text costs money. The agent reads the Twilio message list itself, so no web server or webhook is needed. Details stay in this browser and go only to api.twilio.com.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="sms-enabled" /> Enable text messages</label>
-              <p class="hint" id="sms-status"></p>
-            </div>
-
-            <div class="field">
-              <label for="sms-sid">Twilio Account SID</label>
-              <input type="text" id="sms-sid" placeholder="AC..." autocomplete="off" />
-            </div>
-
-            <div class="field">
-              <label for="sms-token">Twilio auth token</label>
-              <input type="password" id="sms-token" placeholder="Auth token" autocomplete="off" />
-            </div>
-
-            <div class="field">
-              <label for="sms-from">Twilio phone number <a class="key-link" href="https://console.twilio.com" target="_blank" rel="noopener">Twilio console ↗</a></label>
-              <input type="text" id="sms-from" placeholder="+15551234567" autocomplete="off" />
-              <p class="hint">A number that can receive SMS, in full international form. Give it to a website when the site asks for a phone number.</p>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-remote">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Remote chat</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Talk to Trust5 from your phone while you are away. A message from your approved Telegram chat or your mobile number runs a task on this PC and the answer comes back there. Your PC must stay on with Chrome open and Trust5 running (switch on Run 24/7 for that). The agent still cannot buy, pay or sign in without you at the PC: those steps stop and say so in the reply. Only the one chat and the one number you approve here can command the agent.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="rm-enabled" /> Enable remote chat</label>
-              <p class="hint" id="rm-status"></p>
-            </div>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="rm-tg-enabled" /> Telegram bot</label>
-              <p class="hint" id="rm-tg-status"></p>
-              <label for="rm-tg-token">Bot token from @BotFather</label>
-              <input type="password" id="rm-tg-token" placeholder="123456789:AA..." autocomplete="off" />
-              <p class="hint">In Telegram, open @BotFather, send /newbot, pick a name, then paste the token it gives you. <button type="button" id="rm-tg-test" class="btn btn-ghost small">Test bot</button></p>
-              <p class="hint" id="rm-tg-test-status" role="status"></p>
-              <label for="rm-tg-chat">Your Telegram chat ID</label>
-              <input type="text" id="rm-tg-chat" placeholder="123456789" autocomplete="off" />
-              <p class="hint">Send any message to your bot, then press <button type="button" id="rm-tg-find" class="btn btn-ghost small">Find my chat ID</button> Only this chat can send tasks. <button type="button" id="rm-tg-send" class="btn btn-ghost small">Send test message</button></p>
-            </div>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="rm-sms-enabled" /> Answer texts to the Twilio number</label>
-              <p class="hint" id="rm-sms-status"></p>
-              <label for="rm-sms-from">Your mobile number</label>
-              <input type="text" id="rm-sms-from" placeholder="+15551234567" autocomplete="off" />
-              <p class="hint">A text to the Twilio number from this number runs a task and gets a text back. It uses the Twilio Account SID, auth token and number from Text messages above. Each reply costs money on Twilio.</p>
-            </div>
-          </div>
-        </details>
-
-        <details class="card xcard" id="sec-desktop">
-          <summary class="xhead">
-            <span class="eyebrow">Extras</span>
-            <h2>Desktop control</h2>
-            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
-          </summary>
-          <div class="xbody">
-            <p class="hint">Let the agent see and use this computer, outside the browser tab: take a screenshot, list windows, click, scroll, type, press keys, open apps or folders and switch windows. It runs through the local Trust5 helper on this PC. The agent uses your active Trust5 model for this, including a local or abliterated vision model that supports tool calling — switch on <strong>Enable vision</strong> under Agent → Behavior. Press <strong>Check helper</strong> to see if desktop control works on this computer. Desktop actions ask for your approval first unless Auto mode is on. Adapted from Opensky (MIT). See docs/DESKTOP.md.</p>
-
-            <div class="field">
-              <label class="radio"><input type="checkbox" id="dk-enabled" /> Enable desktop control</label>
-              <p class="hint" id="dk-status"></p>
-            </div>
-
-            <div class="field">
-              <p class="hint"><button type="button" id="dk-check" class="btn btn-ghost small">Check helper</button> <span id="dk-check-status"></span></p>
-            </div>
-          </div>
-        </details>
 
         <details class="card xcard" id="smart-checks">
           <summary class="xhead">
@@ -1495,9 +1566,14 @@
           </div>
         </details>
 
-        <section class="card" id="sec-trustfive">
-          <p class="eyebrow">Extras</p>
-          <h2>TrustFive UK tools</h2>
+
+        <details class="card xcard" id="sec-trustfive">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>TrustFive UK tools</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
           <p class="hint" id="tf-disclaimer">Indicative UK guide prices only, not a quote. Get a verified quote from a local professional on trustfive.co.uk.</p>
           <div class="tf-block">
             <h3>UK trade cost estimator</h3>
@@ -1538,7 +1614,8 @@
             <p id="tf-brief-status" class="hint" role="status" hidden></p>
             <pre id="tf-brief-result" class="tf-brief" hidden></pre>
           </div>
-        </section>
+          </div>
+        </details>
 
         <footer>
           Keys and history stay in this browser — Trust5 has no account and
@@ -1563,6 +1640,7 @@
           <button class="link-btn delete-provider">Remove</button>
         </div>
         <div class="provider-body">
+          <div class="gpu-finder" hidden></div>
           <div class="provider-meta">
             <label class="provider-enabled-label"><input type="checkbox" class="provider-enabled" checked /> Enabled</label>
             <div class="field provider-priority-field">

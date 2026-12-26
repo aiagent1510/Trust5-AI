@@ -1,7 +1,7 @@
 TRUST5 - START HERE (Windows)
 
 FIRST TIME ONLY:
-1. Double-click Trust5-Setup-1.8.0.exe (or Install-Trust5.cmd in the
+1. Double-click Trust5-Setup-1.9.0.exe (or Install-Trust5.cmd in the
    extracted folder). It installs Trust5 in your user folder, adds a private
    Node.js copy if your PC has none, starts the helper and local AI, and
    opens Chrome on the Trust5 store listing.
@@ -65,6 +65,43 @@ You only need an internet connection for that first download.
 The helper only reads this PC and your own network. It does not upload your
 keys. Only scan machines and accounts you own or have permission to test.
 
+
+NEW IN v1.9.0 - Tidy Settings, Find server for Colab and Kaggle
+- Settings rail: Setup starts closed like the other groups. Click a group
+  name to open its links; the group closes again after you pick a link. The
+  group that holds the section on screen is marked in green.
+- Settings is regrouped: Setup (AI mode, Providers, Model profiles, Free
+  mode, Connect coding tools, Voice & media), Tools (Scout AI, Any site as
+  API, Key vault, Key scanner, Provider discovery, PC scanner), Agent
+  (Behavior, Run 24/7, Site permissions, Specialist agents, Scheduled tasks,
+  Workflows), Data, Account, Connect (MCP tool servers, Agent email, GitHub
+  fixes, Developer mode, Notifications, Text messages, Remote chat, Desktop
+  control) and Extras (Saved prompts, Skills, Web search, Image generation,
+  Smart checks, TrustFive UK tools). Web search and Image generation now
+  appear in the rail too.
+- Only AI mode and Providers stay open on the page. Key vault, Behavior,
+  Run 24/7, Chat history, Memory and TrustFive UK tools are dropdown cards
+  now.
+- Providers card: the provider catalog and the address finder are dropdowns.
+  The catalog search and its tag chips moved inside the catalog dropdown.
+  The provider name filter row shows only when you have 4 or more providers.
+- Google Colab · Muse and Kaggle · Qwen cards now have a Find server block
+  with links and a button. Colab links: your Colab notebook
+  (colab.research.google.com/drive/1FAmyairkrWXVhaF1ktOs8KwCFspmy7NM), a
+  free ngrok token page and the Muse GGUF files. Kaggle links: your Kaggle
+  notebooks, Kaggle GPU settings, the public Qwen3.8-27B T4 x2 notebook and
+  Qwen3.8-27B GGUF files.
+- Find server: open the notebook in a Chrome tab, run its server cell, keep
+  the tab open and click Find server on the provider card. Trust5 reads the
+  open Colab or Kaggle tab, takes the newest HTTPS address that ends in /v1
+  and the API key (TRUST5_API_KEY or API key), fills Base URL and API key,
+  asks /v1/models for the model id and runs Test. No Google or Kaggle login
+  is needed inside Trust5: it reads the notebook tab you are already signed
+  in to. If the tab is closed or the cell has not printed the address yet,
+  it says what to do next.
+- Checks: unit tests (including the new server finder and settings layout
+  tests) pass locally. Chrome was not opened here, so the page layout and
+  the tab reading were not tried in a real browser window.
 
 NEW IN v1.8.0 - Version badge and faster update notice
 - The side panel top bar now shows the installed version (for example

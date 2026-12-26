@@ -3,6 +3,8 @@
 // NOTE: the content script is NOT a module and cannot import this file — keep
 // any values it needs duplicated there intentionally.
 
+import { COLAB_NOTEBOOK_URL, KAGGLE_QWEN_NOTEBOOK_URL } from "./gpu-endpoint-finder.js";
+
 export const STORAGE_KEY = "trust5.config.v1";
 
 // chrome.storage.local key for scheduled-run bookkeeping (what each task last
@@ -229,8 +231,8 @@ export const PROVIDER_PRESETS = [
     type: "openai",
     baseUrl: "",
     defaultModel: "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
-    keyUrl: "",
-    hint: "Get the server running: start the Colab notebook (llama.cpp + ngrok), then paste the HTTPS endpoint that ends in /v1, the model name and the TRUST5_API_KEY value from the notebook. Colab sessions stop and the endpoint changes.",
+    keyUrl: COLAB_NOTEBOOK_URL,
+    hint: "Get the server running: open the Colab notebook in a Chrome tab and run its server cell. Keep the notebook tab open, then press Find server on the Colab card. Trust5 reads the HTTPS endpoint that ends in /v1, the model name and the TRUST5_API_KEY value from the notebook output. Colab sessions stop and the endpoint changes.",
     suggestions: [
       { model: "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf", label: "Muse Glimmer 1.5 30B Uncensored (Q4_K_M)", kind: "open", note: "temporary; needs a Colab GPU and a tunnel" },
     ],
@@ -241,8 +243,8 @@ export const PROVIDER_PRESETS = [
     type: "openai",
     baseUrl: "",
     defaultModel: "qwen3.8-27b-abliterated",
-    keyUrl: "",
-    hint: "Get the server running: start the Kaggle notebook (GPU on), then paste the HTTPS tunnel URL that ends in /v1 and the temporary API key from the Kaggle server. Kaggle sessions stop and the tunnel URL changes.",
+    keyUrl: KAGGLE_QWEN_NOTEBOOK_URL,
+    hint: "Get the server running: turn on Kaggle GPU access, open the Kaggle notebook in a Chrome tab and run its server cell. Keep the notebook tab open, then press Find server on the Kaggle card. Trust5 reads the HTTPS tunnel URL that ends in /v1 and the temporary API key from the notebook output. Kaggle sessions stop and the tunnel URL changes.",
     suggestions: [
       { model: "qwen3.8-27b-abliterated", label: "Qwen3.8-27B Vision Abliterated — 13 GB quantized", kind: "open", note: "temporary; needs a Kaggle GPU and a tunnel" },
     ],
