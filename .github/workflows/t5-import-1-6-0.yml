@@ -28,6 +28,7 @@ jobs:
       - name: Apply snapshot on a new branch
         shell: bash
         run: |
+          exec > >(tee /tmp/apply.log) 2>&1
           set -euo pipefail
           rm -rf /tmp/trust5-import && mkdir -p /tmp/trust5-import
           unzip -q /tmp/trust5-import.zip -d /tmp/trust5-import
@@ -41,3 +42,17 @@ jobs:
           git push origin HEAD:refs/heads/freebuff/v1.6.0-import
           echo "IMPORT_COMMIT=$sha"
           echo "IMPORT_COMMIT=$sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report failure details
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          log="$(tail -c 3500 /tmp/apply.log 2>/dev/null || true)"
+          echo "$log"
+          jq -n --arg b "Trust5 import workflow failure:
+
+\`\`\`
+$log
+\`\`\`" '{body:$b}' > /tmp/comment.json
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -d @/tmp/comment.json || true
