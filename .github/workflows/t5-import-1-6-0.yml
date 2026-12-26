@@ -32,14 +32,14 @@ jobs:
           set -euo pipefail
           rm -rf /tmp/trust5-import && mkdir -p /tmp/trust5-import
           unzip -q /tmp/trust5-import.zip -d /tmp/trust5-import
-          rm -rf /tmp/trust5-import/.github/workflows
           cp -a /tmp/trust5-import/. .
+          rm -f .github/workflows/t5-import-1-6-0.yml
           git config user.name "Freebuff"
           git config user.email "noreply@freebuff.com"
           git add -A
-          git commit -m "Trust5 v1.6.0: our root extension becomes main"
+          git commit -m "Trust5 v1.6.0: our root extension becomes main, with Chrome Web Store auto-release workflows"
           sha="$(git rev-parse HEAD)"
-          git push origin HEAD:refs/heads/freebuff/v1.6.0-import
+          git push origin HEAD:refs/heads/freebuff/v1.6.0-full
           echo "IMPORT_COMMIT=$sha"
           echo "IMPORT_COMMIT=$sha" >> "$GITHUB_STEP_SUMMARY"
       - name: Report failure details
