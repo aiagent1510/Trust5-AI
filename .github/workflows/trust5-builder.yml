@@ -1,5 +1,12 @@
 name: Trust5 Self-Improvement Builder
 
+# Retargeted to the main-line Trust5 root extension (src/, tests/, docs/,
+# tools/trust5-companion/src/). Start it from the Developer page ("Send to
+# GitHub builder") or from Actions > Run workflow. It needs the repository
+# secret TRUST5_AGENT_API_KEY and the variables TRUST5_AGENT_BASE_URL and
+# TRUST5_AGENT_MODEL. Passing patches open a trust5/agent-* pull request for
+# review; nothing is merged or deployed here.
+
 on:
   workflow_dispatch:
     inputs:
@@ -63,29 +70,25 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: extensions/chrome/package-lock.json
       - uses: actions/download-artifact@v5
         with:
           name: trust5-proposed-patch
           path: .trust5-agent
       - name: Apply generated patch
         run: git apply --check .trust5-agent/trust5-agent.patch && git apply .trust5-agent/trust5-agent.patch
-      - name: Install extension dependencies
-        working-directory: extensions/chrome
-        run: npm ci
-      - name: Run extension tests and production build
-        working-directory: extensions/chrome
+      - name: Install Companion dependencies
+        working-directory: tools/trust5-companion
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Run main-line tests and version pins
         run: |
-          mkdir -p ../../.trust5-agent
+          mkdir -p .trust5-agent
           set +e
-          npm test > ../../.trust5-agent/extension.log 2>&1 && npm run build >> ../../.trust5-agent/extension.log 2>&1
+          { npm test && node --test tools/github-builder/*.test.mjs && node scripts/verify-pins.mjs; } > .trust5-agent/validation.log 2>&1
           code=$?
-          cat ../../.trust5-agent/extension.log
+          cat .trust5-agent/validation.log
           echo "Validation exit code: $code" >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: Run Companion regression suite
-        if: always()
         run: |
           mkdir -p .trust5-agent
           set +e
@@ -93,22 +96,11 @@ jobs:
           code=$?
           cat .trust5-agent/companion.log
           exit "$code"
-      - name: Package loadable Chrome extension
-        if: success()
-        working-directory: extensions/chrome/dist
-        run: zip -qr ../../../Trust5-Agent-Chrome-Extension.zip .
-      - uses: actions/upload-artifact@v5
-        if: success()
-        with:
-          name: trust5-agent-chrome-extension
-          path: Trust5-Agent-Chrome-Extension.zip
-          if-no-files-found: error
-          retention-days: 7
       - name: Preserve failure log for one repair attempt
         if: failure()
         run: |
           mkdir -p .trust5-agent
-          { echo "The proposed patch failed these checks. Fix the code; do not weaken tests."; cat .trust5-agent/extension.log .trust5-agent/companion.log 2>/dev/null; } | head -c 12000 > .trust5-agent/validation-feedback.txt
+          { echo "The proposed patch failed these checks. Fix the code; do not weaken tests."; cat .trust5-agent/validation.log .trust5-agent/companion.log 2>/dev/null; } | head -c 12000 > .trust5-agent/validation-feedback.txt
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
@@ -175,31 +167,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: extensions/chrome/package-lock.json
       - uses: actions/download-artifact@v5
         with:
           name: trust5-repair-patch
           path: .trust5-agent
       - name: Apply replacement patch
         run: git apply --check .trust5-agent/trust5-agent.patch && git apply .trust5-agent/trust5-agent.patch
-      - name: Install extension dependencies
-        working-directory: extensions/chrome
-        run: npm ci
-      - name: Run extension tests and production build
-        working-directory: extensions/chrome
-        run: npm test && npm run build
+      - name: Install Companion dependencies
+        working-directory: tools/trust5-companion
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Run main-line tests and version pins
+        run: npm test && node --test tools/github-builder/*.test.mjs && node scripts/verify-pins.mjs
       - name: Run Companion regression suite
         run: node --test tools/trust5-companion/src/*.test.cjs
-      - name: Package loadable Chrome extension
-        working-directory: extensions/chrome/dist
-        run: zip -qr ../../../Trust5-Agent-Chrome-Extension.zip .
-      - uses: actions/upload-artifact@v5
-        with:
-          name: trust5-agent-chrome-extension-repair
-          path: Trust5-Agent-Chrome-Extension.zip
-          if-no-files-found: error
-          retention-days: 7
       - uses: actions/upload-artifact@v5
         with:
           name: trust5-verified-repair-patch
@@ -250,11 +230,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           branch="trust5/agent-${RUN_ID}-${RUN_ATTEMPT}"
           git switch -c "$branch"
-          git add -- extensions/chrome/src extensions/chrome/tests tools/trust5-companion/src docs README.md
+          git add -- src tests tools/trust5-companion/src docs README.md START-HERE.txt
           git diff --cached --quiet && { echo "No tracked source changes to publish"; exit 1; }
           git commit -m "Trust5 agent: verified requested improvement"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$branch"
-          node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(".trust5-agent/trust5-agent-result.json","utf8")); fs.writeFileSync(".trust5-agent/pr-body.md", "## Trust5 coding-agent proposal\n\n"+d.summary+"\n\n### Validation\n\n- Extension regression tests passed.\n- Production extension build passed.\n- Companion regression tests passed.\n- A bounded automatic repair was attempted only if the first validation failed.\n\nThis PR was generated by the opt-in Trust5 builder. Review every file and test result; nothing is merged or deployed automatically.\n")'
+          node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(".trust5-agent/trust5-agent-result.json","utf8")); fs.writeFileSync(".trust5-agent/pr-body.md", "## Trust5 coding-agent proposal\n\n"+d.summary+"\n\n### Validation\n\n- Main-line unit tests passed.\n- GitHub builder policy tests passed.\n- Version pins passed.\n- Companion regression tests passed.\n- A bounded automatic repair was attempted only if the first validation failed.\n\nThis PR was generated by the opt-in Trust5 builder. Review every file and test result; nothing is merged or deployed automatically.\n")'
           title="$(node -e 'const fs=require("fs"); process.stdout.write(JSON.parse(fs.readFileSync(".trust5-agent/trust5-agent-result.json","utf8")).title)')"
           gh pr create --repo "$GH_REPO" --head "$branch" --base "$BASE_BRANCH" --title "$title" --body-file .trust5-agent/pr-body.md
