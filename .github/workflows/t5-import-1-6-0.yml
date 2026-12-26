@@ -50,9 +50,5 @@ jobs:
         run: |
           log="$(tail -c 3500 /tmp/apply.log 2>/dev/null || true)"
           echo "$log"
-          jq -n --arg b "Trust5 import workflow failure:
-
-\`\`\`
-$log
-\`\`\`" '{body:$b}' > /tmp/comment.json
+          jq -n --arg b "Trust5 import workflow failure:" --arg log "$log" '{body: ($b + "\n\n```\n" + $log + "\n```")}' > /tmp/comment.json
           curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -d @/tmp/comment.json || true
