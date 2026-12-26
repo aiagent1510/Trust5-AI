@@ -29,7 +29,7 @@ function githubError(status, json, text) {
   return `GitHub error ${status}: ${detail || "request failed"}`;
 }
 
-async function gh(settings, method, path, body, { timeoutMs = GITHUB_TIMEOUT_MS } = {}) {
+export async function gh(settings, method, path, body, { timeoutMs = GITHUB_TIMEOUT_MS, fetchImpl = fetch } = {}) {
   const req = buildGithubRequest(settings, method, path, body);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -37,7 +37,7 @@ async function gh(settings, method, path, body, { timeoutMs = GITHUB_TIMEOUT_MS 
   let text = "";
   let json = null;
   try {
-    res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body, signal: ctrl.signal });
+    res = await fetchImpl(req.url, { method: req.method, headers: req.headers, body: req.body, signal: ctrl.signal });
     text = await res.text();
     try {
       json = text ? JSON.parse(text) : null;

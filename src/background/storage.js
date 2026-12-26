@@ -28,6 +28,7 @@ import { normalizeNotifySettings } from "../common/notify.js";
 import { normalizeSmsSettings } from "../common/sms.js";
 import { normalizeRemoteSettings } from "../common/remote.js";
 import { normalizeDesktopSettings } from "../common/desktop.js";
+import { normalizeDeveloperSettings } from "../common/developer.js";
 
 export async function loadConfig() {
   const raw = await chrome.storage.local.get(STORAGE_KEY);
@@ -66,6 +67,7 @@ export async function loadConfig() {
     sms: normalizeSmsSettings(stored.sms),
     remote: normalizeRemoteSettings(stored.remote),
     desktop: normalizeDesktopSettings(stored.desktop),
+    developer: normalizeDeveloperSettings(stored.developer),
     agentProfiles: normalizeAgentProfiles(stored.agentProfiles),
   };
 }

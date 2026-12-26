@@ -64,6 +64,7 @@ import { WEB_SEARCH_PROVIDERS } from "../common/websearch.js";
 import { parseRepo } from "../common/github.js";
 import { webhookUrlOk } from "../common/notify.js";
 import { normalizeChatId, remoteSmsConfigured, telegramConfigured, telegramTokenOk } from "../common/remote.js";
+import { normalizeDeveloperSettings } from "../common/developer.js";
 import { normalizePhone, smsConfigured } from "../common/sms.js";
 import { buildDesktopRequest } from "../common/desktop.js";
 import { markdownToHtml } from "../common/markdown.js";
@@ -309,6 +310,7 @@ async function init() {
   wireNotify();
   wireSms();
   wireRemote();
+  wireDeveloper();
   wireDesktop();
   wireRail();
   loadStandingRules();
@@ -447,6 +449,7 @@ function renderAll() {
   renderNotify();
   renderSms();
   renderRemote();
+  renderDeveloper();
   renderDesktop();
   // renderProviders() ends with renderDecisions() — the smart-checks section
   // reads the provider list, so it is always rendered from there.
@@ -1604,6 +1607,76 @@ async function findTelegramChat() {
   }
 }
 
+let telegramTestBusy = false;
+async function testTelegramBot() {
+  if (telegramTestBusy) return;
+  const r = remote();
+  const token = String($("#rm-tg-token").value || r.telegramToken || "").trim();
+  r.telegramToken = token;
+  const status = $("#rm-tg-test-status");
+  if (!telegramTokenOk(token)) {
+    status.textContent = "Paste the bot token from @BotFather first.";
+    return;
+  }
+  telegramTestBusy = true;
+  const btn = $("#rm-tg-test");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  status.textContent = "Checking the bot token with Telegram…";
+  try {
+    await persist();
+    const res = await chrome.runtime.sendMessage({ type: MSG.REMOTE_TELEGRAM_TEST, token });
+    status.textContent = res && res.ok
+      ? `Bot @${res.username || "unknown"} is ready. Send it a message in Telegram, then press Find my chat ID.`
+      : (res && res.error) || "Could not check the bot token. Try again.";
+  } catch {
+    status.textContent = "Could not reach Telegram. Check your internet connection and try again.";
+  } finally {
+    telegramTestBusy = false;
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+let telegramSendBusy = false;
+async function sendTelegramTest() {
+  if (telegramSendBusy) return;
+  const r = remote();
+  const token = String($("#rm-tg-token").value || r.telegramToken || "").trim();
+  r.telegramToken = token;
+  r.telegramChatId = normalizeChatId($("#rm-tg-chat").value || r.telegramChatId || "");
+  const status = $("#rm-tg-test-status");
+  if (!telegramTokenOk(token)) {
+    status.textContent = "Paste the bot token from @BotFather first.";
+    return;
+  }
+  if (!r.telegramChatId) {
+    status.textContent = "Add your Telegram chat ID first (press Find my chat ID after you message your bot).";
+    return;
+  }
+  telegramSendBusy = true;
+  const btn = $("#rm-tg-send");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+  status.textContent = "Sending a test message…";
+  try {
+    await persist();
+    const res = await chrome.runtime.sendMessage({ type: MSG.REMOTE_TELEGRAM_SEND });
+    status.textContent = res && res.ok
+      ? "Test message sent. Check Telegram. If nothing arrives, switch on Telegram bot and Enable remote chat."
+      : (res && res.error) || "Could not send the test message. Try again.";
+    renderRemote();
+  } catch {
+    status.textContent = "Could not reach Telegram. Check your internet connection and try again.";
+  } finally {
+    telegramSendBusy = false;
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
 function wireRemote() {
   $("#rm-enabled").addEventListener("change", (e) => {
     remote().enabled = e.target.checked;
@@ -1636,6 +1709,8 @@ function wireRemote() {
     renderRemote();
   });
   $("#rm-tg-find").addEventListener("click", findTelegramChat);
+  $("#rm-tg-test").addEventListener("click", testTelegramBot);
+  $("#rm-tg-send").addEventListener("click", sendTelegramTest);
 }
 
 function renderRemote() {
@@ -1670,6 +1745,47 @@ function renderRemote() {
       ? "Remote chat is on. New messages run a task on this PC and the answer comes back there."
       : "Switch on Telegram or text replies below and fill in their details."
     : "";
+}
+
+// --- Developer mode (self-development) -------------------------------------
+function wireDeveloper() {
+  $("#dv-enabled").addEventListener("change", (e) => {
+    config.developer = normalizeDeveloperSettings({ enabled: e.target.checked, selfDeploy: config.developer?.selfDeploy === true });
+    persist();
+    renderDeveloper();
+  });
+  $("#dv-self-deploy").addEventListener("change", (e) => {
+    config.developer = normalizeDeveloperSettings({ enabled: config.developer?.enabled === true, selfDeploy: e.target.checked });
+    persist();
+    renderDeveloper();
+  });
+}
+
+function renderDeveloper() {
+  const dev = normalizeDeveloperSettings(config.developer);
+  openExtra("sec-developer", !!dev.enabled);
+  $("#dv-enabled").checked = !!dev.enabled;
+  $("#dv-self-deploy").checked = !!dev.selfDeploy;
+  const gh = github();
+  const repo = parseRepo(gh.repo);
+  const ghReady = !!gh.enabled && !!(gh.token || "").trim() && !!repo;
+  const status = $("#dv-status");
+  if (!dev.enabled) {
+    status.textContent = ghReady
+      ? `Developer mode is off. When it is on, the Developer page works on ${repo.owner}/${repo.repo}.`
+      : "Developer mode is off. It also needs GitHub fixes switched on with a token and a repo (owner/name).";
+  } else if (!ghReady) {
+    status.textContent = gh.enabled
+      ? "Needs a GitHub token and a repo (owner/name) under GitHub fixes above."
+      : "Switch on GitHub fixes above and add a token and a repo (owner/name).";
+  } else if (gh.branch && gh.branch !== "main") {
+    status.textContent = `Developer mode is on for ${repo.owner}/${repo.repo} on branch ${gh.branch}.`;
+  } else {
+    status.textContent = `Developer mode is on for ${repo.owner}/${repo.repo}. The Developer icon is near the bottom of the side panel rail.`;
+  }
+  const self = $("#dv-self-deploy");
+  self.disabled = !dev.enabled || !ghReady;
+  self.title = self.disabled ? "Switch on Developer mode with GitHub first." : "";
 }
 
 // --- Desktop control (this PC, through the helper) --------------------------

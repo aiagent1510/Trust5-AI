@@ -106,6 +106,7 @@ const els = {
   railModels: document.getElementById("rail-models"),
   railHistory: document.getElementById("rail-history"),
   railSettings: document.getElementById("rail-settings"),
+  railDeveloper: document.getElementById("rail-developer"),
   railRouter: document.getElementById("rail-router"),
   railTeam: document.getElementById("rail-team"),
   railPublish: document.getElementById("rail-publish"),
@@ -505,6 +506,7 @@ async function init() {
   els.railPalette?.addEventListener("click", openPalette);
   els.railTeam?.addEventListener("click", () => toggleTeamWorkspace().catch(() => {}));
   els.railPublish?.addEventListener("click", () => togglePublisherPage().catch(() => {}));
+  els.railDeveloper?.addEventListener("click", () => toggleDeveloperPage().catch(() => {}));
   updateRailState();
   wirePalette();
   wirePageWatch();
@@ -3097,6 +3099,7 @@ function histStatus(text) {
 const RAIL_PAGE_PATHS = {
   team: "src/team/team.html",
   publish: "src/publisher/publisher.html",
+  developer: "src/developer/developer.html",
   options: "src/options/options.html",
   panel: "src/sidepanel/sidepanel.html",
 };
@@ -3140,6 +3143,7 @@ function isTrustToolUrl(url) {
   return (
     isExtensionPageUrl(u, railPageUrl("team")) ||
     isExtensionPageUrl(u, railPageUrl("publish")) ||
+    isExtensionPageUrl(u, railPageUrl("developer")) ||
     isExtensionPageUrl(u, railPageUrl("options")) ||
     isExtensionPageUrl(u, railPageUrl("panel"))
   );
@@ -3290,6 +3294,7 @@ async function updateRailState() {
   const urls = tabs.map(tabUrlOf);
   setRailOpen(els.railTeam, (els.teamPage && !els.teamPage.hidden) || urls.some((u) => isExtensionPageUrl(u, railPageUrl("team"))));
   setRailOpen(els.railPublish, urls.some((u) => isExtensionPageUrl(u, railPageUrl("publish"))));
+  setRailOpen(els.railDeveloper, urls.some((u) => isExtensionPageUrl(u, railPageUrl("developer"))));
   const optTabs = tabs.filter((t) => t && isExtensionPageUrl(tabUrlOf(t), railPageUrl("options")));
   setRailOpen(els.railSettings, optTabs.some((t) => !tabHashOf(t) || tabHashOf(t) === "#"));
   setRailOpen(els.railScan, optTabs.some((t) => tabHashOf(t) === "#sec-scanner"));
@@ -3598,6 +3603,26 @@ async function togglePublisherPage() {
   await rememberRailOrigin("publish");
   const created = await chrome.tabs.create({ url: pageUrl }).catch(() => null);
   if (created && created.id != null) trackRailTab("publish", created.id);
+  updateRailState();
+}
+
+// Developer page: bug tests, self-coding and deploy on GitHub. The tab toggles
+// like the other bottom-rail pages.
+async function toggleDeveloperPage() {
+  hideHistoryMenu(false);
+  hideWorkflowsMenu();
+  closeAddMenu();
+  hideOverlayPages();
+  const pageUrl = railPageUrl("developer");
+  const tabs = await openTabsSafe();
+  const hit = tabs.find((t) => t && t.id != null && isExtensionPageUrl(tabUrlOf(t), pageUrl));
+  if (hit) {
+    await closeRailTool("developer", hit);
+    return;
+  }
+  await rememberRailOrigin("developer");
+  const created = await chrome.tabs.create({ url: pageUrl }).catch(() => null);
+  if (created && created.id != null) trackRailTab("developer", created.id);
   updateRailState();
 }
 
@@ -4287,6 +4312,7 @@ const PALETTE_ACTIONS = [
   { id: "new-chat-2", section: "Trust5", label: "Saved prompts", hint: "Open the / menu of saved prompts", keywords: "slash snippets", run: openSlashPrompts },
   { id: "local-router", section: "Trust5", label: "Local router", hint: "Open the router dashboard in a browser tab", keywords: "router start dashboard lm", run: () => openRouterDashboard() },
   { id: "key-scanner-page", section: "Trust5", label: "Key scanner", hint: "Scan this PC and network for API keys", keywords: "scan keys vault router", run: () => openScanPage() },
+  { id: "developer-page", section: "Trust5", label: "Developer mode", hint: "Run bug tests, self-code and deploy with GitHub", keywords: "developer self code deploy github tests release", run: () => toggleDeveloperPage() },
   { id: "settings", section: "Trust5", label: "Settings", hint: "Open the settings page", keywords: "options preferences keys providers", run: () => chrome.runtime.openOptionsPage() },
 ];
 

@@ -146,8 +146,9 @@ import {
   remoteConfigured,
   remoteSmsConfigured,
   telegramBridgeConfigured,
+  telegramConfigured,
 } from "../common/remote.js";
-import { findTelegramChatIds, pollSms, pollTelegram, sendSmsReply, sendTelegramMessage } from "./remote.js";
+import { findTelegramChatIds, pollSms, pollTelegram, sendSmsReply, sendTelegramMessage, telegramGetMe } from "./remote.js";
 import { normalizeSmsSettings } from "../common/sms.js";
 import {
   UPDATE_ALARM,
@@ -1744,6 +1745,29 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const cfg = await loadConfig().catch(() => ({}));
         const token = String(msg.token || (cfg && cfg.remote && cfg.remote.telegramToken) || "").trim();
         return await findTelegramChatIds(token, await loadRemoteState());
+      })()
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: "Could not reach Telegram. Check your internet connection and try again." }));
+      return true;
+    }
+    case MSG.REMOTE_TELEGRAM_TEST: {
+      (async () => {
+        const cfg = await loadConfig().catch(() => ({}));
+        const token = String(msg.token || (cfg && cfg.remote && cfg.remote.telegramToken) || "").trim();
+        return await telegramGetMe(token);
+      })()
+        .then(sendResponse)
+        .catch(() => sendResponse({ ok: false, error: "Could not reach Telegram. Check your internet connection and try again." }));
+      return true;
+    }
+    case MSG.REMOTE_TELEGRAM_SEND: {
+      (async () => {
+        const cfg = await loadConfig();
+        const remote = normalizeRemoteSettings(cfg.remote);
+        if (!telegramConfigured(remote)) {
+          return { ok: false, error: "Set the bot token and chat ID, then switch on Telegram bot and Enable remote chat first." };
+        }
+        return await sendTelegramMessage(remote, "Trust5 is connected to this PC. Send a task or a question.");
       })()
         .then(sendResponse)
         .catch(() => sendResponse({ ok: false, error: "Could not reach Telegram. Check your internet connection and try again." }));
