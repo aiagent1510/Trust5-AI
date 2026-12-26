@@ -1,0 +1,38 @@
+name: Trust5 self-dev tests
+
+# Runs the Trust5 main-line checks on GitHub Actions. The Developer page's
+# "Run bug tests" button starts this workflow, and every pull request runs it
+# so the Developer page can require a passing test run before Deploy.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trust5-self-dev-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Bug tests (unit, Companion, builder policy, version pins)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install Companion dependencies
+        working-directory: tools/trust5-companion
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: Companion tests
+        run: node --test tools/trust5-companion/src/*.test.cjs
+      - name: GitHub builder policy tests
+        run: node --test tools/github-builder/*.test.mjs
+      - name: Verify version pins
+        run: node scripts/verify-pins.mjs
