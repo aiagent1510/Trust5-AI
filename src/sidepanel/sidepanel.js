@@ -46,7 +46,7 @@ import { usageTotalToday } from "../common/usage.js";
 import { filterPalette, promptPaletteItems, paletteSummary } from "../common/palette.js";
 import { chatToMarkdown, chatFilename } from "../common/chat-export.js";
 import { WATCH_INTERVALS, normalizeWatchUrl, watchLabel, intervalLabel } from "../common/page-watch.js";
-import { formatBytes, isNewerVersion, base64ToBytes, HELPER_SETUP_ASSET, HELPER_SETUP_URL, TRUST5_RELEASES_URL } from "../common/updates.js";
+import { formatBytes, isNewerVersion, base64ToBytes, HELPER_SETUP_ASSET, HELPER_SETUP_URL, TRUST5_RELEASES_URL, UPDATE_OPEN_CHECK_MS } from "../common/updates.js";
 import { filterActivity, kindLabel, provenanceLabel } from "../common/activity.js";
 import { parkedTitle, originLabel } from "../common/approvals.js";
 import { cleanSpeechText, nextTalkState, parseTalkCommand, talkLabel } from "../common/voice-mode.js";
@@ -158,6 +158,7 @@ const els = {
   inboxDialog: document.getElementById("inbox-dialog"),
   inboxList: document.getElementById("inbox-list"),
   inboxError: document.getElementById("inbox-error"),
+  panelVersion: document.getElementById("panel-version"),
   updateBanner: document.getElementById("update-banner"),
   updateBannerTitle: document.getElementById("update-banner-title"),
   updateBannerSub: document.getElementById("update-banner-sub"),
@@ -544,8 +545,15 @@ async function init() {
   setTimeout(() => {
     initGetStarted().catch(() => {});
   }, 50);
-  // Pick up an update notice found on startup or by the six-hour check.
-  refreshUpdates();
+  // Show the installed version in the top bar so an update is easy to see.
+  const manifestVersion = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest().version : "";
+  if (els.panelVersion && manifestVersion) {
+    els.panelVersion.textContent = `v${manifestVersion}`;
+    els.panelVersion.hidden = false;
+  }
+  // Pick up an update notice found on startup or by the ten-minute check, then
+  // ask for a fresh check when the last one is five or more minutes old.
+  refreshUpdates().then(maybeCheckUpdatesOnOpen);
 }
 
 // ---------------------------------------------------------------------------
@@ -573,6 +581,27 @@ async function refreshUpdates() {
   if (res && res.ok) applyUpdatePayload(res);
   renderUpdateBanner();
   renderUpdateDialog();
+}
+
+// Opening the panel is the user looking for news, so check at once when the
+// stored result is older than UPDATE_OPEN_CHECK_MS. The background alarm still
+// runs every ten minutes while Chrome is open.
+let updateOpenCheckRunning = false;
+async function maybeCheckUpdatesOnOpen() {
+  if (updateOpenCheckRunning) return;
+  const last = Number(updateState && updateState.checkedAt) || 0;
+  if (Date.now() - last < UPDATE_OPEN_CHECK_MS) return;
+  updateOpenCheckRunning = true;
+  try {
+    const res = await send({ type: MSG.UPDATE_CHECK });
+    if (res && res.ok) applyUpdatePayload(res);
+    renderUpdateBanner();
+    if (els.updateDialog && !els.updateDialog.hidden) renderUpdateDialog();
+  } catch {
+    /* a failed check leaves the old banner in place */
+  } finally {
+    updateOpenCheckRunning = false;
+  }
 }
 
 function updateAvailable() {
@@ -649,7 +678,7 @@ function renderUpdateDialog() {
     sub = `Installed version v${updateCurrentVersion} is the newest on the ${channel} channel.`;
   } else {
     headline = "Check for a new version";
-    sub = "Trust5 checks at startup and every 6 hours. You can also check now.";
+    sub = "Trust5 checks at startup, every 10 minutes, and when the panel opens. You can also check now.";
   }
   els.updateHeadline.textContent = headline;
   els.updateSub.textContent = sub;

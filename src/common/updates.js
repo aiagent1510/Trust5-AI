@@ -12,7 +12,12 @@ export const HELPER_SETUP_ASSET = "Trust5-Setup.exe";
 export const HELPER_SETUP_URL = `${TRUST5_RELEASES_URL}/download/${HELPER_SETUP_ASSET}`;
 export const DEFAULT_UPDATE_FEED =
   `https://api.github.com/repos/${TRUST5_GITHUB_REPO}/releases?per_page=30`;
-export const UPDATE_CHECK_MINUTES = 360;
+// Check every ten minutes so a new release is noticed soon after it is
+// published. The side panel also asks for a check when it opens after five
+// quiet minutes. GitHub allows 60 uncached requests an hour per address.
+export const UPDATE_CHECK_MINUTES = 10;
+// Opening the side panel checks at once when the last check is older than this.
+export const UPDATE_OPEN_CHECK_MS = 5 * 60 * 1000;
 export const UPDATE_ALARM = "osk:update-check";
 export const UPDATE_MAX_BYTES = 60 * 1024 * 1024;
 export const UPDATE_HISTORY_MAX = 20;
@@ -73,6 +78,17 @@ export function isNewerVersion(candidate, current) {
   return !!(a && b && compareVersions(a, b) > 0);
 }
 
+// Text for the desktop notice shown once when a newer release is found.
+export function updateNotification(releaseVersion, currentVersion) {
+  const version = String(releaseVersion || "").trim();
+  const current = String(currentVersion || "").trim();
+  return {
+    id: `trust5-update-${version}`,
+    title: `Trust5 ${version} is available`,
+    message: `You have v${current}. Open Trust5 and click Update to get v${version}.`,
+  };
+}
+
 export function sha256Hex(bytes) {
   const subtle = globalThis.crypto && globalThis.crypto.subtle;
   if (!subtle) return Promise.reject(new Error("SHA-256 is not available here."));
@@ -120,8 +136,12 @@ export function normalizeRelease(raw, { component = "extension", feedUrl = "" } 
     : raw.prerelease || /-/.test(version)
       ? "beta"
       : "stable";
-  const asset = raw.url ? null : pickZipAsset(raw.assets);
-  const rawUrl = String(raw.url || raw.browser_download_url || (asset && (asset.browser_download_url || asset.url)) || "").trim();
+  // A GitHub Releases API object has a top-level `url` that points at its API
+  // entry, not at a file. Only a real download link (a native feed entry)
+  // skips the asset picker; the digest lives on the chosen asset.
+  const apiEntry = /^https?:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/\d+$/i.test(String(raw.url || "").trim());
+  const asset = raw.url && !apiEntry ? null : pickZipAsset(raw.assets);
+  const rawUrl = String((apiEntry ? "" : raw.url) || raw.browser_download_url || (asset && (asset.browser_download_url || asset.url)) || "").trim();
   let resolved = rawUrl;
   if (feedUrl && rawUrl) {
     try {

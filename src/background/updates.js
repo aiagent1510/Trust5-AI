@@ -1,8 +1,9 @@
 // Trust5 Update Manager in the service worker.
 //
 // Checks the official release feed (or a local test feed saved in settings) on
-// startup and every six hours. The panel shows an in-app notice and an Update
-// button. Update downloads the release ZIP, checks its size, ZIP header and
+// startup, every ten minutes and when the side panel opens. The panel shows an
+// in-app notice and an Update button. A newer release also raises one desktop
+// notification and the toolbar badge. Update downloads the release ZIP, checks its size, ZIP header and
 // SHA-256, then hands the verified bytes to the panel to save in Downloads.
 //
 // Chrome does not let an extension replace its own installed files. The last
@@ -30,6 +31,7 @@ import {
   isZip,
   bytesToBase64,
   isNewerVersion,
+  updateNotification,
 } from "../common/updates.js";
 
 export { UPDATE_ALARM } from "../common/updates.js";
@@ -59,6 +61,7 @@ async function loadSettings() {
     channel: normalizeChannel(raw && raw.channel),
     feedUrl: raw && typeof raw.feedUrl === "string" ? raw.feedUrl : "",
     dismissedVersion: raw && typeof raw.dismissedVersion === "string" ? raw.dismissedVersion : "",
+    notifiedVersion: raw && typeof raw.notifiedVersion === "string" ? raw.notifiedVersion : "",
   };
 }
 
@@ -112,6 +115,24 @@ function friendlyFetchError(e) {
   if (/abort/i.test(msg)) return "The update feed took too long to answer.";
   if (/Failed to fetch|NetworkError|ENOTFOUND|ECONNREFUSED/i.test(msg)) return "Could not reach the update feed. Check your connection and try again.";
   return msg || "Could not check for updates.";
+}
+
+// One desktop notification per new version. The popup fires even when the side
+// panel is closed; the toolbar badge stays as well until the user acts.
+async function notifyUpdateAvailable(release, current) {
+  try {
+    if (!chrome.notifications || !chrome.notifications.create) return;
+    const n = updateNotification(release.version, current);
+    await chrome.notifications.create(n.id, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: n.title,
+      message: n.message,
+      priority: 2,
+    });
+  } catch {
+    /* a missing notification never blocks an update check */
+  }
 }
 
 function publicRelease(r) {
@@ -256,6 +277,16 @@ export async function checkForUpdates({ manual = false } = {}) {
         feedUrl,
       });
       const found = publicRelease(update);
+      // Tell the user once about each new version, even if they clicked Later
+      // for an older release.
+      if (found && found.version !== settings0.notifiedVersion) {
+        await notifyUpdateAvailable(found, version);
+        try {
+          await saveSettings({ notifiedVersion: found.version });
+        } catch {
+          /* the notice already went out */
+        }
+      }
       const state = await saveState({
         currentVersion: version,
         channel: settings0.channel,

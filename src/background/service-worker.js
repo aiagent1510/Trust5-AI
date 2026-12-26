@@ -1537,9 +1537,38 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
 });
 
-// Update checks: startup, every six hours, or the manual button.
+// Update checks: startup, every ten minutes, panel open, or the manual button.
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === UPDATE_ALARM) checkForUpdates().catch(() => {});
+});
+
+// Clicking the "update available" notice clears it and opens the side panel
+// (Settings when Chrome blocks that) so the Update button is one click away.
+chrome.notifications.onClicked.addListener((id) => {
+  if (!String(id || "").startsWith("trust5-update-")) return;
+  try {
+    chrome.notifications.clear(id);
+  } catch {
+    /* already gone */
+  }
+  (async () => {
+    try {
+      if (chrome.sidePanel && chrome.sidePanel.open) {
+        const win = await chrome.windows.getLastFocused();
+        if (win && win.id != null) {
+          await chrome.sidePanel.open({ windowId: win.id });
+          return;
+        }
+      }
+    } catch {
+      /* fall through to Settings */
+    }
+    try {
+      chrome.tabs.create({ url: chrome.runtime.getURL("src/options/options.html") });
+    } catch {
+      /* nothing else to open */
+    }
+  })();
 });
 
 // Idempotent on purpose: an alarm that already has the right period is left

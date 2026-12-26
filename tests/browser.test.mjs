@@ -355,8 +355,8 @@ try {
     const updateDownloads = [];
     page.on("download", (d) => updateDownloads.push(d.suggestedFilename()));
     const updateAlarm = (await worker.evaluate(() => chrome.alarms.getAll())).find((a) => a.name === "osk:update-check");
-    assert.ok(updateAlarm, "the six-hour update check alarm was not created");
-    assert.equal(updateAlarm.periodInMinutes, 360, "update check alarm has the wrong period");
+    assert.ok(updateAlarm, "the ten-minute update check alarm was not created");
+    assert.equal(updateAlarm.periodInMinutes, 10, "update check alarm has the wrong period");
     await worker.evaluate(
       async ({ key, feedUrl }) => {
         await chrome.storage.local.set({ [key]: { channel: "stable", feedUrl } });

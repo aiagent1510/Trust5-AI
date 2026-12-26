@@ -571,7 +571,7 @@ test("Developer page and background module expose the expected controls", () => 
   }
 });
 
-test("workflows and docs cover the self-dev tests, the retargeted builder and v1.7.0", () => {
+test("workflows and docs cover the self-dev tests, the retargeted builder and the current version", () => {
   const testsYml = fs.readFileSync(path.join(root, ".github/workflows/self-dev-tests.yml"), "utf8");
   for (const bit of ["workflow_dispatch", "pull_request", "npm test", "node --test tools/trust5-companion/src/*.test.cjs", "node --test tools/github-builder/*.test.mjs", "node scripts/verify-pins.mjs"]) {
     assert.ok(testsYml.includes(bit), `self-dev-tests.yml has ${bit}`);
@@ -587,6 +587,7 @@ test("workflows and docs cover the self-dev tests, the retargeted builder and v1
   const start = fs.readFileSync(path.join(root, "START-HERE.txt"), "utf8");
   assert.ok(start.includes("NEW IN v1.7.0"));
   assert.ok(start.includes("Test bot"));
+  const current = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")).version;
   for (const [file, pick] of [
     ["manifest.json", (j) => j.version],
     ["apps/extension/manifest.json", (j) => j.version],
@@ -594,6 +595,6 @@ test("workflows and docs cover the self-dev tests, the retargeted builder and v1
     ["package-lock.json", (j) => j.packages[""].version],
     ["versions.lock.json", (j) => j.extensionVersion],
   ]) {
-    assert.equal(pick(JSON.parse(fs.readFileSync(path.join(root, file), "utf8"))), "1.7.0", `${file} is 1.7.0`);
+    assert.equal(pick(JSON.parse(fs.readFileSync(path.join(root, file), "utf8"))), current, `${file} is ${current}`);
   }
 });
