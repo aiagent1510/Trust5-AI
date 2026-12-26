@@ -1,0 +1,251 @@
+name: Trust5 local setup release
+
+# Builds the per-user Trust5 Setup EXE, the local helper ZIP and the Chrome
+# extension ZIP. On a new version on main, a tag push like v1.6.0, or Run
+# workflow, it publishes a GitHub Release and sends the Chrome extension ZIP to
+# the Chrome Web Store item Trust5 (unlisted).
+#
+# Store item: kephadopoalnodjmibogekilhfcoahbg
+# Publisher:  4f3a84c9-b646-4621-abd4-0eac4ed6798c
+#
+# How automatic updates work:
+# - Push a version bump to main (manifest.json, package.json and
+#   versions.lock.json must match, for example 1.6.0). The gate job sees that
+#   tag v1.6.0 does not exist yet and this workflow releases it.
+# - Or push a tag like v1.6.0, or run this workflow by hand with a version.
+# - The Chrome Web Store only accepts a version higher than the live one
+#   (1.5.1 when this file was written), so bump the version before every store
+#   update.
+#
+# Store credentials are repository secrets from a Google OAuth client (with
+# the Chrome Web Store API enabled) in the Chrome Web Store developer
+# dashboard:
+#   TRUST5_CWS_CLIENT_ID, TRUST5_CWS_CLIENT_SECRET, TRUST5_CWS_REFRESH_TOKEN
+# Optional overrides: TRUST5_CWS_PUBLISHER_ID, TRUST5_CWS_EXTENSION_ID.
+# Without the three credentials the store step is skipped and the ZIP is only
+# attached to the GitHub Release.
+#
+# Every release carries the stable asset name Trust5-Setup.exe. The extension
+# Get started button downloads the newest Setup from:
+#   https://github.com/aiagent1510/Trust5-AI/releases/latest/download/Trust5-Setup.exe
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (must match package.json and manifest.json, for example 1.6.0)"
+        required: true
+      publish:
+        description: "Publish a GitHub Release and send the store update"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trust5-release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve release version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          build="true"
+          publish="true"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="${INPUT_VERSION:-}"
+            if [ "$PUBLISH_INPUT" != "true" ]; then publish="false"; fi
+          elif [ "$REF_TYPE" = "tag" ]; then
+            version="${REF_NAME}"
+          else
+            version="$(node -p "require('./manifest.json').version")"
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
+              echo "Tag v$version already exists. Nothing new to release."
+              build="false"
+              publish="false"
+            fi
+          fi
+          version="${version#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Version must look like 1.6.0 or 1.6.0-beta.1 (got: $version)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Release gate: version $version, build $build, publish $publish"
+
+  test:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Unit tests
+        run: npm test
+
+  build:
+    needs: [gate, test]
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install NSIS, ZIP, jq and curl
+        run: sudo apt-get update && sudo apt-get install -y nsis zip unzip curl jq
+      - name: Install Companion dependencies
+        working-directory: tools/trust5-companion
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Build Setup EXE and ZIP packages
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: bash scripts/build-local-setup.sh "$VERSION" dist/release
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust5-local-${{ needs.gate.outputs.version }}
+          path: |
+            dist/release/Trust5-Setup-*.exe
+            dist/release/trust5-ai-local-v*.zip
+            dist/release/trust5-v*-chrome.zip
+          if-no-files-found: error
+      - name: Prepare release assets
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          cp "dist/release/Trust5-Setup-$VERSION.exe" dist/release/Trust5-Setup.exe
+          (cd dist/release && sha256sum "Trust5-Setup-$VERSION.exe" "Trust5-Setup.exe" "trust5-ai-local-v$VERSION.zip" "trust5-v$VERSION-chrome.zip" > SHA256SUMS.txt)
+      - name: Publish GitHub Release
+        id: release
+        if: needs.gate.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Nothing was overwritten."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          args=()
+          if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$tag" \
+            dist/release/Trust5-Setup.exe \
+            "dist/release/Trust5-Setup-$VERSION.exe" \
+            "dist/release/trust5-ai-local-v$VERSION.zip" \
+            "dist/release/trust5-v$VERSION-chrome.zip" \
+            dist/release/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Trust5 $tag" \
+            --notes "Trust5 Setup $VERSION for Windows. Includes the local helper, the Trust5 router, the Chrome extension package and the Key scanner." \
+            "${args[@]}"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+          echo "Published release $tag."
+      - name: Publish Chrome Web Store update
+        if: needs.gate.outputs.publish == 'true' && (steps.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+        shell: bash
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.TRUST5_CWS_PUBLISHER_ID || '4f3a84c9-b646-4621-abd4-0eac4ed6798c' }}
+          CWS_EXTENSION_ID: ${{ secrets.TRUST5_CWS_EXTENSION_ID || 'kephadopoalnodjmibogekilhfcoahbg' }}
+          CWS_CLIENT_ID: ${{ secrets.TRUST5_CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.TRUST5_CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.TRUST5_CWS_REFRESH_TOKEN }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="dist/release/trust5-v$VERSION-chrome.zip"
+          if [ -z "$CWS_CLIENT_ID" ] || [ -z "$CWS_CLIENT_SECRET" ] || [ -z "$CWS_REFRESH_TOKEN" ]; then
+            echo "Chrome Web Store upload skipped: add TRUST5_CWS_CLIENT_ID, TRUST5_CWS_CLIENT_SECRET and TRUST5_CWS_REFRESH_TOKEN in repository secrets."
+            exit 0
+          fi
+          done_state() { case "$1" in SUCCEEDED|SUCCESS) return 0 ;; *) return 1 ;; esac; }
+          busy_state() { case "$1" in IN_PROGRESS|UPLOAD_IN_PROGRESS) return 0 ;; *) return 1 ;; esac; }
+          fail_state() { case "$1" in FAILED|FAILURE|NOT_FOUND) return 0 ;; *) return 1 ;; esac; }
+
+          http="$(curl -sS -o /tmp/cws-token.json -w '%{http_code}' -X POST https://oauth2.googleapis.com/token \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode "client_id=$CWS_CLIENT_ID" \
+            --data-urlencode "client_secret=$CWS_CLIENT_SECRET" \
+            --data-urlencode "refresh_token=$CWS_REFRESH_TOKEN" \
+            --data-urlencode 'grant_type=refresh_token')" || true
+          if [ "$http" -lt 200 ] || [ "$http" -ge 300 ]; then
+            echo "Google OAuth token request failed (HTTP $http). Check TRUST5_CWS_CLIENT_ID, TRUST5_CWS_CLIENT_SECRET and TRUST5_CWS_REFRESH_TOKEN."
+            jq -r '.error // empty, .error_description // empty' /tmp/cws-token.json 2>/dev/null || true
+            exit 1
+          fi
+          access_token="$(jq -er '.access_token' /tmp/cws-token.json)"
+
+          upload_url="https://chromewebstore.googleapis.com/upload/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:upload"
+          http="$(curl -sS -o /tmp/cws-upload.json -w '%{http_code}' -X POST "$upload_url" \
+            -H "Authorization: Bearer $access_token" \
+            -H 'Content-Type: application/zip' \
+            --data-binary @"$zip")" || true
+          upload_result="$(cat /tmp/cws-upload.json)"
+          if [ "$http" -lt 200 ] || [ "$http" -ge 300 ]; then
+            printf '%s\n' "$upload_result"
+            echo "Chrome Web Store upload failed (HTTP $http)."
+            exit 1
+          fi
+          upload_state="$(printf '%s' "$upload_result" | jq -r '.uploadState // empty')"
+          if busy_state "$upload_state"; then
+            status_url="https://chromewebstore.googleapis.com/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:fetchStatus"
+            for attempt in $(seq 1 30); do
+              sleep 10
+              status_result="$(curl -fsS "$status_url" -H "Authorization: Bearer $access_token")"
+              upload_state="$(printf '%s' "$status_result" | jq -r '.lastAsyncUploadState // .uploadState // empty')"
+              if done_state "$upload_state"; then break; fi
+              if fail_state "$upload_state"; then
+                printf '%s\n' "$status_result"
+                echo "Chrome Web Store upload failed."
+                exit 1
+              fi
+            done
+          fi
+          if ! done_state "$upload_state"; then
+            printf '%s\n' "$upload_result"
+            echo "Chrome Web Store upload did not reach SUCCEEDED (state: ${upload_state:-unknown})."
+            exit 1
+          fi
+
+          publish_url="https://chromewebstore.googleapis.com/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:publish"
+          http="$(curl -sS -o /tmp/cws-publish.json -w '%{http_code}' -X POST "$publish_url" \
+            -H "Authorization: Bearer $access_token" \
+            -H 'Content-Type: application/json' \
+            -d '{"publishType":"DEFAULT_PUBLISH"}')" || true
+          publish_result="$(cat /tmp/cws-publish.json)"
+          if [ "$http" -lt 200 ] || [ "$http" -ge 300 ]; then
+            printf '%s\n' "$publish_result"
+            echo "Chrome Web Store publish failed (HTTP $http)."
+            exit 1
+          fi
+          printf '%s\n' "$publish_result"
+          echo "Chrome Web Store accepted Trust5 $VERSION for review. Installed copies update after review passes."
