@@ -37,6 +37,11 @@ export const STORAGE_SCHEMA = {
             defaultValue: "",
             sensitive: true,
         },
+        colab_muse: {
+            description: "API key for the Google Colab · Muse endpoint (TRUST5_API_KEY)",
+            defaultValue: "",
+            sensitive: true,
+        },
         openrouter: { description: "OpenRouter API key", defaultValue: "", sensitive: true },
         deepseek: { description: "DeepSeek API key", defaultValue: "", sensitive: true },
         xai: { description: "xAI API key", defaultValue: "", sensitive: true },
@@ -75,6 +80,7 @@ export const STORAGE_SCHEMA = {
         provider: { description: "Selected AI provider", defaultValue: "ollama", sensitive: false },
         embeddingModel: { description: "Local embedding model used by the Knowledge Library", defaultValue: "nomic-embed-text", sensitive: false },
         modelProfiles: { description: "Named, independently selectable model configurations", defaultValue: [], sensitive: false },
+        colabSettings: { description: "Legacy Google Colab · Muse settings imported on upgrade", defaultValue: {}, sensitive: false },
         modelProfileFavorites: { description: "Model profile IDs pinned as favourites in the chat model picker", defaultValue: [], sensitive: false },
         modelProfileCapabilities: { description: "Capability test results for saved model profiles", defaultValue: {}, sensitive: false },
         activeModelProfileId: { description: "Currently selected model profile", defaultValue: "", sensitive: false },
@@ -119,6 +125,7 @@ export const STORAGE_SCHEMA = {
         sitePermissionMode: { description: "Browser site access policy", defaultValue: "ask", sensitive: false },
         allowedSites: { description: "Sites explicitly approved for browser automation", defaultValue: [], sensitive: false },
         agentMaxSteps: { description: "Maximum planned agent steps per run", defaultValue: 50, sensitive: false },
+        agentProfiles: { description: "Per-agent model profiles: Coding, Research and Vision each pick a saved model profile", defaultValue: {}, sensitive: false },
     },
 
     [StorageCategoryEnum.UserData]: {

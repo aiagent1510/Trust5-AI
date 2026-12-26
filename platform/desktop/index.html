@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'">
+  <title>Trust5 Desktop</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="nav" aria-label="Trust5 sections">
+      <div class="side-brand">
+        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 42 9v13c0 11-7.6 19.6-18 23C13.6 41.6 6 33 6 22V9L24 3Z" fill="#087c46"/><path d="M14 15h20v4H26v16h-5V19h-7v-4Z" fill="#123c2b"/></svg>
+        <div>
+          <div class="side-name">Trust5</div>
+          <div class="side-tag">Desktop</div>
+        </div>
+      </div>
+      <button class="new-chat" data-panel="chat" data-new-chat="1">+ New chat</button>
+      <div class="side-group">
+        <div class="side-label">Workspace</div>
+        <button data-panel="chat">Chat</button>
+        <button data-panel="library">Library</button>
+        <button data-panel="codereview">Code Review</button>
+        <button data-panel="tools">Connect tools</button>
+        <button data-panel="plugins">Plugins</button>
+        <button data-panel="projects">Projects</button>
+        <button data-panel="recents">Recents</button>
+      </div>
+      <div class="side-group">
+        <div class="side-label">Trust5 tools</div>
+        <button data-panel="setup">Setup wizard</button>
+        <button data-panel="local">Local AI</button>
+        <button data-panel="work">Desktop work</button>
+        <button data-panel="keys">Get free keys</button>
+        <button data-panel="providers">Providers</button>
+        <button data-panel="discovery">Discovery</button>
+        <button data-panel="updates">Update centre</button>
+        <button data-panel="diagnostics">Diagnostics</button>
+        <button data-panel="logs">Logs</button>
+        <button data-panel="settings">Settings</button>
+      </div>
+      <div class="side-foot">
+        <div class="llama-line" id="sidebar-llama">Local AI: checking…</div>
+        <div class="side-getting" id="getting-started">Getting started</div>
+        <div id="sidebar-foot">Loading…</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-title" id="top-title">Chat</div>
+        <div class="chips" id="status-chips" aria-live="polite">
+          <span class="chip" id="chip-local">Local AI: checking…</span>
+          <span class="chip" id="chip-companion">Companion: checking…</span>
+          <span class="chip" id="chip-extension">Extension: checking…</span>
+          <span class="chip" id="chip-version">v—</span>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="toast" class="toast" hidden role="status"></div>
+
+        <section class="panel active chat-panel" id="panel-chat">
+          <div class="thread-head">
+            <div>
+              <h1 id="chat-title">New chat</h1>
+              <p class="muted small" id="chat-route">Trust5 uses the model you select.</p>
+            </div>
+            <div class="thread-chips">
+              <span class="pill" id="chat-llama">Local AI: checking…</span>
+              <span class="pill" id="chat-approval">Full access in chosen folder</span>
+              <span class="pill" id="chat-workspace">No folder chosen</span>
+            </div>
+          </div>
+          <div class="chat" id="chat-log" aria-live="polite"></div>
+          <form class="composer" id="chat-form">
+            <textarea id="chat-input" rows="2" placeholder="Ask Trust5 to chat or do desktop work…" aria-label="Message"></textarea>
+            <div class="composer-row">
+              <button class="icon-btn" type="button" id="chat-plus" title="Open desktop work tools">+</button>
+              <label class="inline small">Desktop work <input type="checkbox" id="chat-work"></label>
+              <label class="inline small">Prefer
+                <select id="chat-prefer"><option value="any">Any</option><option value="local">Local model</option><option value="cloud">Cloud provider</option></select>
+              </label>
+              <label class="inline small model-pick">Model
+                <select id="chat-model"><option value="">Qwen3.5 4B (Q4_K_M)</option></select>
+              </label>
+              <span class="grow"></span>
+              <button class="icon-btn" type="button" id="chat-mic" title="Voice input">🎤</button>
+              <button class="btn ghost small" type="button" id="chat-clear">Clear</button>
+              <button class="btn primary" type="submit" id="chat-send">Send</button>
+            </div>
+          </form>
+          <p class="muted small" id="chat-hint"></p>
+        </section>
+
+        <section class="panel" id="panel-library">
+          <div class="panel-head"><div><h1>Library</h1><p class="muted">Saved notes, files and answers from your chats and desktop work.</p></div></div>
+          <div class="card">
+            <h2>Add a note or file path</h2>
+            <form id="library-form" class="form">
+              <label>Title <input id="library-title" placeholder="Release checklist"></label>
+              <label>File path (optional) <input id="library-path" placeholder="C:\Users\you\projects\app\README.md"></label>
+              <label>Note <textarea id="library-content" rows="3" placeholder="Text to keep"></textarea></label>
+              <div class="row"><button class="btn primary" type="submit">Save to library</button></div>
+            </form>
+          </div>
+          <div id="library-list" class="cards"></div>
+        </section>
+
+        <section class="panel" id="panel-codereview">
+          <div class="panel-head"><div><h1>Code Review</h1><p class="muted">Look at files inside your chosen folder. Trust5 uses the selected model.</p></div>
+            <button class="btn primary" id="review-scan">Scan workspace</button></div>
+          <div class="card"><h2>Files</h2><div id="review-files" class="results"><div class="empty">Choose a workspace folder in Projects, then scan.</div></div></div>
+          <div class="card"><h2>File preview</h2><pre class="log" id="review-preview">No file selected.</pre>
+            <div class="row"><button class="btn ghost" id="review-ask">Ask Trust5 about this file</button></div></div>
+        </section>
+
+        <section class="panel" id="panel-plugins">
+          <div class="panel-head"><div><h1>Plugins</h1><p class="muted">Connect Trust5 to providers, local AI apps and keys. One registry for every part of Trust5.</p></div></div>
+        <div class="grid2">
+          <div class="card"><h2>Free API keys</h2><p class="muted small">Get a free key from Google AI Studio, Groq, OpenRouter and more.</p><button class="btn primary" id="plugins-keys">Open Get free keys</button></div>
+          <div class="card"><h2>Providers</h2><p class="muted small">Add your own OpenAI-compatible endpoint and API key.</p><button class="btn ghost" id="plugins-providers">Open Providers</button></div>
+          <div class="card"><h2>Discovery</h2><p class="muted small">Find keys and local AI apps that are already on this PC.</p><button class="btn ghost" id="plugins-discovery">Open Discovery</button></div>
+          <div class="card"><h2>Local AI</h2><p class="muted small">Run Qwen3.5 4B with llama.cpp on this PC, or start Ollama or LM Studio.</p><button class="btn ghost" id="plugins-local">Open Local AI</button></div>
+          <div class="card"><h2>Connect tools</h2><p class="muted small">Use free local models in Claude Code, Codex, OpenCode, Aider and Crush with one button.</p><button class="btn ghost" id="plugins-tools">Open Connect tools</button></div>
+        </div>
+        </section>
+
+        <section class="panel" id="panel-projects">
+          <div class="panel-head"><div><h1>Projects</h1><p class="muted">Choose the folder where Trust5 can do desktop work. Trust5 has full access inside this folder only.</p></div></div>
+          <div class="card">
+            <h2>Workspace folder</h2>
+            <form id="workspace-form" class="form row wrap align-end">
+              <label class="grow">Folder path <input id="workspace-dir" placeholder="C:\Users\you\projects\my-app"></label>
+              <label class="inline"><input type="checkbox" id="workspace-create"> Create the folder if missing</label>
+              <button class="btn primary" type="submit">Use this folder</button>
+            </form>
+            <p class="muted small" id="workspace-note"></p>
+          </div>
+          <div class="card">
+            <h2>Add a project</h2>
+            <form id="project-form" class="form row wrap align-end">
+              <label>Name <input id="project-name" placeholder="My app"></label>
+              <label class="grow">Folder <input id="project-path" placeholder="C:\Users\you\projects\my-app" required></label>
+              <button class="btn primary" type="submit">Add project</button>
+            </form>
+          </div>
+          <div id="projects-list" class="cards"></div>
+        </section>
+
+        <section class="panel" id="panel-recents">
+          <div class="panel-head"><div><h1>Recents</h1><p class="muted">Your saved chats. Click one to open it.</p></div></div>
+          <div id="recents-list" class="cards"></div>
+        </section>
+
+        <section class="panel" id="panel-work">
+          <div class="panel-head"><div><h1>Desktop work</h1><p class="muted">Read and write files and run commands inside your chosen folder. Full access in that folder only.</p></div></div>
+          <div class="card">
+            <h2>Workspace</h2>
+            <div class="row wrap"><span id="work-workspace" class="muted">No folder chosen</span><button class="btn ghost small" id="work-choose">Choose folder</button></div>
+          </div>
+          <div class="grid2">
+            <div class="card">
+              <h2>Files</h2>
+              <div class="row wrap"><button class="btn ghost small" id="work-list">List files</button><span class="muted small" id="work-list-path">.</span></div>
+              <pre class="log" id="work-list-result">Click List files.</pre>
+              <form id="work-read-form" class="form">
+                <label>Read file <input id="work-read-path" placeholder="notes.txt"></label>
+                <div class="row"><button class="btn ghost small" type="submit">Read</button></div>
+              </form>
+              <pre class="log" id="work-read-result">No file read yet.</pre>
+            </div>
+            <div class="card">
+              <h2>Edit and run</h2>
+              <form id="work-write-form" class="form">
+                <label>Write file <input id="work-write-path" placeholder="notes.txt"></label>
+                <label>Content <textarea id="work-write-content" rows="4" placeholder="Hello from Trust5"></textarea></label>
+                <div class="row"><button class="btn primary small" type="submit">Write file</button></div>
+              </form>
+              <form id="work-cmd-form" class="form">
+                <label>Run command <input id="work-cmd" placeholder="dir"></label>
+                <div class="row"><button class="btn ghost small" type="submit">Run</button></div>
+              </form>
+              <pre class="log" id="work-cmd-result">No command run yet.</pre>
+            </div>
+          </div>
+          <div class="card"><h2>Node.js and updates</h2>
+            <div id="node-status" class="status-lines">Checking…</div>
+            <div class="row wrap"><button class="btn ghost" id="node-check">Check newest Node.js</button><button class="btn primary" id="node-update">Update Node.js</button></div>
+            <p class="muted small">Trust5 checks nodejs.org for the newest long-term support (LTS) version. On Windows it updates its own portable Node.js after the SHA-256 check.</p>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-keys">
+          <div class="panel-head"><div><h1>Get free keys</h1><p class="muted">Sign up for free API keys, then paste the key here. Trust5 stores it encrypted and never shows it again.</p></div></div>
+          <div id="keys-list" class="cards"></div>
+        </section>
+
+        <section class="panel" id="panel-setup">
+          <div class="panel-head"><div><h1>Setup wizard</h1><p class="muted">Trust5 installs, configures and checks everything for you.</p></div>
+            <button class="btn ghost" id="setup-refresh">Refresh</button></div>
+          <div id="setup-empty" class="empty" hidden>The setup wizard is not available in this mode. Run <code>node platform/bin/trust5.mjs setup</code>.</div>
+          <div id="setup-body">
+            <div class="row wrap">
+              <label class="inline">Mode
+                <select id="setup-mode"><option value="local">Local model</option><option value="cloud">Free cloud providers</option><option value="hybrid">Hybrid local + cloud fallback</option></select>
+              </label>
+              <button class="btn primary" id="setup-run">Start / resume setup</button>
+              <button class="btn ghost" id="setup-cancel">Cancel</button>
+              <button class="btn ghost" id="setup-reset">Start over</button>
+            </div>
+            <label class="inline mt">Hugging Face token (optional, read-only)
+              <input type="password" id="setup-hf-token" autocomplete="off" placeholder="Only needed for gated models">
+            </label>
+            <p class="muted small">The token is stored with Windows DPAPI and is never shown in logs or saved in setup state. Public models download without it.</p>
+            <div class="error-box" id="setup-error" hidden></div>
+            <ol class="steps" id="setup-steps"></ol>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-local">
+          <div class="panel-head"><div><h1>Local AI</h1><p class="muted">Trust5 runs llama.cpp (llama-server) on this PC. Ollama is optional and not required.</p></div>
+            <button class="btn ghost" id="local-refresh">Refresh</button></div>
+          <div class="grid2">
+            <div class="card">
+              <h2>Runtime status</h2>
+              <div id="local-status" class="status-lines">Loading…</div>
+              <div class="row wrap">
+                <button class="btn primary" id="local-start">Start</button>
+                <button class="btn ghost" id="local-stop">Stop</button>
+                <button class="btn ghost" id="local-restart">Restart</button>
+                <button class="btn ghost" id="local-verify">Run tests</button>
+              </div>
+              <div id="local-verify-result" class="verify-list"></div>
+            </div>
+            <div class="card">
+              <h2>Model and port</h2>
+              <form id="local-form" class="form">
+                <label>Model <select id="local-model"></select></label>
+                <label class="inline"><input type="checkbox" id="local-vision"> Use vision projector (mmproj) — only when you need vision</label>
+                <label>Port <input type="number" id="local-port" min="1024" max="65535" value="47801"></label>
+                <label>Context size <input type="number" id="local-context" min="2048" max="131072" step="1024" value="32768"></label>
+                <div class="row wrap"><button class="btn primary" type="submit">Save and restart if running</button><button class="btn ghost" type="button" id="local-download">Download model</button></div>
+              </form>
+              <p class="muted small" id="local-model-note"></p>
+              <h3>Add a Hugging Face GGUF model</h3>
+              <form id="hf-form" class="form">
+                <label>Repository or link <input id="hf-repo" placeholder="owner/repo or https://huggingface.co/owner/repo"></label>
+                <label>File (optional) <input id="hf-file" placeholder="Leave empty to pick Q4_K_M"></label>
+                <label>Hugging Face read-only token (optional) <input id="hf-token" type="password" autocomplete="off" placeholder="Only needed for gated models"></label>
+                <div class="row"><button class="btn ghost" type="submit">Add model</button></div>
+              </form>
+              <p class="muted small" id="hf-note">Trust5 checks the SHA-256, size, licence and hardware needs. Tool calling is tested after download, not promised.</p>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Find a model that fits this PC</h2>
+            <p class="muted small">Searches Hugging Face for GGUF (shrunk) models. Only files with a published SHA-256 and a size that fits this PC are offered.</p>
+            <form id="model-search-form" class="form row wrap align-end">
+              <label class="grow">Search <input id="model-search" placeholder="For example qwen coder or gemma"></label>
+              <button class="btn primary" type="submit">Search models</button>
+            </form>
+            <div class="row wrap" id="model-presets">
+              <button class="btn ghost small" type="button" data-q="qwen coder">Coder</button>
+              <button class="btn ghost small" type="button" data-q="qwen 3b">Small and fast</button>
+              <button class="btn ghost small" type="button" data-q="gemma">Gemma</button>
+              <button class="btn ghost small" type="button" data-q="abliterated">Abliterated</button>
+            </div>
+            <p class="muted small">Presets only fill the search words. Trust5 still checks checksum, licence and fit.</p>
+            <p class="muted small" id="model-search-note"></p>
+            <div id="model-search-results" class="results"></div>
+          </div>
+          <div class="card"><h2>Runtime log</h2><pre class="log" id="local-log">No log yet.</pre></div>
+        </section>
+
+        <section class="panel" id="panel-providers">
+          <div class="panel-head"><div><h1>Providers and models</h1><p class="muted">One registry for the desktop app, Companion and browser extension. Keys are stored encrypted in the shared Trust5 vault and never shown again. The extension reads the same vault through the Trust5 bridge.</p></div></div>
+          <div class="card">
+            <h2>Add a provider</h2>
+            <form id="provider-form" class="form row wrap align-end">
+              <label>Name <input id="provider-name" placeholder="OpenAI" required></label>
+              <label>Endpoint <input id="provider-url" placeholder="https://api.openai.com/v1" required></label>
+              <label>API key <input id="provider-key" type="password" autocomplete="off" placeholder="Paste key (stored securely)"></label>
+              <label>Models <input id="provider-models" placeholder="gpt-4o-mini, gpt-4o"></label>
+              <button class="btn primary" type="submit">Add provider</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Ollama and LM Studio</h2>
+            <p class="muted small">Trust5 can start Ollama or LM Studio if it is installed, use the best model already on this PC, and select it for you. It also detects AnythingLLM Desktop and Jan when they are running. None is required.</p>
+            <div class="row wrap">
+              <button class="btn primary" id="integrations-start-ollama">Start Ollama</button>
+              <button class="btn primary" id="integrations-start-lmstudio">Start LM Studio</button>
+              <button class="btn ghost" id="integrations-detect">Detect all local AI apps</button>
+            </div>
+            <p class="muted small" id="integrations-note"></p>
+          </div>
+          <div id="providers-list" class="cards"></div>
+          <div class="card"><h2>Saved credentials (masked)</h2><div id="credentials-list" class="muted">Loading…</div></div>
+        </section>
+
+        <section class="panel" id="panel-tools">
+          <div class="panel-head"><div><h1>Connect tools</h1><p class="muted">Use your free local router in coding tools. Setup edits the tool's own config and keeps a backup. Undo removes Trust5's block.</p></div></div>
+          <div class="card">
+            <h2>Local router</h2>
+            <div id="tools-router-status" class="status-lines">Loading…</div>
+            <div class="row wrap mt"><a class="btn ghost" id="tools-dashboard" href="http://127.0.0.1:4000" target="_blank" rel="noopener">Open router dashboard</a><button class="btn ghost" id="tools-refresh">Refresh</button></div>
+            <p class="muted small">The router key stays private. Setup copies it into the tool config without showing it.</p>
+          </div>
+          <div class="card">
+            <h2>Coding tools</h2>
+            <div id="tools-list" class="results"><div class="empty">Loading installed tools…</div></div>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-discovery">
+          <div class="panel-head"><div><h1>Discovery</h1><p class="muted">Find AI providers and local services you are allowed to use. Secrets are masked and never shown.</p></div></div>
+          <div class="grid2">
+            <div class="card">
+              <h2>API and provider discovery</h2>
+              <p class="muted small">Checks environment variables and approved folders for .env, JSON, YAML and TOML keys. It never reads browser password stores or unrelated files. Valid keys are saved securely; invalid keys stay inactive.</p>
+              <label>Approved folders (one per line) <textarea id="api-folders" rows="3" placeholder="C:\Users\you\projects\my-app"></textarea></label>
+              <div class="row"><button class="btn primary" id="api-run">Scan for API keys</button></div>
+              <div id="api-results" class="results"></div>
+            </div>
+            <div class="card">
+              <h2>Network discovery</h2>
+              <p class="muted small">Probes only private networks on this PC, with no login attempts. Select a device to authorise it before any connection test.</p>
+              <div class="row"><button class="btn primary" id="net-run">Scan my private network</button></div>
+              <div id="net-results" class="results"></div>
+              <div id="net-ssh" class="form" hidden>
+                <h3>Test SSH on an authorised device</h3>
+                <label>Device IP <input id="ssh-ip" readonly></label>
+                <label>SSH user <input id="ssh-user" placeholder="your-user"></label>
+                <label>SSH key file <input id="ssh-key" placeholder="C:\Users\you\.ssh\id_ed25519"></label>
+                <button class="btn ghost" id="ssh-test">Test connection</button>
+                <pre class="log" id="ssh-result" hidden></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-updates">
+          <div class="panel-head"><div><h1>Update centre</h1><p class="muted">Signed updates for Trust5 components. Chrome owns extension updates through the Chrome Web Store.</p></div>
+            <div class="row"><button class="btn ghost" id="updates-check">Check now</button><button class="btn primary" id="updates-all">Update all</button></div></div>
+          <div id="updates-summary" class="card muted">Loading…</div>
+          <div class="card"><h2>Node.js</h2><div id="updates-node" class="muted">Checking…</div>
+            <div class="row wrap mt"><button class="btn ghost" id="updates-node-check">Check newest Node.js</button><button class="btn primary" id="updates-node-update">Update Node.js</button></div></div>
+          <progress id="updates-progress" class="progress" max="100" value="0" hidden></progress>
+          <div id="updates-list" class="results"></div>
+          <div class="card" id="updates-chrome"></div>
+          <div class="card"><h2>History</h2><div id="updates-history" class="muted">No updates yet.</div></div>
+        </section>
+
+        <section class="panel" id="panel-diagnostics">
+          <div class="panel-head"><div><h1>Diagnostics</h1><p class="muted">Checks every Trust5 part on this PC.</p></div><button class="btn primary" id="diag-run">Run diagnostics</button></div>
+          <div id="diag-summary" class="muted">Not run yet.</div>
+          <div id="diag-list" class="results"></div>
+        </section>
+
+        <section class="panel" id="panel-logs">
+          <div class="panel-head"><div><h1>Logs</h1><p class="muted">Secrets are redacted before logs are shown.</p></div>
+            <div class="row"><select id="log-source"><option value="llama">llama-server</option><option value="desktop">Desktop</option><option value="startup">Startup</option><option value="companion">Companion</option></select><button class="btn ghost" id="log-refresh">Refresh</button></div></div>
+          <pre class="log tall" id="log-view">No logs yet.</pre>
+        </section>
+
+        <section class="panel" id="panel-settings">
+          <div class="panel-head"><div><h1>Settings</h1><p class="muted">Desktop app preferences.</p></div></div>
+          <form id="settings-form" class="card form">
+            <label>Default mode
+              <select id="set-mode"><option value="auto">Automatic</option><option value="local">Local model</option><option value="cloud">Free cloud providers</option><option value="hybrid">Hybrid</option></select>
+            </label>
+            <label class="inline"><input type="checkbox" id="set-autostart"> Start Trust5 when I sign in to Windows</label>
+            <label class="inline"><input type="checkbox" id="set-companion"> Keep the Trust5 Companion running in the background</label>
+            <label class="inline"><input type="checkbox" id="set-network"> Allow private network discovery when I ask for it</label>
+            <div class="row"><button class="btn primary" type="submit">Save settings</button></div>
+          </form>
+          <div class="card"><h2>About this installation</h2><div id="about" class="muted">Loading…</div></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

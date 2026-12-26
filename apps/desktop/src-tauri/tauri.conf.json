@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TrustFive Agent",
+  "version": "0.1.0",
+  "identifier": "co.uk.trustfive.agent",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "TrustFive Agent",
+        "width": 960,
+        "height": 720,
+        "resizable": true,
+        "minWidth": 720,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../brand/icon.ico"],
+    "externalBin": ["binaries/node"],
+    "resources": ["resources/scanner", "resources/bridge", "resources/vault", "windows/remove-mcp-entries.ps1"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh",
+        "headerImage": "../brand/installer-header.bmp",
+        "sidebarImage": "../brand/installer-header.bmp"
+      }
+    }
+  }
+}

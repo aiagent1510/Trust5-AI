@@ -10,6 +10,9 @@ const { getWorkspaces, listWorkspaceFiles, readWorkspaceFile, launchApprovedApp,
 const { createWorkspaceChangeManager } = require("./workspaceChanges");
 const { createDesktopController } = require("./desktopControl");
 const { createDesktopActions } = require("./desktopActions");
+const { createDesktopExecutor } = require("./desktopExecutor");
+const { createWindowsDesktopDriver } = require("./desktopDriverWindows");
+const { createDevicePairing } = require("./devicePairing");
 const { createProfileVault } = require("./profileVault");
 const { createPortableVault, decryptObject } = require("./portableVault.cjs");
 const { createSystemScanner } = require("./systemScan");
@@ -21,6 +24,7 @@ const { createRecoveryEngine } = require("./recoveryEngine.cjs");
 const { createProjectStore } = require("./projectStore.cjs");
 const agentAdapters = require("./agentAdapters.cjs");
 const agUiClient = require("./agUiClient.cjs");
+const { createWebDataBridge } = require("./webData.cjs");
 const COMPANION_VERSION = require("../package.json").version;
 const HOST = process.env.TRUST5_COMPANION_BIND || "127.0.0.1";
 const PORT = Number(process.env.TRUST5_COMPANION_PORT || 43127);
@@ -29,6 +33,34 @@ const EXTENSION_ID = process.env.TRUST5_EXTENSION_ID || "";
 const MAX_BODY = 16 * 1024;
 const MAX_WORKSPACE_CHANGE_BODY = 1024 * 1024 + 12000;
 const DATA_DIR = process.env.TRUST5_DATA_DIR || path.join(os.homedir(), ".trust5-companion");
+const PAIRING_SECRET_FILE = "pairing-secret.txt";
+const EXTENSION_ID_FILE = "extension-id.txt";
+const SCANNER_INFO = { connected: true, endpoint: "/v1/system/scan", capabilities: ["read-only-local-system-inventory", "authorised-network-discovery"] };
+function isValidExtensionId(value) { return /^[a-p]{32}$/.test(String(value || "")); }
+function resolveLocalPairingToken({ token = "", envToken = "", dataDir = DATA_DIR } = {}) {
+    if (typeof token === "string" && token.length >= 32) return token;
+    if (typeof envToken === "string" && envToken.length >= 32) return envToken;
+    const filePath = path.join(dataDir, PAIRING_SECRET_FILE);
+    try {
+        const saved = fsSync.readFileSync(filePath, "utf8").trim();
+        if (saved.length >= 32) return saved;
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+    fsSync.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const generated = crypto.randomBytes(32).toString("hex");
+    fsSync.writeFileSync(filePath, generated, { mode: 0o600 });
+    return generated;
+}
+function resolveLocalExtensionId({ extensionId = "", dataDir = DATA_DIR } = {}) {
+    // An explicit option or environment value keeps its existing behaviour
+    // (tests use short labels); the saved pairing id must be a real Chrome id.
+    if (typeof extensionId === "string" && extensionId.trim()) return extensionId.trim();
+    try {
+        const saved = fsSync.readFileSync(path.join(dataDir, EXTENSION_ID_FILE), "utf8").trim();
+        return isValidExtensionId(saved) ? saved : "";
+    } catch { return ""; }
+}
 function readProviderSettings(filePath = path.join(DATA_DIR, "provider.json")) {
     try { const value = JSON.parse(fsSync.readFileSync(filePath, "utf8")); return value && typeof value === "object" ? value : null; }
     catch (error) { if (error.code === "ENOENT") return null; throw codedError("Provider settings file is unreadable; it was not overwritten.", "CONFIG_READ_FAILED"); }
@@ -88,8 +120,10 @@ function validatePortableFullBackup(value) {
 }
 
 function createServer(options = {}) {
-    const token = options.token ?? TOKEN;
-    const extensionId = options.extensionId ?? EXTENSION_ID;
+    const companionDataDir = options.companionDataDir || DATA_DIR;
+    const envToken = options.envToken ?? process.env.TRUST5_COMPANION_TOKEN ?? "";
+    const token = resolveLocalPairingToken({ token: options.token ?? "", envToken, dataDir: companionDataDir });
+    let extensionId = resolveLocalExtensionId({ extensionId: options.extensionId ?? EXTENSION_ID, dataDir: companionDataDir });
     const store = options.store || { listTasks, addTask, changeTask, stopAll, claimNextTask, releaseClaimedTask, checkpointTask, finishTask, failTask, recoverInterruptedTasks };
     const providerConfigFile = options.providerConfigFile || path.join(DATA_DIR, "provider.json");
     const envProvider = getWorkerConfig();
@@ -120,11 +154,18 @@ function createServer(options = {}) {
     const workspaceChanges = options.workspaceChanges || createWorkspaceChangeManager(options.workspaceChangeOptions);
     const desktop = options.desktop || createDesktopController(options.desktopOptions);
     const desktopActions = options.desktopActions || createDesktopActions({ platform: options.platform, runCommand: options.runDesktopCommand, dataDir: DATA_DIR, homedir: options.homedir });
+    const desktopExecutor = options.desktopExecutor || createDesktopExecutor({
+        driver: options.desktopDriver || createWindowsDesktopDriver({ platform: options.platform }),
+        platform: options.platform,
+        filePath: options.desktopExecutorFile || path.join(DATA_DIR, "desktop-executor.json"),
+    });
+    const devicePairing = options.devicePairing || createDevicePairing({ filePath: options.devicePairingFile || path.join(DATA_DIR, "devices.json") });
     const profileVault = options.profileVault || createProfileVault(options.profileVaultOptions);
     const systemScanner = options.systemScanner || createSystemScanner(options.systemScanOptions);
     const networkScanner = options.networkScanner || createNetworkScanner(options.networkScanOptions);
     const updateManager = options.updateManager || createUpdateManager({ installRoot: path.join(__dirname, ".."), fetch: options.fetch });
     const secretVault = options.secretVault || createSecretVault({ filePath: options.secretVaultFile || path.join(DATA_DIR, "secrets.dpapi") });
+    const webData = options.webData || createWebDataBridge();
     const recoveryJournal = options.recoveryJournal || createRecoveryJournal({ filePath: options.recoveryJournalFile || path.join(DATA_DIR, "recovery-journal.json") });
     const projects = options.projectStore || createProjectStore({ filePath: options.projectStoreFile || path.join(DATA_DIR, "projects.dpapi") });
     const recoveryEngine = options.recoveryEngine || createRecoveryEngine({
@@ -165,24 +206,92 @@ function createServer(options = {}) {
     });
     const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin || "";
+        const requestPath = req.url.split("?")[0];
         const allowedOrigin = extensionId && origin === "chrome-extension://" + extensionId;
         try {
+            // Local pairing: a loopback caller with the custom header gets the
+            // generated token and teaches the Companion its extension id. No
+            // CORS header is returned, so a normal website cannot read it.
+            if (req.method === "GET" && requestPath === "/v1/pair") {
+                const host = String(req.headers.host || "").toLowerCase();
+                const hostName = host.replace(/:\d+$/, "");
+                if (!["127.0.0.1", "localhost", "[::1]"].includes(hostName) || String(req.headers["x-trust5-pair"] || "") !== "1") {
+                    return send(res, 403, { error: "pair_forbidden" }, "", "");
+                }
+                const extId = String(req.headers["x-trust5-extension-id"] || "");
+                if (isValidExtensionId(extId)) {
+                    extensionId = extId;
+                    try { fsSync.writeFileSync(path.join(companionDataDir, EXTENSION_ID_FILE), extId, { mode: 0o600 }); } catch {}
+                }
+                const addr = server.address();
+                const port = addr && addr.port ? addr.port : PORT;
+                return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, baseUrl: `http://127.0.0.1:${port}`, token, scanner: SCANNER_INFO, capabilities: SCANNER_INFO.capabilities }, "", extensionId);
+            }
             if (origin && !allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
             if (req.method === "OPTIONS") {
                 if (!allowedOrigin) return send(res, 403, { error: "origin_not_allowed" });
                 return send(res, 204, {}, origin, extensionId);
             }
             if (req.url === "/v1/health" && req.method === "GET") {
+                const webDataHealth = await webData.health().catch(() => ({ available: false }));
                 const tasks = await store.listTasks();
                 const queue = { queued: 0, paused: 0, running: 0, failed: 0 };
                 tasks.forEach((task) => { if (Object.prototype.hasOwnProperty.call(queue, task.status)) queue[task.status]++; });
                 let configured = false;
                 try { configured = !!getConfig(); } catch {}
-                return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, queue,
-                    capabilities: ["persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory", "shared-project-memory", "allowlisted-desktop-action-planner", "agent-adapter-catalog", "ag-ui-agent-runtime", "dpapi-secret-vault", "diagnostics-and-recovery"],
+                return send(res, 200, { ok: true, service: "trust5-companion", version: COMPANION_VERSION, runtime: process.platform, authenticated: !!token, scanner: SCANNER_INFO, queue, webData: webDataHealth,
+                    capabilities: ["read-only-web-data-api", "persistent-queue", "task-control", "stop-all", "openai-compatible-model-router", "specialist-swarm", "tool-enabled-task-worker", "scoped-workspace-read", "staged-workspace-edit-proposals", "allowlisted-app-launch", "scoped-desktop-control-session", "windows-ui-automation", "desktop-screenshot", "project-maintenance-checks", "encrypted-profile-backup-dpapi", "portable-aes-gcm-provider-vault", "portable-aes-gcm-full-profile-backup", "read-only-local-system-inventory", "authorised-network-discovery", "ssh-host-inventory", "paired-companion-network-inventory", "shared-project-memory", "allowlisted-desktop-action-planner", "consented-desktop-executor", "per-action-approved-desktop-input", "revocable-remote-device-pairing", "agent-adapter-catalog", "ag-ui-agent-runtime", "dpapi-secret-vault", "diagnostics-and-recovery"],
                     taskExecution: "openai-compatible-tool-worker", alwaysOnWorker: false, worker: { ...worker.status(), configured } }, origin, extensionId);
             }
+            // Device-scoped routes authenticate with a paired device token (not
+            // the Companion token) and enforce the device's capability list.
+            if (requestPath === "/v1/devices/self" || requestPath === "/v1/devices/self/heartbeat" || requestPath === "/v1/devices/self/executions") {
+                const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
+                const deviceToken = bearer ? bearer[1] : "";
+                if (requestPath === "/v1/devices/self" && req.method === "GET") {
+                    const device = devicePairing.touch(deviceToken);
+                    if (!device) return send(res, 401, { error: "device_unauthorized" }, origin, extensionId);
+                    return send(res, 200, { device, history: devicePairing.getHistory(device.id) }, origin, extensionId);
+                }
+                if (requestPath === "/v1/devices/self/heartbeat" && req.method === "POST") {
+                    const device = devicePairing.touch(deviceToken);
+                    if (!device) return send(res, 401, { error: "device_unauthorized" }, origin, extensionId);
+                    return send(res, 200, { device }, origin, extensionId);
+                }
+                if (requestPath === "/v1/devices/self/executions" && req.method === "POST") {
+                    const body = await bodyJson(req);
+                    const capability = String(body.capability || "");
+                    let device;
+                    try {
+                        device = devicePairing.authorize(deviceToken, capability);
+                    } catch (error) {
+                        if (error.code === "FORBIDDEN" && error.deviceId && body.action) {
+                            try { devicePairing.recordExecution(error.deviceId, { capability, action: String(body.action), outcome: "denied" }); } catch (_) { /* history must not hide the refusal */ }
+                        }
+                        throw error;
+                    }
+                    const entry = body.action ? devicePairing.recordExecution(device.id, { capability, action: String(body.action), outcome: body.outcome }) : null;
+                    return send(res, 200, { device, entry, history: devicePairing.getHistory(device.id, { limit: 20 }) }, origin, extensionId);
+                }
+                return send(res, 404, { error: "not_found" }, origin, extensionId);
+            }
             if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, origin, extensionId);
+            // Read-only web data: turn a supported site page address into a
+            // plain HTTP call through api-anything (tier 1, no browser, no writes).
+            if (requestPath === "/v1/web/call" && req.method === "POST") {
+                const body = await bodyJson(req, 8 * 1024);
+                if (body.url !== undefined && typeof body.url !== "string") throw codedError("The website address must be text.", "VALIDATION_ERROR");
+                if (body.fields !== undefined && typeof body.fields !== "string" && !Array.isArray(body.fields)) throw codedError("Fields must be a comma-separated text or a list.", "VALIDATION_ERROR");
+                if (body.site !== undefined && typeof body.site !== "string") throw codedError("The site name must be text.", "VALIDATION_ERROR");
+                if (body.op !== undefined && typeof body.op !== "string") throw codedError("The operation name must be text.", "VALIDATION_ERROR");
+                if (body.args !== undefined && body.args !== null && (typeof body.args !== "object" || Array.isArray(body.args))) throw codedError("Operation arguments must be a JSON object.", "VALIDATION_ERROR");
+                const request = {};
+                for (const key of ["url", "fields", "site", "op", "args"]) {
+                    if (body[key] !== undefined) request[key] = body[key];
+                }
+                const result = await webData.call(request);
+                return send(res, 200, result, origin, extensionId);
+            }
             if (req.url === "/v1/update/check" && req.method === "GET") {
                 return send(res, 200, { update: await updateManager.check() }, origin, extensionId);
             }
@@ -484,6 +593,79 @@ function createServer(options = {}) {
                 const result = await launchApp(body.app);
                 return send(res, 200, result, origin, extensionId);
             }
+            if (req.method === "GET" && requestPath === "/v1/desktop-executor/status") {
+                return send(res, 200, { executor: desktopExecutor.status() }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/desktop-executor/consent") {
+                const body = await bodyJson(req);
+                return send(res, 200, { consent: desktopExecutor.grantConsent(body) }, origin, extensionId);
+            }
+            if (req.method === "DELETE" && requestPath === "/v1/desktop-executor/consent") {
+                return send(res, 200, { consent: desktopExecutor.revokeConsent() }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/desktop-executor/capture") {
+                return send(res, 200, { capture: await desktopExecutor.capture() }, origin, extensionId);
+            }
+            if (req.method === "GET" && requestPath === "/v1/desktop-executor/actions") {
+                const query = new URL(req.url, "http://127.0.0.1").searchParams;
+                return send(res, 200, { actions: desktopExecutor.listActions({ status: query.get("status") || undefined, limit: query.get("limit") || undefined }) }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/desktop-executor/actions") {
+                const body = await bodyJson(req);
+                const action = desktopExecutor.queueAction(body.action, { taskId: body.taskId });
+                return send(res, 201, { action }, origin, extensionId);
+            }
+            if (req.method === "GET" && requestPath === "/v1/desktop-executor/history") {
+                const query = new URL(req.url, "http://127.0.0.1").searchParams;
+                return send(res, 200, { history: desktopExecutor.history({ limit: query.get("limit") || undefined }) }, origin, extensionId);
+            }
+            const executorActionMatch = /^\/v1\/desktop-executor\/actions\/([^/]+)\/(approve|execute)$/.exec(requestPath);
+            if (executorActionMatch && req.method === "POST") {
+                const id = decodeURIComponent(executorActionMatch[1]);
+                if (executorActionMatch[2] === "approve") {
+                    const body = await bodyJson(req);
+                    return send(res, 200, { action: desktopExecutor.approveAction(id, String(body.decision || "")) }, origin, extensionId);
+                }
+                return send(res, 200, { action: await desktopExecutor.executeAction(id) }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/devices/pairing-codes") {
+                const body = await bodyJson(req);
+                return send(res, 201, { pairingCode: devicePairing.createPairingCode(body) }, origin, extensionId);
+            }
+            if (req.method === "GET" && requestPath === "/v1/devices/pairing-codes") {
+                return send(res, 200, { pairingCodes: devicePairing.listPairingCodes() }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/devices/pair") {
+                const body = await bodyJson(req);
+                return send(res, 201, devicePairing.redeemPairingCode(body), origin, extensionId);
+            }
+            if (req.method === "GET" && requestPath === "/v1/devices") {
+                return send(res, 200, { devices: devicePairing.listDevices() }, origin, extensionId);
+            }
+            if (req.method === "POST" && requestPath === "/v1/devices/revoke-all") {
+                return send(res, 200, { revoked: devicePairing.revokeAll() }, origin, extensionId);
+            }
+            const deviceMatch = /^\/v1\/devices\/([^/]+)(?:\/(revoke|rotate-token|history))?$/.exec(requestPath);
+            if (deviceMatch) {
+                const id = decodeURIComponent(deviceMatch[1]);
+                const sub = deviceMatch[2] || "";
+                if (!sub && req.method === "GET") {
+                    const device = devicePairing.getDevice(id);
+                    return device ? send(res, 200, { device, history: devicePairing.getHistory(id) }, origin, extensionId) : send(res, 404, { error: "device_not_found" }, origin, extensionId);
+                }
+                if (sub === "history" && req.method === "GET") {
+                    try { return send(res, 200, { history: devicePairing.getHistory(id) }, origin, extensionId); }
+                    catch (error) { if (error.code === "NOT_FOUND") return send(res, 404, { error: "device_not_found" }, origin, extensionId); throw error; }
+                }
+                if (sub === "revoke" && req.method === "POST") {
+                    try { return send(res, 200, { device: devicePairing.revokeDevice(id) }, origin, extensionId); }
+                    catch (error) { if (error.code === "NOT_FOUND") return send(res, 404, { error: "device_not_found" }, origin, extensionId); throw error; }
+                }
+                if (sub === "rotate-token" && req.method === "POST") {
+                    try { return send(res, 200, devicePairing.rotateToken(id), origin, extensionId); }
+                    catch (error) { if (error.code === "NOT_FOUND") return send(res, 404, { error: "device_not_found" }, origin, extensionId); throw error; }
+                }
+            }
             if (req.url === "/v1/worker/status" && req.method === "GET") return send(res, 200, { worker: worker.status() }, origin, extensionId);
             if (req.url === "/v1/worker/start" && req.method === "POST") {
                 await providerReady;
@@ -496,7 +678,8 @@ function createServer(options = {}) {
             if (req.url === "/v1/stop-all" && req.method === "POST") {
                 await worker.stop();
                 desktop.stop();
-                return send(res, 200, { paused: await store.stopAll(), worker: worker.status(), desktop: desktop.status() }, origin, extensionId);
+                desktopExecutor.stopAll();
+                return send(res, 200, { paused: await store.stopAll(), worker: worker.status(), desktop: desktop.status(), desktopExecutor: desktopExecutor.status().consent }, origin, extensionId);
             }
             const match = /^\/v1\/tasks\/([^/]+)\/(pause|resume|cancel)$/.exec(req.url);
             if (match && req.method === "POST") {
@@ -505,7 +688,7 @@ function createServer(options = {}) {
             }
             return send(res, 404, { error: "not_found" }, origin, extensionId);
         } catch (error) {
-            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" || error.code === "WINDOWS_ONLY" ? 501 : error.code === "APPROVAL_REQUIRED" ? 403 : error.code === "UPSTREAM_FAILED" || error.code === "AGENT_HTTP_ERROR" || error.code === "AG_UI_PROTOCOL_ERROR" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
+            const status = error instanceof SyntaxError || error.code === "VALIDATION_ERROR" ? 400 : error.code === "BODY_TOO_LARGE" || error.code === "TOO_LARGE" ? 413 : error.code === "CONFLICT" || error.code === "VAULT_LOCKED" ? 409 : error.code === "VAULT_DECRYPT_FAILED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "SESSION_REQUIRED" || error.code === "SESSION_STOPPED" ? 409 : error.code === "UNSUPPORTED" || error.code === "WINDOWS_ONLY" ? 501 : error.code === "APPROVAL_REQUIRED" || error.code === "APPROVAL_DENIED" || error.code === "CONSENT_REQUIRED" || error.code === "SENSITIVE_FIELD" ? 403 : error.code === "RATE_LIMITED" ? 429 : error.code === "DEVICE_UNAUTHORIZED" ? 401 : error.code === "PAIRING_INVALID" ? 400 : error.code === "ACTION_FAILED" || error.code === "ACTION_TIMEOUT" ? 502 : error.code === "ENGINE_MISSING" ? 503 : error.code === "UPSTREAM_FAILED" || error.code === "AGENT_HTTP_ERROR" || error.code === "AG_UI_PROTOCOL_ERROR" ? 502 : error.code === "HOST_KEY_UNTRUSTED" || error.code === "SSH_AUTH_FAILED" || error.code === "SSH_SCAN_FAILED" || error.code === "COMPANION_SCAN_FAILED" || error.code === "REMOTE_INVENTORY_INVALID" ? 502 : 500;
             if (status === 500) { console.error("[Trust5 Companion] Request failed:", error); return send(res, 500, { error: "internal_server_error" }, origin, extensionId); }
             return send(res, status, { error: error.message || "request_failed" }, origin, extensionId);
         }
@@ -530,7 +713,7 @@ function createServer(options = {}) {
     return server;
 }
 if (require.main === module) {
-    if (!TOKEN || TOKEN.length < 32) { console.error("Set TRUST5_COMPANION_TOKEN to a random secret of at least 32 characters."); process.exitCode = 1; }
-    else createServer().listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT));
+    const server = createServer();
+    server.listen(PORT, HOST, () => console.log("Trust5 Companion listening on http://" + HOST + ":" + PORT + " (scanner connected)"));
 }
-module.exports = { createServer, authorized, bodyJson, readProviderSettings, writeProviderSettings, validateProviderConfig };
+module.exports = { createServer, authorized, bodyJson, readProviderSettings, writeProviderSettings, validateProviderConfig, resolveLocalPairingToken, resolveLocalExtensionId };

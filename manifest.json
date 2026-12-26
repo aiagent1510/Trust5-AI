@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "Trust5 — Bring-Your-Own-LLM Browser Agent",
+  "short_name": "Trust5",
+  "version": "1.6.0",
+  "description": "Trust5 AI assistant that reads and acts on web pages using any model you choose. Your keys stay in your browser.",
+  "author": "Trust5",
+  "homepage_url": "https://trustfive.co.uk",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjMsWak7i6wUk1c5PYP9Ydm46nXgYHgdW/305sr81DupaqFRGzlpO6Voc5WbDxQa6wLoxWvI9F3lyPmlB8PGKAPDcWWA/gO4H0Mb6rTbDNS+vQPQO0XZCtCqXhF6Xo5gUFvLJMOtZwUsAXbCVqZMQZvRpDMgYA2cBoCkQpuu1L0JWjfpDCHkQBG7aXhv+up+7Ks49rf+sZCumsGZZaZMjG3y4aUA5cVVwJsAiDh2f0EfqZ5r6yMb4RxESFMN2mVTbAXWxBYfj/qkEcwUhaz8kNz5V632LDBdpXjiaTwY3RkEFNFxjuPLrYfhX9xyVdBSUwAenZcCR4B6lXeBcJwhoXwIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Open Trust5 (Ctrl+E / Cmd+E)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
+  "options_page": "src/options/options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/content-script.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting",
+    "tabs",
+    "tabGroups",
+    "activeTab",
+    "contextMenus",
+    "notifications",
+    "alarms",
+    "downloads",
+    "debugger",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+E",
+        "mac": "Command+E"
+      },
+      "description": "Open the Trust5 side panel"
+    }
+  }
+}

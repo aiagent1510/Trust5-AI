@@ -12,6 +12,9 @@ function classifyFailoverError(error) {
     if (status === 400 || status === 404 || status === 422 || /invalid model|unknown model|bad request|unsupported parameter|invalid request/.test(message)) {
         return { retry: false, kind: "invalid-request", reason: "provider rejected the model or request parameters" };
     }
+    if (error?.unavailable === true) {
+        return { retry: true, kind: "connection", reason: "provider endpoint could not be reached" };
+    }
     if (status === 429 || status === 402 || /resource_exhausted|quota|billing|rate.?limit|too many requests|capacity/.test(message)) {
         return { retry: true, kind: "rate-limit", reason: "provider rate limit or quota reached" };
     }

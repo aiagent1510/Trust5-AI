@@ -35,3 +35,27 @@ Trust5 Settings gains **System Scanner** with a **Scan PC / Laptop** action. Res
 ## Future extension
 
 A separate **Scan Network** feature will enrol individually authorised computers through SSH or Trust5 Companion and maintain a central machine registry. This PC scanner deliberately does not perform network discovery or remote access.
+
+## In the root Trust5 extension (v0.28.0)
+
+The root (plain JavaScript) extension and its local service now have this
+scanner too. It uses the same code from GitHub Trust5-AI commit `9d9a878`:
+`tools/trust5-companion/src/systemScan.js` and `systemInventory.js`, wrapped by
+`service/system-scan.mjs` and exposed as `GET` / `POST /system/scan` on the
+local Trust5 service (`service/server.mjs`, bearer token required,
+extension-origin CORS allowed).
+
+In Settings, **PC scanner** (card `#sec-pc-scan`) uses the same local service
+URL and token as **Key scanner**. Press **Scan this PC / Laptop** to show:
+
+- computer name, operating system, architecture and uptime
+- CPU model and logical cores, memory total/available
+- GPU, GPU telemetry, volumes, physical disks, storage health and battery
+- Windows system event health (last 7 days)
+- local AI services and models on fixed loopback addresses
+- installed AI/developer apps and developer tools
+- network interfaces on this computer
+
+It is read-only and covers this computer only. The same safety boundaries as
+above apply. The card works without pairing the Windows Companion, because
+the local Trust5 service runs the scanner on the same computer.

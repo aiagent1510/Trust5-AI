@@ -8,6 +8,10 @@ The portable profile vault is stored separately as `profile.portable.vault.json`
 
 The Companion is a local Windows process for persistent Trust5 task storage and a tool-enabled OpenAI-compatible AI task worker. It binds only to `127.0.0.1`; never expose port 43127 to your LAN or the public internet.
 
+## Automatic startup and pairing (v0.31.0)
+
+The Trust5 startup wrapper (`service/startup-wrapper.mjs`, run hidden at Windows login by the Trust5 installer) starts both the helper and the Companion. The Companion generates its own local pairing secret in `.companion-data/pairing-secret.txt` when `TRUST5_COMPANION_TOKEN` is not set, and Trust5 pairs with it automatically through loopback `GET /v1/pair` (custom `x-trust5-pair: 1` header, no CORS reply). The pairing also saves the Chrome extension id for the origin allowlist. No token copy or manual start command is needed. `GET /v1/health` reports `scanner: { connected: true, endpoint: "/v1/system/scan" }`, and Settings → Key scanner shows when the Companion scanner is ready. The legacy `install-startup.ps1` interactive installer is still present for the standalone task worker; the main Trust5 installer uses the startup wrapper.
+
 ## Requirements
 - Windows 10/11
 - Node.js 18 or later
@@ -47,6 +51,16 @@ Optional unattended queue processing: the Windows startup installer asks whether
 ## Encrypted profile backup
 
 When paired with the Windows Companion, open **Settings → Backup & Restore** and choose **Back up settings and API keys**. Trust5 saves registered Preferences, API Keys and User Data (including chat history and pinned prompts), saved Memory notes, Projects, project instructions, project text attachments, shared project notes and the Knowledge Library's indexed documents, chunks and available embeddings to a separate local vault. The vault is protected at rest with Windows DPAPI using the current Windows user; there is no plaintext fallback. Use **Restore from Windows backup** after reinstalling the extension, then confirm the restore. The vault is tied to the same Windows user profile and cannot be decrypted by another Windows account or a different PC. Conversation transcripts and the separate Knowledge Library index are not part of this backup yet. The vault is stored under `%USERPROFILE%\\.trust5-companion\\profile.vault`; do not delete that directory if you want to keep the backup.
+
+## Desktop executor and remote device pairing
+
+The Companion also has a consent-gated desktop executor (screen capture and
+mouse/keyboard input, each action approved once and verified afterwards) and a
+pairing system for remote devices (short-lived single-use codes, revocable
+hashed tokens, per-device capability lists, health status and history). See
+`DESKTOP-EXECUTOR.md` for the rules and routes. The logic and routes are tested
+on Linux with a fake desktop driver; the Windows PowerShell driver still needs
+a real Windows test.
 
 ## Portable provider configuration and credentials
 

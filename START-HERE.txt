@@ -1,0 +1,1030 @@
+TRUST5 - START HERE (Windows)
+
+FIRST TIME ONLY:
+1. Double-click Trust5-Setup-1.6.0.exe (or Install-Trust5.cmd in the
+   extracted folder). It installs Trust5 in your user folder, adds a private
+   Node.js copy if your PC has none, starts the helper and local AI, and
+   opens Chrome on the Trust5 store listing.
+   To add optional free keys later, run Start-Trust5.cmd from a terminal or
+   run node tools\setup-local-ai.mjs --force in %LOCALAPPDATA%\Trust5.
+2. Chrome opens the official Trust5 listing in the Chrome Web Store
+   (unlisted). Click "Add to Chrome", then "Add extension". Trust5 opens and
+   connects by itself. The store ID is kephadopoalnodjmibogekilhfcoahbg.
+   If the listing is not reachable, use the folder copy instead: open
+   chrome://extensions, turn on Developer mode, click "Load unpacked", and
+   pick the "extension" folder (usually %LOCALAPPDATA%\Trust5\extension).
+   Chrome does not let a tool skip the store or Load unpacked click.
+
+IF YOU USED AN OLDER TRUST5 BEFORE:
+- Open chrome://extensions and find Trust5.
+- If an old Trust5 card was loaded from a folder, click Remove on that card.
+  Use the Trust5 copy from the Chrome Web Store: Chrome updates it by itself.
+- Open Trust5 from the Chrome toolbar icon (or press Ctrl+E), then open
+  Settings from the side panel. The header shows the current version.
+  If it shows an older version, Chrome is still running an old copy.
+- Trust5 Setup removes the old "Trust5 Scan" desktop and Start menu shortcuts.
+  Trust5 opens only from the Chrome toolbar icon (or Ctrl+E).
+
+Trust5 runs only in the Chrome side panel. Click the Trust5 icon in the
+toolbar (or press Ctrl+E). On first open, click Get started. It starts the
+local helper and the green Trust5 router. If Trust5 Setup is not on this
+PC yet, Get started downloads the newest Trust5-Setup.exe from GitHub
+Releases. Open the downloaded file once to install, then click Check again.
+The side panel also has a Key scanner icon (Run now) and a Local router icon
+one above Settings. The Local router icon opens the green router dashboard in
+one browser tab. If the router tab is already open, the icon shows that tab
+again and does not open a second one. The side panel stays on chat.
+
+AFTER THAT, NO STEPS ARE NEEDED:
+- The startup wrapper starts the helper, the Companion and the local AI stack
+  (Free-LLM Router, plus ngrok when a token was given) when Windows starts.
+- The router makes its own local API key and the helper writes it into the
+  extension folder. You never type or edit that key.
+- When Chrome starts, Trust5 connects to both by itself and scans.
+- Settings > Key scanner shows when the Companion is connected and the PC
+  scanner is ready.
+- To scan again, click the Key scanner icon in the side panel and click Run
+  now, or use Settings > Key scanner. If the helper is stopped, the click
+  starts it and starts the scan. Nothing else is needed.
+
+Keys are kept in the encrypted vault in %APPDATA%\TrustFive (outside the
+Trust5 program folder), in the local .env file and in the router's own
+config. A Trust5 update or reinstall keeps them. On the next start Trust5
+scans this PC again, tests the keys, saves the working ones, and puts them
+back in the extension, the provider cards and the router. The daily
+backup in Downloads\Trust5 Backups never holds API keys.
+Keys are never printed, committed, or put in ZIP files. To add or change keys
+later, open a terminal in %LOCALAPPDATA%\Trust5 and run:
+node tools\setup-local-ai.mjs --force
+
+Trust5 keeps its own copy of Node.js in %LOCALAPPDATA%\Trust5\runtime\node.
+Setup uses Node.js 22.5 or newer from this PC when it is there. If it is missing
+or old, setup downloads a verified LTS copy from nodejs.org by itself.
+You only need an internet connection for that first download.
+
+The helper only reads this PC and your own network. It does not upload your
+keys. Only scan machines and accounts you own or have permission to test.
+
+
+NEW IN v1.6.0 - Main line on GitHub and direct Chrome Web Store updates
+- Version 1.6.0 starts the new main line. It is higher than the 1.5.1
+  version on the Chrome Web Store listing.
+- The full Trust5 source (the code in this Setup) is now the main branch of
+  github.com/aiagent1510/Trust5-AI. The older main content is kept in the
+  backup/main-2026-12-26 branch.
+- When manifest.json gets a new version on main, the "Trust5 local setup
+  release" GitHub Actions workflow runs the tests, builds the Setup EXE and
+  the extension ZIPs, creates GitHub Release vX.Y.Z and sends the store ZIP
+  to the Trust5 listing (kephadopoalnodjmibogekilhfcoahbg). Chrome reviews
+  each update before installed copies change.
+- The store upload needs three repository secrets: TRUST5_CWS_CLIENT_ID,
+  TRUST5_CWS_CLIENT_SECRET and TRUST5_CWS_REFRESH_TOKEN. Without them the
+  workflow still publishes the GitHub Release and skips the store step.
+- The Team speed fixes from 0.84.4 are included.
+- Test-only fake keys are built from parts so GitHub push protection does not
+  flag the source. No runtime behaviour changed.
+
+NEW IN v0.84.4 - Team stays on your active model, clearer rail icons
+- The Team now hides the local free router from the Orchestrator while
+  another provider is active (for example Google AI Studio). Before, the
+  Orchestrator could still pick a router model such as auto:smart or a raw
+  backend model for an agent, which made the Team slow. Now any such pick
+  uses your active provider and model, so the Team runs as fast as the chat.
+- When the router is listed, the Orchestrator sees only its auto modes, not
+  the long list of raw backend models.
+- The Orchestrator now answers simple questions that fit in 2 or 3 sentences
+  directly, like a greeting, so they finish in one model call.
+- When one agent did the work and the Judge passed it, the Team skips the
+  extra final rewrite and shows that answer. Multi-agent work still gets a
+  final answer from the Orchestrator.
+- All five bottom rail tooltips now say "opens in a new tab". Each icon opens
+  its tool in its own tab, the same icon closes it, and you return to the
+  page you were on. Checked live in Chromium on Linux with Google AI Studio
+  active and a slow router set up: 16 checks, the router got 0 calls.
+
+NEW IN v0.84.3 - Team end-to-end fixes
+- Streamed Team text keeps the spaces between chunks. Before, two words
+  could join at a chunk boundary until the final text arrived.
+- An empty Team bubble now shows at once, with "...", while an agent
+  starts to write.
+- When another provider answers after a quota or server error, the Team
+  chat now shows the model that really answered, not the first one.
+
+NEW IN v0.84.2 - Faster Team replies
+- The Team now uses your active provider and model from Settings first, as
+  the chat does. Before, it always used the local free router with the
+  generic auto model, even when a faster model was active. Agent profiles
+  for Coding and Research still win.
+- The Orchestrator sees the active provider first in the model list and is
+  told to prefer it. If it still picks only the router's generic auto model
+  for an agent, the agent uses the active model instead.
+- A greeting, thanks or a short reply the Orchestrator can write itself now
+  gets one direct answer. The team skips workers, the Judge and the final
+  rewrite for that reply.
+- Agent work and the final answer now stream into the team chat while the
+  model writes, instead of appearing only at the end.
+- Team model calls now use the same key pool and provider failover as chat.
+  A busy or broken model switches to another configured model.
+
+NEW IN v0.84.1 - Cleanup and stricter safety for the second web data way
+- The Settings panel and the agent tool now show "Give a website address or
+  a site and operation, not both." when both are filled. The helper no
+  longer receives an empty address together with site and op.
+- Site and operation calls now need the operation marked read-only true.
+  Before, only read-only false was refused.
+- Cleanup: one shared error shape in the helper, one fields cleaner in the
+  panel helpers, and the sub-agent loop no longer keeps a dead fallback.
+
+NEW IN v0.84.0 - Audit fixes, faster web data, and a second way to call a site
+- New second way for "Any site as API": call a bundled site and operation
+  directly with arguments (for example site hacker-news, op search,
+  args query=sqlite) when a page address alone does not match. Open
+  "Advanced: call by site and operation" in the panel, or click
+  "Try another: Hacker News search". The agent tool web_data accepts
+  site, op and args too. Read-only operations only.
+- Sub-agents can now use web_data: the Researcher specialist lists it in
+  its tool scope, so delegate_task research can fetch structured site data.
+- Fixed sub-agent tool arguments: the sub-agent loop read c.arguments, but
+  model replies store them in c.args, so web_search, read_page, memory_search
+  and web_data calls from sub-agents arrived with empty arguments.
+- The Companion now answers HTTP 503 with a clear message when api-anything
+  is missing, instead of a generic 500 internal error. Health checks read
+  the 200 bundled site specs once and reuse the list.
+- Agent activity lines now say what happened for web_data, key scans,
+  memory, highlight, upload/download and delegation instead of "done".
+- Guide updated: docs/WEB-DATA.md.
+
+NEW IN v0.83.0 - Any site as API (web data) with api-anything 0.12.0
+- New Settings > Setup > "Any site as API" panel (right after Key vault).
+  Type a supported website address and fields, or click Try it, then click
+  Call site as API. It returns JSON and shows tier, rows, time and reader.
+- It uses api-anything 0.12.0 (MIT) inside the Trust5 Companion: plain HTTP
+  only (tier 1), no account, no API key, no browser, no writes. Node 22.13
+  or newer is needed on this PC. 200 bundled site readers are included.
+- The agent has a new read-only tool, web_data, for the same calls in chat.
+- New terminal helper for Windows PowerShell 5.1:
+  tools\api-anything\Invoke-ApiAnything.ps1. The old PowerShell
+  "Unexpected token ':true'" error came from pasting the README's example
+  JSON answer, not from the command. The helper reads the JSON safely.
+- The local package now includes the Companion dependencies so this works
+  offline after install. Guide: docs/WEB-DATA.md.
+
+NEW IN v0.82.0 - Bottom rail icons toggle open and closed
+- The five bottom icons on the left rail (Team, Publishing, Key scanner,
+  Router, Settings) work as real toggles. One click opens the tool page.
+  The same icon closes it, and the icon is highlighted while the tool is
+  open.
+- Closing a tool returns to the exact web page tab you were on before,
+  not to a neighbour tab or another Trust5 page. This also works when you
+  close the tool tab with Ctrl+W or its tab close button.
+- When several tools are open, closing one still returns to your web page
+  and leaves the other tools open in the background.
+- The Key scanner icon moves an open Settings tab to Key scanner, and the
+  Settings icon moves it back. The next click closes it and returns to
+  your page.
+- The Team page inside the panel (Add > Team with OpenBot) closes when you
+  click the bottom Team icon. Opening another bottom-rail tool closes that
+  page too.
+- Checked live in Chromium on Linux with three web page tabs: all five rail
+  icons open, close, highlight and return to the same web page. Also
+  checked with two tools open, manual tab close, and Settings/Key scanner
+  switching. Not checked in a real docked Chrome side panel frame or on
+  Windows.
+
+NEW IN v0.81.0 - Desktop control (adapted from Opensky)
+- New Settings > Extras > Desktop control card. Switch it on and press
+  Check helper. The agent can now see and use this PC outside the browser
+  tab through the local helper: eight new tools for a screenshot, the
+  window list, mouse click, scroll, typing, key presses, opening an app or
+  folder, and switching windows.
+- Uses whatever model Trust5 already uses: the active provider and model,
+  your Vision profile for screenshots, or a local/abliterated vision model
+  that supports images and tool calling. No new key or account is needed.
+- Every desktop action asks first unless Auto mode is on. The card never
+  shows typed text. Remote chat declines desktop actions; a scheduled task
+  parks the question in Needs you.
+- New fast command in the side panel: type /pc scroll down, /pc open
+  notepad, /pc open downloads, /pc press ctrl+c, or /pc type hello. It runs
+  on the PC with no model call. The Add menu has "Desktop command (this PC)".
+- Desktop control is off until you switch it on. Windows uses PowerShell
+  only; Linux needs xdotool and wmctrl; macOS needs cliclick for clicks.
+- Not checked on a live Windows desktop in this build. The rules, driver
+  calls (with fake OS runners), helper routes, tools and approval flow are
+  unit-tested, and the Settings card and /pc flow are checked on Linux.
+
+NEW IN v0.80.0 - Tidier side panel and Settings
+- Side panel main page: the three voice icons in the chat box (Talk mode,
+  dictation, read-aloud) are now one mic button with a Voice menu. The menu
+  says what each one does. Any voice feature the browser lacks stays hidden.
+- Empty chat: the fourth suggestion repeated the API key scan button under
+  it. It now suggests "Check for broken links" instead. The scan button
+  stays as one clear action.
+- Settings main page: the second-level cards now start folded, so the first
+  screen shows only How Trust5 runs and Providers. Each folded card keeps
+  its heading and opens with one click: Agent model profiles, Free way to
+  run Trust5, Connect coding tools, Voice/image/video providers, Scout, Key
+  scanner, Providers on this PC, Scan this PC/Laptop, Site permissions,
+  Trust5 Cloud and Specialist agents. A rail link opens its card.
+- Fixed a missing closing tag in the Workflows card text.
+- The webhook "could not reach" error now says to check the URL and that
+  the PC is online. Removed one unused helper from the remote chat code.
+- Checks: 781 unit tests pass, 254 Linux E2E checks pass (5 new), pins OK.
+  The side panel and the top of Settings were checked in Linux screenshots.
+  Not checked on live Windows Chrome side panel or the store install.
+
+NEW IN v0.79.0 - Remote chat: talk to Trust5 from Telegram or by text
+- New Settings > Extras > Remote chat. Talk to Trust5 from your phone while
+  you are away from the PC:
+  * Telegram bot: make a bot with @BotFather, paste the token, send any
+    message to the bot, press "Find my chat ID", then switch on remote chat.
+  * Texts: uses the Twilio details from Text messages and your own mobile
+    number. A text from that number to the Twilio number runs a task and
+    gets a text back.
+- A message runs a task on this PC with the agent in unattended mode and
+  sends the answer back to the same chat or phone. Only the one approved
+  Telegram chat and the one approved mobile number can command the agent.
+  Your PC must stay on with Chrome open and Trust5 running (switch on Run
+  24/7 for that). Anything that needs your approval on the PC stops and
+  says so in the reply.
+- How the pieces fit: laptop voice-to-voice was already there (mic
+  dictation, read-aloud, Talk mode in the side panel). Telegram is the free
+  remote channel, Twilio texts the paid one, and Trust5 opens no server or
+  webhook to the internet: it polls the Telegram Bot API and the Twilio
+  message list itself.
+- Twilio alternatives checked: the self-hosted tools (Fonoster,
+  FreeSWITCH, Kamailio, Janus, Novu, ntfy and others) are not drop-in
+  replacements. They need a server and a SIP phone carrier for real calls
+  and SMS, or only send notifications. So Twilio stays, and no extra server
+  is needed.
+- Calls by phone (real-time voice) are not added: a browser extension
+  cannot hold a phone call audio stream or run the public webhook that
+  Twilio Voice needs. Laptop voice-to-voice works in the side panel Talk
+  mode.
+- The Telegram bot token is removed from the plain daily backup like the
+  other secrets.
+- Checks: 781 unit tests pass (10 new in tests/remote.test.js), 249 Linux
+  E2E checks pass, pins OK. Telegram and text-reply polling were tested
+  against a fake fetch only, not live with a real bot or number.
+
+NEW IN v0.78.0 - Audit fixes for the loop tools and backups
+- The daily plain backup in Downloads no longer keeps secrets. Before, it
+  removed only the AI provider keys. It now also removes the web search key,
+  AgentMail key, GitHub token, notification webhook URL, Twilio auth token
+  and MCP server tokens. Importing such a plain backup keeps the secrets
+  already saved in this browser instead of wiping them.
+- Waiting for CI works now. The loop guard treated "wait, check CI, wait,
+  check CI" with the same result as being stuck and blocked the check. CI
+  status, texts, email and wait are now a "patience" pair: the agent can
+  poll again until the run or code arrives. Page clicks that change nothing
+  are still caught.
+- GitHub reads now use the base branch from Settings (the same branch that
+  fixes start from), not the repo's default branch. Before, the tool said
+  "base branch" but read the default branch.
+- Notification messages cannot ping a whole channel any more: Slack
+  <!channel>/<!here> and Discord @everyone/@here are neutralized. Webhook
+  errors no longer echo the secret webhook URL back to the agent or chat.
+- Twilio auth no longer crashes on odd characters pasted into Settings.
+- github_list_issues asks for extra rows so pull requests mixed in do not
+  shorten the list; github_comment needs a whole number.
+- Steps in the chat now say what the loop tools did (for example "opened
+  issue #3", "CI Tests: completed (failure)", "sent a text to +1...") in
+  place of "done".
+- Settings rail has links to Agent email, GitHub fixes, Notifications and
+  Text messages.
+- Checks: 771 unit tests pass, 245 Linux E2E checks pass, pins OK. GitHub,
+  webhook and Twilio calls were still tested against a fake fetch only.
+
+NEW IN v0.77.0 - Issues, CI checks, PR comments, notifications and texts
+- GitHub Gives 4 more tools: github_create_issue (file a bug or idea as an
+  issue), github_list_issues (see existing issues first so the agent does
+  not file the same bug twice), github_ci_status (latest GitHub Actions
+  runs for a branch: passed, failed or still running) and github_comment
+  (post re-test results on a pull request or issue). On Settings, use a
+  fine-grained token with Contents, Pull requests and Issues read/write,
+  and Actions read-only. The agent still cannot merge or close issues.
+- Notifications: on Settings > Extras > Notifications, switch it on and
+  paste a Slack incoming webhook or Discord webhook URL. The agent gets
+  notify_user to send one short message when a long task or loop ends or
+  needs you. Any URL that takes JSON with a text field works too.
+- Text messages: on Settings > Extras > Text messages, switch it on and add
+  a Twilio Account SID, auth token and a number that can receive SMS
+  (+1...). The agent gets sms_list (reads codes sent to that number, no web
+  server or webhook needed) and sms_send (sends a text; each text costs
+  money). The account details stay in this browser and go only to
+  api.twilio.com.
+- The 24/7 loop can now: test the site, read email or SMS codes, file or
+  update issues, fix code on a new branch, open a pull request, check CI,
+  comment the re-test result, and notify you when it is done.
+- Checks: 764 unit tests pass, 245 Linux E2E checks pass, pins OK. GitHub,
+  webhook and Twilio calls were tested against a fake fetch only, not live.
+- Also fixed: one E2E watch check waited for the word "checked", which also
+  matched "not checked yet" and failed at random. It now waits for a real
+  check time.
+
+NEW IN v0.76.0 - Agent email and GitHub tools (test a site, report, fix, re-test)
+- Agent email: switch it on in Settings > Extras > Agent email and paste an
+  AgentMail API key (console.agentmail.to, free tier). The agent gets its own
+  inbox and five tools: email_inbox (your address), email_list, email_wait
+  (waits for new mail), email_read (shows the body plus any web links and
+  4-8 digit codes in it) and email_send. Its address is saved on first use.
+- GitHub fixes: switch it on in Settings > Extras > GitHub fixes and add a
+  fine-grained token, the repo (owner/repo) and the base branch. The agent
+  gets four tools: github_read_file (file text or folder list),
+  github_search_code, github_write_file (commits to a branch; a new branch is
+  created from the base branch when needed) and github_create_pr. The agent
+  cannot merge; you review the pull request.
+- Keys stay in this browser. The AgentMail key goes only to api.agentmail.to
+  and the GitHub token only to api.github.com. Neither is printed or packed.
+- How to run a 24/7 test-and-fix loop: turn these two on, add a Scheduled
+  task in Settings with the site URL and a prompt such as: "Test
+  trustfive.co.uk end to end as a new user: open it, sign up with the email
+  from email_inbox (use email_wait and email_read for the verification link
+  or code), then try every feature. List what is wrong or can be better.
+  Read the code with github_read_file and github_search_code. Fix the most
+  important problem with github_write_file on a new branch and open a pull
+  request with github_create_pr. Then test again and report." Turn on Run
+  24/7 so the PC helper keeps Chrome and the tasks alive. Scheduled runs use
+  the main agent (browser, email and GitHub tools together). Team workers
+  still write text only and do not use tools.
+- Checks in this VM: 754 unit tests pass, 242 Linux E2E checks pass, pins
+  OK. Email and GitHub tool calls were tested against a fake fetch only, not
+  live AgentMail or GitHub accounts.
+- Not live: Windows installer and helper, real Chrome side panel frame and
+  Web Store install, real AgentMail or GitHub responses, real model servers.
+  Screenshots are from Linux Chromium.
+
+NEW IN v0.75.0 - Slack-like Team workspace with a team the Orchestrator builds
+- The Team page is now a Slack-like workspace: channels on the left
+  (# all-hands, # jobs, # reviews, # team-changes), the shared chat in the
+  middle, and the live team list with your available models on the right.
+- The Orchestrator looks at the models you set up (Settings > providers and
+  agent profiles) and decides how many agents the task needs: 1 to 100.
+- It hires each agent with a name, a job title, one job, and the best model
+  for that skill. Agents work on their own models. The Judge checks the work
+  every round and can send it back to named agents.
+- After a failed check the Orchestrator can reorganize the team: hire new
+  agents for missing skills, remove agents it no longer needs, and assign the
+  next round's jobs. Hire and removal notes show in # team-changes. Removed
+  agents move to the "Left the team" list in the roster.
+- If a chosen model is no longer set up, the agent falls back to the model for
+  its skill. Agents work in small parallel batches, so a big team does not
+  flood the API.
+- A small task can still use the base roles (Thinker, Coder, Maker) as before.
+- Inspired by paperclipai/paperclip (MIT). Trust5 keeps its in-house code
+  with no new dependencies and no Node server.
+- Checks in this VM: 742 unit tests pass, 239 Linux E2E checks pass (real
+  extension worker + mock model), pins OK.
+- Covered by unit tests or mocks only, not live: Windows installer and
+  helper, real Chrome side panel frame and Web Store install, real model
+  servers, voice/talk mode, n8n / Postiz / MCP / OpenBot servers. Screenshots
+  are from Linux Chromium.
+
+NEW IN v0.74.0 - Trust5 Router colours across the whole extension
+- Every Trust5 page now uses the Trust5 LM Router palette: white cards on a
+  soft mint paper, green accent #087c46, soft mint blends and green-tinted
+  shadows.
+- Side panel chat: white top bar and rail, white-to-mint assistant cards,
+  green user bubbles, green Free mode pill and green composer controls.
+- Settings page: white top bar, white cards with soft shadows, active rail
+  link in soft mint with a green bar, green focus rings.
+- Team workspace and Publishing pages: white top bars (no dark green bar),
+  white cards, soft mint blends, green primary buttons and green chat
+  bubbles.
+- In-page overlay: green glow ring, white pill with green Stop button, green
+  element number badges.
+- Dark mode now uses the router's deep green dark palette.
+
+NEW IN v0.73.0 - Full feature sweep (219 Linux E2E checks), publisher load race fix
+- Fixed: the Publishing page could overwrite n8n and Postiz URLs typed just
+  after the page opened, or save before the saved settings finished loading.
+  It now keeps what the user typed and waits for the first load before Save.
+- The Linux E2E now also covers:
+  * Options: image generation on/off and model, smart checks on/off, agent
+    profile provider and model, workflow Remove, web search settings,
+    specialists and skills (propose, approve, edit, rollback, remove), and
+    the Key Vault / MCP consent flows.
+  * Side panel: Auto mode click with no card, type / select / Enter keys,
+    hover / double click / right click, run_javascript, memory save / search
+    / forget, blocked-site click refusal, page-watch change note, Activity
+    export JSON and Clear, prompt history ArrowUp / ArrowDown, Orchestrator
+    handoff to the Team tab, OpenBot team panel key check, parked approval
+    inbox Decline, saved workflow replay and Remove, and folder attachment
+    skip reasons.
+- Checks in this VM: all 219 E2E checks pass, 736 unit tests pass, pins OK,
+  ZIPs hold no key files.
+- Covered by unit tests or mocks only, not live: Windows installer and
+  helper, real Chrome side panel frame and Web Store install, voice/talk
+  mode, microphone, real n8n / Postiz / model / MCP / OpenBot servers, cloud
+  account, PC scans, backups, scheduled timers and retries. Screenshots are
+  headless Chrome at 1280x900 and 420x900.
+
+NEW IN v0.72.0 - Deeper Linux E2E (161 checks), skip notes, wrapping and recording race fixes
+- Fixed: unsupported attachments were dropped with no message. The side
+  panel now shows which files were skipped and why, for example
+  "Skipped 1: pic.png (not a text file)".
+- Fixed: workflow recording could lose the first click or keystroke because
+  the Recording banner showed before the page listeners were armed. The
+  helper now waits for the page to confirm before the panel shows Recording.
+- Fixed: at a 420 px panel width the Specialists chip was cut off at the right
+  edge. The Approval row now wraps, and the chip stays fully visible.
+- The Linux E2E now also covers: first-run Get started card and Not now;
+  permission cards (Allow once clicks, Decline stops, page text cannot skip
+  the card), Cancel plan, Stop on a slow chat reply, MCP over SSE, an MCP
+  server that is down, blocked MCP write, workflow recording (3 captured
+  steps saved with the page URL), multiple attachments with a skipped image,
+  publisher past-date button, Team error state, update download and SHA-256
+  check saved to Downloads, update history, activity log with no keys, and
+  page screenshots under e2e-screens/.
+- Checks in this VM: all 161 E2E checks pass, 736 unit tests pass, pins OK,
+  ZIPs hold no key files.
+- Covered by unit tests or mocks only, not live: Windows installer and
+  helper, the real Chrome side panel frame and Web Store install, voice/talk
+  mode, real n8n / Postiz / model / MCP servers, cloud account, PC scans,
+  backups, scheduled timers and retries. The update test checks download,
+  hash and saving the ZIP, not Chrome loading the new files. Screenshots
+  are headless Chrome at 1280x900 and 420x900.
+
+NEW IN v0.71.0 - Linux E2E covers files, workflows, schedules, MCP and updates (129 checks)
+- The Linux E2E now covers these features in headless Chrome:
+  * Options: add and save a workflow step, dry run (the password step is
+    blocked and its text stays out of the preview), add a scheduled task,
+    resume it, run it now, check its Done log and history, connect a fake MCP
+    server, list tools, check Read / Write labels, block one tool and allow
+    another, and refresh to confirm consent is saved.
+  * Side panel: attach a text file (the file text reaches the model, the chip
+    clears), dry run a saved workflow, replay only the allowed step, check
+    update stable 9.9.9 (size, notes, banner, install button), switch to beta
+    9.9.10, close with Escape, press Later to hide the banner and remember
+    the version, and call an MCP tool through the agent (tool name, token,
+    arguments and reply all checked).
+- Fixed: saving workflow steps in Settings lost the "Steps saved." message
+  and closed the editor. The page rebuilt from the storage change before the
+  save reply arrived. It now marks that write as its own and keeps the editor
+  open with the status line.
+- Test reliability: the Team Stop check now waits for the run state and the
+  slow mock model takes 2.5 seconds, so the check does not race.
+- Checks in this VM: all 129 E2E checks pass, 736 unit tests pass, pins OK,
+  ZIPs hold no key files.
+- Covered by unit tests only, not by this live E2E: voice/talk mode, real
+  workflow recording from a web page, image and media tools, real Chrome
+  side panel frame, cloud account, native helper, key and network scans,
+  backups and restore, update download and install, Windows installer and
+  helper, and real n8n / Postiz / model / MCP servers.
+
+NEW IN v0.70.0 - Wider Linux E2E (99 checks) and three UI fixes
+- The Linux E2E now opens all four extension pages in headless Chrome:
+  * Publishing: adds history tests (Published link, Failed error text) and a
+    bad Postiz URL test (clear error, saved settings stay unchanged).
+  * Options: adds settings changes (steps, tokens, temperature, JS tool,
+    Run 24/7), memory add and delete, saved prompt add and edit, standing rule
+    add and revoke, and the Chat history count and Clear history button.
+  * Team: checks all 5 role names, Stop on a slow run, and Clear chat.
+  * Side panel: checks the real chat path with a page-read tool call, the
+    model picker (search, favorite, switch), site chip allow and clear,
+    Plan first approval card, page watch add/check/remove, saved / prompt,
+    chat history and prompt history, Activity dialog, command palette, new
+    chat, and the Team and Publishing rail icons opening and closing tabs.
+- Fixed: the Add (+) menu went blank after "Set a goal". The editor replaced
+  the menu markup and nothing put it back. The menu now rebuilds on open.
+- Fixed: the Activity log dropped every entry. Entries had no time or id, so
+  the log filter threw them away. They get a time and id before saving now.
+- Fixed: model picker star buttons sat inside the model row button (invalid
+  HTML). Each row now has a row wrapper with two separate buttons.
+- Checks in this VM: all 99 E2E checks pass (fresh libs folder tested before),
+  736 unit tests pass, pins OK, ZIPs hold no key files.
+- Covered by unit tests only, not by this live E2E: voice/talk mode, workflow
+  recording and replay, file attachments, real MCP servers, cloud account,
+  native helper and key scans, backups, updates, and the Windows installer.
+
+NEW IN v0.69.0 - Linux end-to-end check with real extension pages
+- New scripts/linux-e2e.sh sets up a private Chrome for Testing 159.0.8154.112
+  and its libs under /tmp (no root), then runs scripts/e2e-linux.mjs.
+- scripts/e2e/mock-servers.mjs runs fake Postiz, n8n and OpenAI-compatible
+  model servers on 127.0.0.1 with random ports. It follows the Postiz Public
+  API shapes (raw Authorization key, /api/public/v1, draft posts, status PUT).
+- scripts/e2e/cdp.mjs drives real extension pages in headless Chrome.
+  It has no npm packages and uses Node's built-in WebSocket and fetch.
+- The run loads the unpacked Trust5 extension and checks 43 items in 3 pages:
+  Publishing: Postiz key goes to Key Vault only, channel list, n8n start and
+  stop, review draft, Approve queues, Hold moves back to draft, manual draft
+  payload, reload keeps settings, wrong key shows error. Options: provider
+  groups, local server group, Kaggle key to vault, vault list names. Team:
+  5 roles show the mock model, full run to Finished, plan, Thinker, Coder,
+  Judge and final answer calls, chat text and saved state.
+- Result in this VM: all 43 checks pass, including from a fresh libs folder.
+  Run on Linux: bash scripts/linux-e2e.sh (x86_64 Linux, Node 22+, curl,
+  unzip, dpkg-deb, apt-get). Optional: CHROME_BIN, T5_CHROME_DIR,
+  T5_LINUX_CACHE. npm script: npm run e2e:linux.
+- Limits: the servers are fakes, so this proves extension logic and page
+  wiring, not live Postiz, live n8n, a real AI model, Windows, or the
+  Chrome side panel UI.
+
+NEW IN v0.68.0 - Publishing page: n8n starts jobs, Postiz holds posts for review
+- New bottom-rail icon (workflow symbol) and command palette item "Publishing —
+  n8n + Postiz". It opens src/publisher/publisher.html in a tab. Click the icon
+  again to close the tab. The side panel stays on the chat.
+- Connections: enter the n8n start webhook URL, an optional n8n stop webhook
+  URL, the Postiz URL, and the Postiz API key. The Postiz key is saved in the
+  Trust5 Key Vault, not in the page settings. Self-hosted Postiz gets
+  /api/public/v1 added; api.postiz.com gets /public/v1.
+- Start job sends {action:"start", source:"trust5", task, at} to the n8n
+  webhook. Stop job sends {action:"stop", source:"trust5", at} to the stop
+  webhook when one is set.
+- The page lists Postiz channels, drafts waiting for review, scheduled posts
+  and the last 7 days of published or failed posts.
+- Approve & schedule queues a draft for its planned time. If the planned time
+  has passed, the button says Approve & publish now. Hold moves a scheduled
+  post back to drafts, so it will not go out.
+- Save draft to Postiz works for plain text channels: x, linkedin,
+  linkedin-page, facebook, instagram, instagram-standalone, threads, mastodon,
+  bluesky, telegram. Video, TikTok, YouTube and blog posts need extra fields:
+  make them in n8n or the Postiz composer.
+- Limits: not tested live against a real n8n or Postiz server in this VM.
+  Postiz approvals here only move status between draft and schedule; editing a
+  post's text or date stays in Postiz.
+
+NEW IN v0.67.0 - Team chat runs: "callModel is not defined" fixed
+- The worker started the team without importing callModel from providers.js,
+  so every task stopped with "callModel is not defined". The import is added
+  and a test now checks it.
+- Note: the Team workspace is Trust5's own team chat (Orchestrator, Thinker,
+  Coder, Maker, Judge), built in Trust5. It is not copied from GitHub. Each
+  role has its own job prompt and uses the model route set in Trust5. With no
+  Agent model profiles set, every role uses the free local router.
+
+NEW IN v0.66.0 - End-to-end check round; scanner and Settings tabs refined
+- The Key scanner icon closes only the Key scanner tab on a second click.
+  If a Settings tab is open on another section, the first click moves it to
+  the Key scanner section; the next click closes it.
+- The Settings icon closes the Settings tab on a second click. A Settings
+  tab left on the Key scanner section moves to Settings first; the next
+  click closes it.
+- Checked in this round: every JS file passes node --check, all JSON files
+  parse,   730 unit tests pass, pins verify, and both ZIPs contain the new
+  modules with no .env or builtin-key files. Live Chrome and Windows were
+  not available in this VM.
+
+NEW IN v0.65.0 - Local servers together; provider keys also go to the vault
+- Add a provider dropdown now groups local servers in one place:
+  "Local servers — get the server running" holds Ollama, LM Studio,
+  OpenJarvis, Google Colab · Muse and Kaggle · Qwen3.8-27B.
+- Google Colab · Muse is now in that dropdown too (before it was only in the
+  catalog). Cloud providers follow in their own group, then Custom server.
+- Provider card API keys are also saved to the Key Vault. Paste a key on a
+  card and it appears in Settings -> API Key Vault (and in vault backups).
+  The API key field placeholder now says this.
+- Kaggle and Colab hints start with "Get the server running" steps.
+
+NEW IN v0.64.0 - Gemini 2.5 Flash retired model fixed; rail icons toggle
+- Fix: Google AI Studio stopped gemini-2.5-flash for new users (HTTP 404).
+  Trust5 now moves saved Google AI Studio cards, their model lists, the active
+  model and agent profiles from gemini-2.5-flash to gemini-3.5-flash-lite,
+  the model Google recommends. If an old model list still selects
+  gemini-2.5-flash, Trust5 sends gemini-3.5-flash-lite instead.
+- The Google provider catalog default is now gemini-3.5-flash-lite.
+- Bottom rail icons now toggle: click once to open, click again to close.
+  Team: opens/closes the Team workspace tab. Key scanner: opens/closes the
+  Settings -> Key scanner tab. Router: opens/closes the router dashboard tab.
+  Settings: opens/closes the Settings tab. The side panel stays on the chat.
+
+NEW IN v0.63.0 - Team chat works, free router first, scanner in a tab
+- Fix: the Team workspace could not start ("Could not start the team.").
+  Team messages now reach the Trust5 worker, so the role cards show and the
+  team runs.
+- Team model choice: a Coding or Research profile still wins when you set it.
+  Otherwise the team uses the local Trust5 free router (127.0.0.1:4000, model
+  auto) when it is set up, so the team is free and uses all keys found on
+  this PC. With no router it uses the active provider.
+- The Team workspace background is now pale green-white (#f5faf7), the same
+  paper colour as the rest of Trust5, not cream or brown.
+- The Key scanner icon at the bottom of the side rail now opens Settings ->
+  Key scanner in a browser tab. It no longer covers the chat. The side panel
+  stays on the chat when you click the bottom icons (Team, Key scanner,
+  Router, Settings).
+- The command palette "Key scanner" opens the same scanner tab.
+
+NEW IN v0.62.0 - Kaggle · Qwen3.8-27B Vision Abliterated provider (13 GB quantized)
+- New entry in the "Add a provider…" drop-down and in the provider catalog:
+  "Kaggle · Qwen3.8-27B Vision Abliterated (13 GB quantized)".
+- Model id: qwen3.8-27b-abliterated. Type: OpenAI-compatible.
+- How to add it:
+  1. Turn on GPU access for your Kaggle account (Settings -> Verification).
+  2. Start the Kaggle notebook. It starts the model server and prints an
+     ngrok or cloudflared tunnel URL and a temporary API key.
+  3. In Trust5 Settings open the "Add a provider…" drop-down and pick
+     Kaggle · Qwen3.8-27B Vision Abliterated (13 GB quantized). Press Add.
+  4. In the new card paste the tunnel URL, ending in /v1, into Base URL.
+     For example: https://YOUR-TUNNEL-URL/v1
+     Keep the model as qwen3.8-27b-abliterated and paste the temporary API
+     key into API key. Press Test.
+  5. To use it, open the Trust5 model menu in the side panel and pick
+     qwen3.8-27b-abliterated under the Kaggle provider. You can also pick it
+     for a role in Settings -> Agent models, or make the card active.
+- Trust5 checks the tunnel URL (public HTTPS, ends in /v1), needs the key,
+  and shows clear errors: tunnel expired/offline, wrong key, model missing,
+  or Kaggle session stopped. Test asks GET /models, so it checks the tunnel
+  and the model name without spending tokens.
+- Limits: Kaggle sessions stop after a while and the tunnel URL changes.
+  Use a reserved ngrok address if you need the same URL each time. Kaggle
+  must be open and running for the model to answer. The URL and key are
+  yours; Trust5 does not contain a Kaggle notebook link, URL or key.
+
+NEW IN v0.61.0 - Built-in agent team chat (no AionUi, no external app)
+- AionUi is removed. Trust5 now has its own team chat where several agents
+  talk and work together in one shared conversation.
+- The team: Orchestrator (splits the task, hands out jobs, writes the final
+  answer), Thinker (planning, reasoning, facts), Coder (code), Maker (copy,
+  names, designs, image prompts) and Judge (QC: checks the work against the
+  task and sends it back when it is wrong).
+- Each role uses the best model already set in Trust5: the Coder uses your
+  Coding profile model, the Thinker, Orchestrator and Judge use your Research
+  (thinking) profile model, and Maker uses the active model. Set these in
+  Settings -> Agent models. No new keys, server or app are needed.
+- The Judge can send work back up to 3 rounds. Every agent sees the shared
+  chat, so later rounds build on what the others said.
+- Open the team from the target icon at the bottom of the side rail. Type a
+  task and press "Send to team" (or Enter).
+- Or type a task in the normal Trust5 chat box and pick + -> "Orchestrator
+  mode - start team task". The team starts at once in the background and the
+  workspace opens so you can watch or close it.
+- The team runs in the Trust5 worker, not in the tab. Close the workspace and
+  it keeps working. Click the target icon again to read the chat.
+- "Stop" ends a run and keeps the chat. "Clear chat" removes it.
+- The team uses text models. It does not draw images itself; Maker writes
+  image prompts and copy.
+
+NEW IN v0.60.1 - Open the chat, not Settings, and keep your tabs
+- On a first install Trust5 no longer opens the Settings page in a tab. Your
+  open tabs stay as they were.
+- Start-Trust5 and Scan-Trust5 now open the Trust5 chat in a new tab (panel
+  layout) instead of the Key scanner Settings page. Your other tabs stay.
+- Trust5 now sets the toolbar icon again at every Chrome start: one click on
+  the Trust5 icon (or Ctrl+E) opens the side panel chat in that window.
+- Limit: Chrome does not let an extension open its side panel by itself. It
+  needs one click from you. Chrome also closes the side panel when Chrome
+  closes and does not reopen it on the next start.
+
+NEW IN v0.60.0 - Orchestrator workspace (AionUi Team Mode)
+- A new target icon at the bottom of the side rail, and a new item in the +
+  menu called "Orchestrator workspace (AionUi)", open the Trust5 Team
+  workspace page in a tab.
+- The Team page uses AionUi (github.com/iOfficeAI/AionUi, Apache-2.0, latest
+  v2.2.2). In AionUi's Team Mode a Leader agent takes your task, splits it,
+  hands the parts to Teammate agents that work in parallel with their own
+  models and API keys, and brings the results together. All agents share
+  one folder, a task board and a mailbox.
+- Trust5 does not copy or bundle AionUi code. The Team page checks whether
+  AionUi's local WebUI answers at http://localhost:25808 and shows it inside
+  a Trust5-coloured frame. If AionUi is not running, the page shows four
+  plain setup cards instead.
+- Setup: install the latest AionUi release and open it. Add your API keys or
+  CLI agents and give each Teammate a model (strong thinking, coding or
+  image model as needed). In AionUi open Settings -> WebUI and turn on
+  "Enable WebUI". Then open the Trust5 Team workspace. If your address is
+  not localhost:25808, paste it in card 4 and press "Use this URL".
+- Hand your task over: type it in the Trust5 chat box, then click the target
+  icon (or + -> Orchestrator workspace). Trust5 copies the task and shows
+  it in a banner on the Team page with a "Copy task again" button. Paste it
+  into AionUi and start a Team task.
+- Limits: AionUi has no public API or MCP server, so Trust5 cannot start the
+  task for you; you paste it. AionUi must be open. If AionUi refuses to show
+  inside the frame, press "Open in new tab" on the Team page.
+- Licence: AionUi is Apache-2.0, a separate project by iOfficeAI. Trust5 only
+  opens its WebUI and keeps its own Trust5 look and green colour.
+
+NEW IN v0.59.0 - Team tab: use OpenBot's multi-agent workspace as it is
+- Open the side panel, click + and choose "Team with OpenBot".
+- OpenBot (github.com/openbot-hub/openbot) is a separate desktop workspace
+  that runs a team of agents (Codex, Claude Code, Gemini, Grok and more)
+  with team chats, task queues and shared workspaces. Trust5 does not copy
+  or bundle its code. The Team tab connects Trust5 to the OpenBot app you
+  run, through OpenBot's own MCP server.
+- Steps: open OpenBot and sign in. In OpenBot go to Server Settings ->
+  MCP access -> New connection, pick the agents it may use and create it.
+  Copy the URL and API key. Paste them in the Team tab and press
+  "Connect OpenBot". Trust5 saves it as the "openbot" MCP server, tests it
+  and shows how many tools it found.
+- Then ask Trust5 in chat: "Use OpenBot to ...". Trust5 can list OpenBot's
+  agents, start a task, wait for the answer and bring it back. OpenBot's
+  own rules and approvals apply inside OpenBot.
+- Licence note: OpenBot's current versions are free for personal,
+  noncommercial use only. Its last Apache-2.0 version (0.1.11) is already
+  a full Electron/TypeScript app, so it cannot be dropped into a Chrome
+  extension. Connecting over MCP keeps Trust5 clear of that licence.
+- If the connection test fails, check the URL, the key and that OpenBot is
+  open. The MCP URL is shown in OpenBot when you create the connection.
+
+NEW IN v0.58.1 - Fix for the "duplicate id ask-trust5" console error
+- Chrome showed "Unchecked runtime.lastError: Cannot create item with
+  duplicate id ask-trust5" after an update. The right-click menus were made
+  again on every update, but they already existed.
+- Trust5 now removes its old right-click menus first and adds them again.
+  It also reads the menu error in the callback, so Chrome logs no warning.
+- Nothing else changes. Reload the unpacked extension at chrome://extensions
+  to get this fix.
+
+NEW IN v0.58.0 - PC backup: chats and settings survive every update
+- Trust5 now keeps an automatic encrypted copy of everything it stores in
+  your browser: every chat and message, settings, API keys and providers,
+  memory, the activity log, watched pages, scheduled tasks, workflows,
+  skills and prompt history.
+- It lives inside the helper vault on this PC (%APPDATA%\TrustFive\vault.json).
+  It is encrypted with the vault key and never leaves your PC.
+- Saving is automatic. After a chat or setting changes, it saves within
+  about a minute. It also checks every minute. It needs Trust5 Setup and
+  the helper running (Run 24/7 keeps it running).
+- Restoring is automatic. When the extension starts with no data — a fresh
+  reinstall, a new unpacked folder, or switching between the store copy and
+  an unpacked copy — it reads the PC backup and puts the chats, settings,
+  keys and history back. Your current data in the same install is kept.
+- Manual buttons are in Settings under Backup: "Back up to this PC now" and
+  "Restore from this PC…". The line under them shows when the last PC backup
+  landed and how many items it holds.
+- After you install 0.58.0, reload the unpacked extension at
+  chrome://extensions, then open Settings and look for the PC backup line.
+- Limits: it covers this PC and this Windows user only. It does not move
+  data to another computer — use "Export everything" for that. It saves
+  after a change or within a minute, so a change made seconds before a
+  crash may not be in the last copy yet.
+
+NEW IN v0.57.0 - Talk mode: hands-free two-way voice
+- Open the Trust5 side panel. Press the new Talk button (microphone icon,
+  left of the dictation mic). Allow the microphone the first time.
+- Talk mode works like a voice conversation. Speak one task. Trust5 sends
+  it, does the work, reads the reply aloud, then opens the mic again for
+  your next task or answer. Speak again to continue.
+- Say "stop", "stop listening", "that's all", "goodbye" or "cancel" to
+  end talk mode. Or press End on the green talk bar. The Talk button turns
+  green while talk mode is on.
+- The Stop button stops the current task. Talk mode then listens again for
+  your next task.
+- It uses Chrome's built-in speech input and speech output. No API key is
+  needed. Chrome speech input sends voice to Google's speech service, so
+  it needs an internet connection.
+- Keep the side panel open during a talk session. Tasks that need your
+  approval still show a card: click Allow or Deny, and the spoken
+  conversation continues after that.
+- Needs a model set in Settings (the same as typed tasks).
+
+NEW IN v0.56.0 - Run 24/7 switch
+- Open Trust5 Settings and scroll to "Run 24/7" (also linked from the
+  Extras list). Tick "Keep Trust5 on 24/7 on this PC".
+- When on, the PC helper starts a small watchdog (service\run247.mjs). Every
+  30 seconds it checks the helper. If the helper stopped, it starts it again.
+- On Windows, if Chrome is not running, the watchdog opens Chrome with the
+  Trust5 panel page in a tab. Chrome runs the extension in the background,
+  so scheduled tasks and page watches fire on time even when you closed the
+  browser window. A scheduled task with no page address opens a normal web
+  page to start from when no web page is open.
+- The switch is saved on this PC (run247.json). After a reboot, Trust5
+  Setup starts the helper, and the helper starts the watchdog again because
+  the switch is on. Turn the switch off to stop the watchdog; it exits by
+  itself within half a minute.
+- Limits: the PC must be on and awake (it does not wake a sleeping PC).
+  Unattended runs still cannot buy, pay, delete or submit without your
+  approval; those stop and wait in "Needs you". Chrome auto-start is
+  Windows only; other systems keep the helper running.
+- To use it: update Trust5 Setup, then reload the unpacked extension at
+  chrome://extensions (or wait for the store update). Open Settings, tick
+  the switch once. Logs: run247.log in %APPDATA%\TrustFive.
+- Extension version is 0.56.0 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.55.2 - End-to-end check and helper sync fixes
+- Helper run calls now go in strict order: a checkpoint can never arrive
+  after a newer one, and a run can never finish before its last step saves.
+- Starting a task no longer waits for the helper. A slow or missing bridge
+  cannot hold up the task, New chat or the side panel opening.
+- A new task closes an old interrupted run, so the old "Resume task" card
+  does not come back after the new task ends.
+- Resume uses the fast local copy first and the helper copy when Chrome's
+  storage was cleared. A failed Resume no longer shows two error lines.
+- Large chats are cut to stay under the helper's request size limit.
+- New end-to-end test: bridge messages -> helper routes -> run files on
+  disk, across a helper restart. Full suite: all tests pass.
+- Extension version is 0.55.2 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.55.1 - A fixed 20-task test to judge every change
+- bench\tasks.json lists 20 real tasks: fill a form, compare prices, book a
+  slot (find only, no booking), find a key, read a page. Do not edit the
+  list between runs.
+- Run each task with the exact prompt in Trust5. Then run:
+    node tools\bench.mjs fetch --out bench\runs.json
+    node tools\bench.mjs report --runs bench\runs.json --baseline bench\baseline.json
+  Add --save-baseline bench\baseline.json the first time. Later runs show
+  the change in success, steps, seconds and tokens.
+- The numbers come from the helper's run records (v0.55.0). Success comes
+  from your thumb when set, else the agent's finish. A task with no run
+  counts as not successful. See bench\README.md for the steps.
+- No speed or success claim is made for any build without these numbers.
+- Extension version is 0.55.1 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.55.0 - The PC helper keeps the run checkpoints
+- Every chat run now saves its checkpoint on this PC, in the Trust5 helper
+  (folder runs\ next to the vault, in %APPDATA%\TrustFive on Windows).
+- A run that stops because Chrome closed, the browser was restarted, or the
+  extension was reloaded stays in the helper. The side panel shows the same
+  "Resume task" card. Resume works even if Chrome's own extension storage
+  was cleared, because the helper holds the chat and the step.
+- When the helper starts again, a run left "running" is marked interrupted
+  and offered for resume. A run with no save for 2 minutes is treated the
+  same way (the worker or browser went away).
+- Finished runs stay in the helper as run records: task, steps, time, tokens,
+  summary, success and your thumbs. The newest 50 are kept. Secrets in the
+  saved chat are redacted before they reach the disk.
+- No helper or no bridge: the Chrome-storage checkpoint from 0.54.0 is still
+  used. The extension side panel stays the view and the approval button.
+- Extension version is 0.55.0 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.54.0 - Long tasks continue after Chrome closes
+- While a task runs, Trust5 saves a checkpoint after every step. It holds
+  the task, the chat so far, the step to continue from and the tab.
+- If Chrome closes, sleeps or reloads the extension during a task, the side
+  panel shows a card: "Task stopped when Chrome closed." Click "Resume task".
+  The task continues from the saved step with a fresh batch of steps. It
+  reads the page again before it acts, because old page refs are stale.
+- Stop, a finished task or a new chat clears the checkpoint. A checkpoint
+  older than 7 days is not offered.
+- This is extension-side resume. A task that was stopped by a Stop click is
+  not resume-able. Nothing extra is sent anywhere; the checkpoint stays in
+  Chrome local storage on this PC.
+- Extension version is 0.54.0 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.53.0 - Keys added in the router are remembered too
+- A key you add in the router dashboard (127.0.0.1:4000) is copied into the
+  shared encrypted vault by the helper. It checks the router config every
+  minute, and also when Trust5 starts or opens the router.
+- A key you add on a provider card in Trust5 Settings is copied into the
+  shared vault too (every 5 minutes, and at start).
+- So one vault holds every key: scanner, router dashboard and extension.
+  After an update, reinstall or router reset, the keys go back into the
+  extension, the provider cards and the router by themselves. You never
+  re-install a key unless it has died.
+- Extension version is 0.53.0 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.52.0 - Keys stay after an update or reinstall
+- The shared encrypted vault now lives in %APPDATA%\TrustFive (on Windows),
+  outside the Trust5 program folder. Updates and reinstalls do not touch it.
+  An older vault in %LOCALAPPDATA%\Trust5\.service-data is copied over once,
+  so nothing is lost.
+- On startup and after an update Trust5 scans this PC, tests the keys, saves
+  the working ones in the vault, and puts each key on its provider card (for
+  example Google AI Studio for Gemini). Keys in the vault also go back into
+  the extension and the local router by themselves.
+- The helper keeps an encrypted daily copy of the vault
+  (%APPDATA%\TrustFive\backups). If vault.json is missing, it comes back.
+- The daily backup in Downloads\Trust5 Backups no longer holds API keys.
+  Use "Export encrypted" with a passphrase for a portable backup.
+- Extension version is 0.52.0 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.51.6 - Trust5-green router page again, not the old blue one
+- The Local router icon now reloads an open router tab. An old tab from the
+  blue Free-LLM Router now shows the green Trust5 LM Router dashboard.
+- Start Trust5 now finds and stops the upstream Free-LLM Router in the
+  .free-llm folder too (not only the Trust5 folder), then starts the bundled
+  green Trust5 LM Router. If the Windows port list is missing, netstat is used.
+- Extension version is 0.51.6 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.51.5 - Faster Setup update and one router tab
+- Trust5 Setup no longer stops with "Error opening file for writing" on
+  runtime\node\node.exe during an update. If Trust5 or antivirus holds the
+  file for a moment, Setup waits and tries again by itself. Stop-Trust5.ps1
+  also waits until Windows frees node.exe.
+- The Local router icon opens the router dashboard in one browser tab. If the
+  router tab is already open, the icon shows that tab again. It does not open
+  a new tab each time. The Settings router button does the same.
+- Extension version is 0.51.5 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.51.4 - Settings menu groups start closed
+- In Settings, the Setup, Agent, Data, Account and Extras menus start closed.
+  Click a menu name to open it. Only one menu is open at a time.
+- The page still highlights the section you are on. Scrolling does not open a
+  menu. A link to a section opens its menu.
+- Extension version is 0.51.4 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.51.3 - Router icon opens the dashboard in a browser tab
+- Click the Local router icon (one above Settings) to open the green router
+  dashboard in a new browser tab. The side panel stays on chat. No router page
+  covers the chat, and the icon does not change while the chat is open.
+- One click starts the router through the helper if it is stopped, then opens
+  the dashboard already running. A second click while it opens does nothing.
+- Get started and the command palette open the same router dashboard tab.
+- Extension version is 0.51.3 for the next Chrome Web Store update. No API
+  keys are packed in any ZIP or EXE.
+
+NEW IN v0.51.2 - One normal Chrome side panel (no desktop page)
+- Trust5 no longer opens the side panel page as a full browser tab. The only
+  Trust5 window is the Chrome side panel: click the Trust5 icon in the toolbar
+  or press Ctrl+E. Settings and the router dashboard open as normal pages only
+  when you click them.
+- Setup no longer adds the "Trust5 Scan" desktop and Start menu shortcuts, and
+  it removes old ones. Scanning stays in the extension: use the Key scanner
+  icon in the side panel and click Run now, or Settings > Key scanner. Trust5
+  still scans by itself when Chrome starts.
+- If an old shortcut or bookmark opens sidepanel.html in a tab, the page now
+  shows one short message and an "Open side panel" button instead of a second
+  copy of Trust5. Only one scan runs.
+- The installer opens the Chrome Web Store listing when the store copy is not
+  paired, including when an old folder copy is paired, so Chrome updates the
+  extension by itself from the store.
+- Trust5 no longer opens the router dashboard in a new tab by itself at
+  install. Open it from the Local router icon in the side panel.
+
+NEW IN v0.51.1 - Get started downloads Setup from GitHub
+- If the local helper is not installed yet, Get started now downloads the
+  newest Trust5-Setup.exe from GitHub Releases by itself. Open the downloaded
+  file once to install, then click Check again.
+- Chrome and Windows always need that one click to run an installer from the
+  internet. No extension can start an EXE without it.
+- A GitHub Actions workflow (Local setup release) builds the Setup EXE and the
+  ZIP packages and publishes them to GitHub Releases. Each release also has the
+  stable name Trust5-Setup.exe, so Get started always finds the newest Setup.
+  Push a tag such as v0.51.1, or run the workflow by hand from the Actions tab.
+- Extension version is 0.51.1 for the next Chrome Web Store update. Chrome
+  installs and updates store extensions by itself once a new version is
+  published. The Open GitHub release button opens the releases page as a
+  fallback.
+- Trust5 is published (unlisted) in the Chrome Web Store as
+  kephadopoalnodjmibogekilhfcoahbg under publisher
+  4f3a84c9-b646-4621-abd4-0eac4ed6798c. The installer opens that listing.
+  The helper and bridge accept both the store ID and the local unpacked ID.
+  The release workflow uploads and publishes the store ZIP when the three
+  TRUST5_CWS OAuth secrets are set in GitHub.
+
+NEW IN v0.51.0 - Get started, local router page and key scanner page
+- First open of the side panel shows Get started. One click starts the local
+  helper and router. If the helper is not installed, Get started downloads the
+  newest Trust5 Setup from GitHub Releases (v0.51.1 and later). Chrome Web
+  Store rules do not let an extension install an EXE by itself.
+- The Local router icon (one above Settings) opens a full side panel page with
+  router status, Start router, the green dashboard and links to Free keys,
+  Models, Playground, Activity and Settings.
+- A new Key scanner icon opens a page with a Run now button. It scans this PC
+  and the network, tests keys, saves working keys to the Key Vault and provider
+  cards, and adds them to the local router.
+- Extension version is 0.51.0 for the next Chrome Web Store update. Chrome
+  installs and updates store extensions by itself once a new version is
+  published. No API keys are packed in any ZIP or EXE.
+
+NEW IN v0.49.0 - Shared vault and Trust5 bridge (extension + scanner + desktop)
+- One shared encrypted vault now holds provider keys for Trust5 Desktop and
+  the Chrome extension. A fresh install unlocks it by itself. On Windows the
+  random passphrase is sealed with Windows DPAPI (current user).
+- New Trust5 bridge (co.uk.trustfive.bridge) connects the extension, the
+  shared vault and the desktop app. The extension pulls providers saved by
+  the PC scanner or added in Desktop, with no copy and paste.
+- The PC scanner now saves working keys into the shared vault as well as the
+  extension Key Vault, so Trust5 Desktop can use them too.
+- Trust5 Desktop reads the shared vault on launch and saves new providers
+  back to it. Keys stay in the vault and are never shown in lists.
+- Windows installer registers both native hosts per user (no admin), removes
+  both on uninstall, and copies the new bridge launcher. Portable zip users
+  can run install-bridge.cmd once after pairing.
+- TrustFive brand colours and font are applied to Trust5 Desktop.
+
+NEW IN v0.48.0 - End-to-end fixes for startup, scanning and auto-add
+- Key scanner buttons (Run scan, Insert example, Clear, Scan all PC) work
+  right away when Settings opens. Fast clicks are not lost.
+- If Chrome starts before the helper, opening Settings now finishes the
+  pending startup scan instead of dropping it.
+- Discovered working keys become the active provider, so the assistant is
+  ready after the first scan.
+- Startup setup writes are serialized. Saved network ranges and provider
+  changes are no longer overwritten during Chrome startup.
+- All browser E2E checks pass: scanner, auto-scan, auto-keys, late helper,
+  inventory, PC scan, companion, one-click, super-agent, browser and Desktop.
+
+NEW IN v0.47.0 - Fresh free catalogue, better model fit advice
+- Free provider list updated from the Free-LLM project on GitHub (MIT),
+  snapshot 22 December 2026. New entries: HackRouter and Inferaft. Stale
+  entries were removed. The router offline snapshot is also updated.
+- Trust5 Desktop model search now shows a fit grade (Great, Good or Tight),
+  a 0-100 score and a plain reason, such as free VRAM headroom. Results sort
+  by best fit first. This uses ideas from the free MIT projects llmfit and
+  bytefit; no code was copied and no new dependency was added.
+- Model search presets: Coder, Small and fast, Gemma, Abliterated. Presets
+  only fill the search words. Trust5 still checks checksum, licence and fit.
+- Free guest mode and the bundled router stay free. No account is needed.
+
+NEW IN v0.46.0 - Connect tools, key rotation, one-click local apps
+- Settings > Connect coding tools: one button sets up Claude Code, Codex,
+  OpenCode, Aider or Crush on the local router. Undo removes Trust5's changes.
+  It needs the Trust5 helper. Qwen Code and Goose steps are in the router dashboard.
+- If a router key was shared, rotate it: open a terminal in
+  %LOCALAPPDATA%\Trust5, run node tools\rotate-router-key.mjs, then restart
+  Trust5 or Windows. The old key stops working. No key is printed.
+- Trust5 Desktop can start installed Ollama or LM Studio, pick the best
+  installed model that fits, download a fitting Ollama model if none exists,
+  and search Hugging Face for GGUF models that fit the PC.
+- The helper start lock stops two starts at once. Logs rotate at 5 MB.
+- Free guest mode, BazaarLink speed order and AI Horde fallback stay as before.
+- Chrome still needs its one-time Load unpacked step.

@@ -111,3 +111,56 @@ The Companion also exposes authenticated routes for approved workspace listing/r
 - Store the pairing token only in extension local storage and never expose it to content scripts.
 
 The current implementation exposes the routes above. The API remains local-only and requires the paired bearer token and exact extension Origin.
+
+## Desktop executor and device pairing (v0.22.0)
+
+Full rules, body shapes, action types and test status are in
+`tools/trust5-companion/DESKTOP-EXECUTOR.md`. These routes need the Companion bearer token and extension Origin, except the device self-service routes, which use a device token instead.
+
+### Desktop executor
+
+| Method | Route | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/v1/desktop-executor/status` | — | consent, counts, limits, action catalogue |
+| POST | `/v1/desktop-executor/consent` | `{ "consent": true, "durationMs": 300000 }` | active consent |
+| DELETE | `/v1/desktop-executor/consent` | — | consent revoked |
+| POST | `/v1/desktop-executor/capture` | — | `{ capture: { width, height, imageBase64, at } }`; needs consent |
+| GET | `/v1/desktop-executor/actions?status=&limit=` | — | queued actions |
+| POST | `/v1/desktop-executor/actions` | `{ "action": { "type": "type_text", "text": "hello" }, "taskId": "task_1" }` | 201 queued action, waits for approval |
+| POST | `/v1/desktop-executor/actions/{id}/approve` | `{ "decision": "allow_once" }` or `{ "decision": "deny" }` | updated action |
+| POST | `/v1/desktop-executor/actions/{id}/execute` | — | executed action (`done`, `unverified`, or an error) |
+| GET | `/v1/desktop-executor/history?limit=` | — | bounded history (last 100) |
+
+Action types: `type_text`, `key`, `click`, `move_mouse`. `POST /v1/stop-all` also revokes consent and cancels waiting actions.
+
+Extra error codes: `CONSENT_REQUIRED` (403), `APPROVAL_REQUIRED` (403), `APPROVAL_DENIED` (403), `SENSITIVE_FIELD` (403), `RATE_LIMITED` (429), `ACTION_FAILED` / `ACTION_TIMEOUT` (502), `CONFLICT` (409), `NOT_FOUND` (404).
+
+### Device pairing and revocation
+
+Admin routes (Companion bearer token):
+
+| Method | Route | Body | Result |
+| --- | --- | --- | --- |
+| POST | `/v1/devices/pairing-codes` | `{ "name": "Studio PC", "capabilities": ["screen", "files"], "ttlMs": 300000 }` | 201 `{ pairingCode: { id, code, name, capabilities, expiresAt } }` |
+| GET | `/v1/devices/pairing-codes` | — | pending codes without plain text or hashes |
+| POST | `/v1/devices/pair` | `{ "code": "A1B2C3D4E5F6", "name": "Studio PC" }` | 201 `{ device, token }`; token shown once |
+| GET | `/v1/devices` | — | all devices with status (`online`, `offline`, `revoked`) |
+| GET | `/v1/devices/{id}` | — | device and its history |
+| GET | `/v1/devices/{id}/history` | — | bounded device history (last 100) |
+| POST | `/v1/devices/{id}/revoke` | — | revoked device |
+| POST | `/v1/devices/{id}/rotate-token` | — | `{ device, token }`; old token stops at once |
+| POST | `/v1/devices/revoke-all` | — | `{ revoked: count }` |
+
+Device routes (`Authorization: Bearer <device token>`):
+
+| Method | Route | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/v1/devices/self` | — | device and its history |
+| POST | `/v1/devices/self/heartbeat` | — | updates last seen |
+| POST | `/v1/devices/self/executions` | `{ "capability": "screen", "action": "screenshot", "outcome": "done" }` | 200 with entry and recent history; 403 `FORBIDDEN` without the capability |
+
+Capabilities: `screen`, `mouse_keyboard`, `files`, `update` (default `screen` only). Pairing codes and device tokens are stored only as salted SHA-256 hashes.
+
+Extra error codes: `PAIRING_INVALID` (400), `DEVICE_UNAUTHORIZED` (401), `FORBIDDEN` (403), `CONFLICT` (409).
+
+Test status: Node tests on Linux with a fake desktop driver pass (`tests/companion-executor.test.js`, `tests/companion-pairing.test.js`). The Windows PowerShell driver is not tested on Windows yet.

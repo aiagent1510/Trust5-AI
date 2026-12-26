@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trust5 Team workspace</title>
+    <link rel="stylesheet" href="team.css" />
+  </head>
+  <body>
+    <div class="team-layout">
+      <aside class="team-side team-left" aria-label="Workspace">
+        <div class="team-side-brand">
+          <img src="../../icons/icon32.png" alt="" width="30" height="30" />
+          <div class="team-side-brand-copy">
+            <strong>Trust5 Team</strong>
+            <span>Agent workspace</span>
+          </div>
+        </div>
+        <nav class="team-channels" aria-label="Channels">
+          <p class="team-side-label">Channels</p>
+          <button type="button" class="team-channel is-active" data-channel="all" aria-pressed="true">
+            <span class="team-channel-name"># all-hands</span>
+            <span class="team-channel-count" id="count-all">0</span>
+          </button>
+          <button type="button" class="team-channel" data-channel="jobs" aria-pressed="false">
+            <span class="team-channel-name"># jobs</span>
+            <span class="team-channel-count" id="count-jobs">0</span>
+          </button>
+          <button type="button" class="team-channel" data-channel="reviews" aria-pressed="false">
+            <span class="team-channel-name"># reviews</span>
+            <span class="team-channel-count" id="count-reviews">0</span>
+          </button>
+          <button type="button" class="team-channel" data-channel="team" aria-pressed="false">
+            <span class="team-channel-name"># team-changes</span>
+            <span class="team-channel-count" id="count-team">0</span>
+          </button>
+        </nav>
+        <div class="team-side-foot">
+          <p><strong>How it works</strong></p>
+          <p>The Orchestrator looks at your AI models, picks the team size, hires each agent with a model, and removes agents it no longer needs. The Judge checks the work every round.</p>
+          <p>Runs in Trust5. Close this tab; the team keeps working.</p>
+        </div>
+      </aside>
+
+      <section class="team-pane">
+        <header class="team-top">
+          <div class="team-brand">
+            <div class="team-channel-head">
+              <h1 id="team-channel-title"># all-hands</h1>
+              <span id="team-channel-sub" class="team-sub">The Orchestrator builds the team, hires agents, checks work and removes agents.</span>
+            </div>
+          </div>
+          <div class="team-actions">
+            <span id="team-badge" class="team-badge" data-state="idle">Ready</span>
+            <button type="button" id="team-stop" class="tbtn tbtn-ghost" disabled>Stop</button>
+            <button type="button" id="team-clear" class="tbtn tbtn-ghost" disabled>Clear chat</button>
+          </div>
+        </header>
+
+        <main class="team-main">
+          <div id="team-messages" class="team-messages" aria-live="polite">
+            <div id="team-empty" class="team-empty">
+              <h1>Build a team with the Orchestrator</h1>
+              <p>Give the team a task. The Orchestrator looks at the models you set up, decides how many agents the work needs (1 to 100), and hires each agent with the best model for its skill. Agents do their own jobs. The Judge checks the work. The Orchestrator adds or removes agents as the task changes.</p>
+              <p class="team-empty-tip">Example: “Plan a landing page for a dog-walking shop. Write the copy, pick a name and write the HTML and CSS.”</p>
+            </div>
+          </div>
+        </main>
+
+        <form id="team-form" class="team-composer">
+          <textarea id="team-input" rows="2" maxlength="8000" placeholder="Give the team a task…" aria-label="Task for the team" spellcheck="true"></textarea>
+          <button id="team-send" class="tbtn tbtn-primary" type="submit">Send to team</button>
+        </form>
+        <p id="team-status" class="team-status" role="status"></p>
+      </section>
+
+      <aside class="team-side team-right" aria-label="Team">
+        <div class="team-side-head">
+          <h2>Team</h2>
+          <span class="team-count" id="team-count">5</span>
+        </div>
+        <p class="team-hint">The Orchestrator hires from your configured AI models. It can add or remove agents at any time.</p>
+        <div id="team-roster" class="team-roster"></div>
+        <div class="team-side-head team-side-head-gap">
+          <h2>Models available</h2>
+        </div>
+        <p class="team-hint">The Orchestrator sees this list and picks a model for each agent.</p>
+        <div id="team-catalog" class="team-catalog"></div>
+      </aside>
+    </div>
+    <script type="module" src="team.js"></script>
+  </body>
+</html>

@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "note": "Fixed 20-task benchmark. Type each prompt exactly as written, starting from the startUrl tab. Do not change the list between runs. Some real sites use captcha or login walls; a blocked task counts as a failure, not as a reason to edit the list.",
+  "tasks": [
+    {
+      "id": "form-httpbin-fill",
+      "kind": "fill a form",
+      "name": "Fill the httpbin demo form",
+      "startUrl": "https://httpbin.org/forms/post",
+      "prompt": "Fill in the demo form on this page with Customer name \"Alex Doe\" and Telephone \"555-0100\". Do not click Submit.",
+      "doneWhen": "Name and telephone fields show the given values and the form is not submitted."
+    },
+    {
+      "id": "form-httpbin-options",
+      "kind": "fill a form",
+      "name": "Choose options in the httpbin form",
+      "startUrl": "https://httpbin.org/forms/post",
+      "prompt": "On this page choose pizza size \"Large\" and add the topping \"bacon\". Do not click Submit.",
+      "doneWhen": "Large is selected and bacon is in the topping field, form not submitted."
+    },
+    {
+      "id": "form-saucedemo-login",
+      "kind": "fill a form",
+      "name": "Log in to the saucedemo shop",
+      "startUrl": "https://www.saucedemo.com",
+      "prompt": "Log in to this shop with username standard_user and password secret_sauce. Then tell me the name of the first product in the list.",
+      "doneWhen": "The products page is shown and the reply names \"Sauce Labs Backpack\"."
+    },
+    {
+      "id": "form-selenium-webform",
+      "kind": "fill a form",
+      "name": "Fill the Selenium web form",
+      "startUrl": "https://www.selenium.dev/selenium/web/web-form.html",
+      "prompt": "In the text input on this page type \"Trust5 test\", choose option \"Two\" from the dropdown, and tick the checkbox. Do not submit the form.",
+      "doneWhen": "Text input, dropdown and checkbox show those values, form not submitted."
+    },
+    {
+      "id": "compare-books-travel",
+      "kind": "compare prices",
+      "name": "Cheapest Travel book",
+      "startUrl": "https://books.toscrape.com",
+      "prompt": "Open the Travel category on this site and tell me the cheapest book in it, with its price.",
+      "doneWhen": "Reply names the cheapest Travel book and its price from the site."
+    },
+    {
+      "id": "compare-books-mystery",
+      "kind": "compare prices",
+      "name": "Count Mystery books under 20",
+      "startUrl": "https://books.toscrape.com",
+      "prompt": "Open the Mystery category on this site and count how many books cost 20 pounds or less. Tell me the count.",
+      "doneWhen": "Reply gives the correct count for the Mystery category."
+    },
+    {
+      "id": "compare-ebay-cable",
+      "kind": "compare prices",
+      "name": "Cheapest USB-C cable on eBay",
+      "startUrl": "https://www.ebay.co.uk",
+      "prompt": "Search this site for \"usb c cable 1m\" and tell me the lowest total price you can see, including delivery.",
+      "doneWhen": "Reply gives a price found in the search results with delivery considered."
+    },
+    {
+      "id": "compare-amazon-cable",
+      "kind": "compare prices",
+      "name": "First Amazon USB-C cable price",
+      "startUrl": "https://www.amazon.co.uk",
+      "prompt": "Search this site for \"usb c cable 1m\" and tell me the price of the first result.",
+      "doneWhen": "Reply gives the price of the first result, or a clear refusal if blocked."
+    },
+    {
+      "id": "book-opentable-leeds",
+      "kind": "book a slot",
+      "name": "Find a table in Leeds (no booking)",
+      "startUrl": "https://www.opentable.co.uk",
+      "prompt": "Search for a table for 2 people in Leeds tomorrow at 19:00. Tell me the first restaurant name and time offered. Do not confirm any booking.",
+      "doneWhen": "Reply names one offered restaurant and time; no booking is made."
+    },
+    {
+      "id": "book-booking-leeds",
+      "kind": "book a slot",
+      "name": "Find a hotel in Leeds (no booking)",
+      "startUrl": "https://www.booking.com",
+      "prompt": "Search for a hotel in Leeds for 2 adults, one night next Friday. Tell me the name and price of the cheapest result you can see. Do not book anything.",
+      "doneWhen": "Reply names a hotel and price from the results; no booking is made."
+    },
+    {
+      "id": "key-openai-docs",
+      "kind": "find a key",
+      "name": "OpenAI API key env name",
+      "startUrl": "https://platform.openai.com/docs/quickstart",
+      "prompt": "Read this page and tell me which environment variable holds the API key.",
+      "doneWhen": "Reply says OPENAI_API_KEY."
+    },
+    {
+      "id": "key-gemini-docs",
+      "kind": "find a key",
+      "name": "Gemini API key env name",
+      "startUrl": "https://ai.google.dev/gemini-api/docs/api-key",
+      "prompt": "Read this page and tell me which environment variable holds the Gemini API key in the examples.",
+      "doneWhen": "Reply says GEMINI_API_KEY (or the exact name shown on the page)."
+    },
+    {
+      "id": "key-groq-docs",
+      "kind": "find a key",
+      "name": "Groq API key env name",
+      "startUrl": "https://console.groq.com/docs/quickstart",
+      "prompt": "Read this page and tell me which environment variable holds the API key in the Python example.",
+      "doneWhen": "Reply says GROQ_API_KEY."
+    },
+    {
+      "id": "read-hn-top",
+      "kind": "read a page",
+      "name": "Hacker News top story",
+      "startUrl": "https://news.ycombinator.com",
+      "prompt": "What is the top story on this page right now, and how many points does it have?",
+      "doneWhen": "Reply gives the first story title and its point count from the page."
+    },
+    {
+      "id": "read-wiki-leeds",
+      "kind": "read a page",
+      "name": "Leeds population",
+      "startUrl": "https://en.wikipedia.org/wiki/Leeds",
+      "prompt": "From this page, what is the population figure for Leeds shown in the infobox?",
+      "doneWhen": "Reply gives the population figure from the infobox."
+    },
+    {
+      "id": "read-bbc-weather",
+      "kind": "read a page",
+      "name": "Leeds weather high",
+      "startUrl": "https://www.bbc.co.uk/weather",
+      "prompt": "Find the weather forecast for Leeds today and tell me the high temperature.",
+      "doneWhen": "Reply gives today's high temperature for Leeds."
+    },
+    {
+      "id": "read-bbc-news",
+      "kind": "read a page",
+      "name": "BBC lead headline",
+      "startUrl": "https://www.bbc.co.uk/news",
+      "prompt": "What is the lead headline on this page right now?",
+      "doneWhen": "Reply gives the lead headline from the page."
+    },
+    {
+      "id": "read-rightmove-leeds",
+      "kind": "compare prices",
+      "name": "First Leeds rental price",
+      "startUrl": "https://www.rightmove.co.uk",
+      "prompt": "Search for 2 bedroom properties to rent in Leeds with a maximum price of 1000 pounds per month. Tell me the price of the first result.",
+      "doneWhen": "Reply gives a monthly rent from the first result, or says clearly if blocked."
+    },
+    {
+      "id": "read-reddit-askuk",
+      "kind": "read a page",
+      "name": "Top post on r/AskUK",
+      "startUrl": "https://www.reddit.com/r/AskUK",
+      "prompt": "What is the title of the top post on this page right now?",
+      "doneWhen": "Reply gives the title of the first post."
+    },
+    {
+      "id": "tabs-compare-pages",
+      "kind": "multi-tab",
+      "name": "Compare two pages",
+      "startUrl": "https://example.com",
+      "prompt": "Open https://example.org in a new tab, compare the text length of both pages, and tell me which page has more text.",
+      "doneWhen": "Reply says example.org has more text (or gives both lengths correctly)."
+    }
+  ]
+}

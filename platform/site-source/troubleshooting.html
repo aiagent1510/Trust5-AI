@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · Trust5</title>
+<meta name="description" content="Fix common Trust5 setup, model, Companion, Chrome extension and update problems.">
+<link rel="stylesheet" href="styles.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="mark">T5</span> Trust5</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="download.html">Download</a>
+      <a href="release-notes.html">Release notes</a>
+      <a href="docs.html">Setup docs</a>
+      <a href="updates.html">Update status</a>
+      <a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+<div class="hero"><div class="wrap"><h1>Troubleshooting</h1><p class="lead">Most problems have a simple fix. Trust5 shows real errors and lets you retry each step.</p></div></div>
+<main><div class="wrap">
+  <section class="card">
+    <h2>The wizard stops at a step</h2>
+    <p>Read the error on the step. Fix the cause, then click Retry. Trust5 resumes from that step and does not repeat finished steps. If you closed the app, open Trust5 again and click Start / resume setup.</p>
+  </section>
+  <section class="card">
+    <h2>Model download fails or is slow</h2>
+    <ul>
+      <li>Check free disk space. The Qwen3.5 4B Q4_K_M model needs about 2.8 GB, plus extra space for updates.</li>
+      <li>A partial download is kept. Click retry to resume. Trust5 verifies file size and SHA-256 before use.</li>
+      <li>For a gated Hugging Face repository, add a read-only token in the wizard or Local AI panel. Public models do not need a token.</li>
+      <li>If Trust5 says the file has no published SHA-256, choose a different model or file. Trust5 does not download files it cannot verify.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>The model is not marked ready</h2>
+    <p>Trust5 tests the model after download: load, chat, streaming, JSON and tool calling, plus vision when selected. A model that fails tool calling is not ready for browser tools. Try the recommended model or another GGUF file. Check Diagnostics and the redacted logs for the failed test name.</p>
+  </section>
+  <section class="card">
+    <h2>The Companion is not connected</h2>
+    <p>Open the desktop app and check the Companion status card. Use Restart if it is stopped. If Windows startup was turned off, turn on automatic startup in Settings. Check that no other program uses the Trust5 ports (helper 47800, Companion 43127, llama-server 47801, desktop 47810).</p>
+  </section>
+  <section class="card">
+    <h2>The Chrome extension is missing or out of date</h2>
+    <p>Open the Chrome Web Store link from the Providers or Update centre panel and install or update the Trust5 extension there. Chrome controls extension installs and updates. Trust5 cannot replace extension files and never claims Chrome updated before Chrome reports the installed version. After installing, open Trust5 once in Chrome to pair.</p>
+  </section>
+  <section class="card">
+    <h2>SmartScreen or antivirus warns about the installer</h2>
+    <p>Only download Trust5 from the official download page, and compare the SHA-256 shown there with the file on your PC. Unsigned placeholder builds can trigger SmartScreen until the Trust5 code-signing certificate is applied to the release build. Do not disable your antivirus; report a warning to Trust5 support.</p>
+  </section>
+  <section class="card">
+    <h2>An update fails</h2>
+    <p>Trust5 checks the release signature and checksum before staging an update. If either check fails, the update is refused and the installed version stays. If an update fails after staging, Trust5 rolls back to the previous version and keeps your data. Click Retry in the Update centre.</p>
+  </section>
+  <section class="card">
+    <h2>Optional local AI app is not found</h2>
+    <p>Start AnythingLLM, Jan, LM Studio or Ollama first, then click <em>Detect local AI apps</em> in the Providers panel. For AnythingLLM, save its API key in the Providers panel so Trust5 can list its models. These apps are optional; Trust5 local AI works without them.</p>
+  </section>
+</div></main><footer class="site">
+  <div class="wrap">
+    <span>© Trust5 · trustfive.co.uk</span>
+    <span><a href="https://github.com/aiagent1510/Trust5-AI" rel="noopener">GitHub repository</a> · <a href="https://github.com/aiagent1510/Trust5-AI/releases" rel="noopener" data-github-releases>GitHub releases</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

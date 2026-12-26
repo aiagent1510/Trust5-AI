@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trust5 Settings</title>
+    <link rel="stylesheet" href="../common/ui.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body class="os-form">
+    <svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="ic-chevron-down" viewBox="0 0 24 24">
+        <path d="M6 9.5l6 6 6-6" />
+      </symbol>
+      <symbol id="ic-plus" viewBox="0 0 24 24">
+        <path d="M12 5.5v13M5.5 12h13" />
+      </symbol>
+      <symbol id="ic-external" viewBox="0 0 24 24">
+        <path d="M14 4.5h5.5V10M19 5l-7.5 7.5" />
+        <path d="M17 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7h4" />
+      </symbol>
+    </svg>
+
+    <!-- A 56px bar with the brand mark, so Settings reads as the same product
+         as the panel and the website rather than a stray extension page. -->
+    <header class="bar">
+      <div class="bar-inner">
+        <div class="brand">
+          <span class="mark" aria-hidden="true"></span>
+          Trust5
+          <span class="brand-sub">Settings</span>
+          <span class="brand-ver" id="app-version" hidden></span>
+        </div>
+        <nav>
+          <a class="txt" href="https://trustfive.co.uk" target="_blank" rel="noopener">
+            trustfive.co.uk <svg class="ic"><use href="#ic-external" /></svg>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/esterhuizen/opensidekick" target="_blank" rel="noopener">
+            Source &amp; docs <svg class="ic"><use href="#ic-external" /></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="rail" aria-label="Settings sections">
+        <details class="rail-group" open>
+          <summary>Setup</summary>
+          <div class="rail-links">
+            <a href="#sec-mode">AI mode</a>
+            <a href="#sec-providers">Providers</a>
+            <a href="#sec-profiles">Model profiles</a>
+            <a href="#sec-free">Free mode</a>
+            <a href="#sec-connect-tools">Connect coding tools</a>
+            <a href="#sec-media">Voice &amp; media</a>
+            <a href="#sec-scout">Scout AI</a>
+            <a href="#sec-vault">Key vault</a>
+            <a href="#sec-scanner">Key scanner</a>
+            <a href="#sec-inventory">Provider discovery</a>
+            <a href="#sec-pc-scan">PC scanner</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Agent</summary>
+          <div class="rail-links">
+            <a href="#sec-behavior">Behavior</a>
+            <a href="#sec-sites">Site permissions</a>
+            <a href="#sec-specialists">Specialist agents</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Data</summary>
+          <div class="rail-links">
+            <a href="#sec-history">Chat history</a>
+            <a href="#sec-memory">Memory</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Account</summary>
+          <div class="rail-links">
+            <a href="#sec-cloud">Trust5 Cloud</a>
+          </div>
+        </details>
+        <details class="rail-group">
+          <summary>Extras</summary>
+          <div class="rail-links">
+            <a href="#sec-prompts">Saved prompts</a>
+            <a href="#sec-sched">Scheduled tasks</a>
+            <a href="#sec-workflows">Workflows</a>
+            <a href="#sec-mcp">MCP tool servers</a>
+            <a href="#sec-skills">Skills</a>
+            <a href="#sec-trustfive">TrustFive UK tools</a>
+            <a href="#smart-checks">Smart checks</a>
+          </div>
+        </details>
+      </nav>
+
+      <main class="content">
+        <p class="lede">
+          Bring your own LLM. Keys are stored locally in this browser and sent
+          only to the provider you choose.
+        </p>
+
+        <section class="card restore-banner" id="restore-banner" hidden>
+          <p class="eyebrow">Nothing set up yet?</p>
+          <h2>Welcome back — restore your Trust5 in one file</h2>
+          <p class="hint">
+            This looks like a fresh start (no providers, no keys, no Scout
+            history). If you had Trust5 set up before, your daily automatic
+            backup is waiting in <strong>Downloads/Trust5 Backups</strong>
+            (or wherever you saved an "Export everything" file). One import
+            brings back every provider, key, setting, prompt, workflow,
+            network host and Scout hunt — nothing is lost, nothing is
+            overwritten.
+          </p>
+          <div class="vault-actions">
+            <button id="restore-banner-import" class="btn">Import everything…</button>
+          </div>
+        </section>
+
+        <section class="card" id="sec-mode">
+          <p class="eyebrow">Setup</p>
+          <h2>How Trust5 runs</h2>
+          <p class="hint">Choose free self-service AI or let Trust5 do it for you. You can change this at any time. Free mode uses your own keys or a keyless provider and costs nothing. Managed mode uses your Trust5 Cloud plan. Hybrid uses Managed first and falls back to your free providers.</p>
+          <div class="ai-mode-grid" role="group" aria-label="AI mode">
+            <button type="button" class="ai-mode-option" id="mode-free" data-mode="free" aria-pressed="true">
+              <span class="ai-mode-name">Free mode</span>
+              <span class="ai-mode-tag">£0</span>
+              <span class="ai-mode-desc">Your own free keys, keyless Pollinations, or Chrome Built-in AI. No bill.</span>
+            </button>
+            <button type="button" class="ai-mode-option" id="mode-managed" data-mode="managed" aria-pressed="false">
+              <span class="ai-mode-name">Trust5 Managed</span>
+              <span class="ai-mode-tag">Pro</span>
+              <span class="ai-mode-desc">Done for you. Uses your Trust5 Cloud plan. No API keys to manage.</span>
+            </button>
+            <button type="button" class="ai-mode-option" id="mode-hybrid" data-mode="hybrid" aria-pressed="false">
+              <span class="ai-mode-name">Hybrid</span>
+              <span class="ai-mode-tag">Pro + free</span>
+              <span class="ai-mode-desc">Uses Trust5 Managed first, then falls back to your free providers.</span>
+            </button>
+          </div>
+          <p id="mode-status" class="hint" role="status" hidden></p>
+
+          <div id="mode-free-panel" class="mode-panel">
+            <p class="hint">Start now with no key at all. Pollinations is a keyless community gateway. Chrome Built-in AI runs on your device in Chrome builds that offer the Prompt API. More free keys are in Free Key Center and Free mode below.</p>
+            <div class="mode-actions">
+              <button type="button" id="free-quick-start" class="btn small">Start free now (no key)</button>
+              <button type="button" id="builtin-ai-add" class="btn btn-ghost small">Add Chrome Built-in AI (no key)</button>
+            </div>
+          </div>
+
+          <div id="mode-managed-panel" class="mode-panel" hidden>
+            <p id="managed-status" class="hint">Checking Trust5 Cloud…</p>
+            <div class="mode-actions">
+              <button type="button" id="managed-ai-use" class="btn small">Use Trust5 Managed AI</button>
+              <button type="button" id="hybrid-ai-use" class="btn btn-ghost small">Use Hybrid</button>
+              <a class="btn btn-ghost small" href="#sec-cloud">Trust5 Cloud sign-in</a>
+            </div>
+            <details class="model-help">
+              <summary>Managed gateway settings (advanced)</summary>
+              <div class="model-help-body">
+                <div class="field">
+                  <label for="ai-mode-managed-url">Managed gateway base URL</label>
+                  <input type="text" id="ai-mode-managed-url" placeholder="Leave blank to use your Trust5 Cloud server + /v1/ai" autocomplete="off" />
+                  <p class="hint">Leave blank to use the Trust5 Cloud server you signed in to, with /v1/ai added.</p>
+                </div>
+                <div class="field">
+                  <label for="ai-mode-managed-model">Managed model</label>
+                  <input type="text" id="ai-mode-managed-model" placeholder="trust5-auto" autocomplete="off" />
+                  <p class="hint">The model name sent to the managed gateway. The default is trust5-auto.</p>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" id="sec-providers">
+          <p class="eyebrow">Setup</p>
+          <h2>Providers</h2>
+          <p class="hint">Add one or more model providers, then pick the one to use.</p>
+
+          <div class="local-api-row">
+            <p class="hint" id="local-ai-status" role="status">Checking the local API on this PC…</p>
+            <button type="button" id="local-ai-start" class="btn btn-ghost small">Start local API</button>
+          </div>
+
+          <details class="model-help">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              Need help choosing a model that works well?
+            </summary>
+            <div class="model-help-body">
+              <p>
+                Trust5 drives your browser by <strong>calling tools</strong>
+                and (when Vision is on) <strong>looking at screenshots</strong>, so
+                pick a model that supports both:
+              </p>
+              <ul>
+                <li>
+                  <strong>Tool / function calling — required.</strong> Without it the
+                  agent can't click, type, or navigate at all.
+                </li>
+                <li>
+                  <strong>Vision (image input) — recommended.</strong> It's on by
+                  default. Without it, anything that needs to <em>see</em> the page
+                  (reading an image, a chart, a screenshot) won't work.
+                </li>
+              </ul>
+              <p class="warn">
+                Two things trip people up: (1) within a family, often only a
+                specific variant sees images — e.g. GLM's <code>-V</code> variant or
+                DeepSeek's <code>VL</code> line, not the plain text model. (2) A
+                model can support vision but have <strong>no tool-calling
+                endpoint</strong> — some Qwen-VL endpoints on OpenRouter are like
+                this, so they can see the page but can't act on it. You need
+                <em>both</em>.
+              </p>
+              <p>
+                <strong>Easy picks — tested, tools + vision both work:</strong> the
+                open <code>qwen/qwen3-vl-30b-a3b-instruct</code> is a fast, capable
+                default (use <code>qwen/qwen3-vl-235b-a22b-instruct</code> for more
+                muscle). <code>meta-llama/llama-4-maverick</code>,
+                <code>mistralai/mistral-small-3.2-24b-instruct</code> and
+                <code>google/gemma-3-27b-it</code> also pass.
+              </p>
+              <p>
+                Prefer a closed model? <code>anthropic/claude-sonnet-5.5</code> is
+                the current balanced closed pick.
+              </p>
+              <p>
+                Exploring on your own? Don't match on vision alone — open the
+                <a href="https://openrouter.ai/models" target="_blank" rel="noopener">OpenRouter models list</a>,
+                filter by <strong>Tools</strong> <em>and</em> image support, then
+                paste the id into a provider below and hit <strong>Test</strong> to
+                confirm both live. That beats any name we hard-code, which goes stale.
+              </p>
+            </div>
+          </details>
+
+          <div class="add-row">
+            <select id="preset-select">
+              <option value="">Add a provider…</option>
+            </select>
+            <button id="add-provider" class="btn">Add</button>
+          </div>
+
+          <div class="discover-block">
+            <p class="hint">Find providers: paste a base URL or a local address such as <code>localhost:11434</code>. Trust5 works out the provider type before you add it. Nothing is added until you click Add provider.</p>
+            <div class="discover-row">
+              <input id="discover-url" type="search" placeholder="https://…/v1 or localhost:11434" aria-label="Address to find a provider" autocomplete="off" />
+              <button id="discover-find" class="btn btn-ghost small">Find</button>
+              <button id="discover-local" class="btn btn-ghost small">Check local servers</button>
+            </div>
+            <p id="discover-status" class="hint" role="status" hidden></p>
+            <div id="discover-results" class="discover-results"></div>
+          </div>
+
+          <div class="provider-filter-row">
+            <input id="provider-filter" type="search" placeholder="Filter your providers by name…" autocomplete="off" />
+          </div>
+
+          <div class="provider-filter-row">
+            <input id="provider-catalog-find" type="search" placeholder="Find any provider — type a name, a tag like free or local, or a model…" autocomplete="off" />
+            <p class="hint">Searches every model provider in the catalog below. Typing opens the list and filters it as you type.</p>
+          </div>
+
+          <details class="model-help catalog-wrap" id="catalog-wrap">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              <span id="catalog-headline">Browse the provider catalog</span>
+              <span class="cat-tag-chips">
+                <button class="cat-tag-chip" data-term="top10">top 10 free</button>
+                <button class="cat-tag-chip" data-term="free">free tiers</button>
+                <button class="cat-tag-chip" data-term="cheap">cheap</button>
+                <button class="cat-tag-chip" data-term="gem">hidden gems</button>
+              </span>
+            </summary>
+            <div class="model-help-body catalog-body">
+              <div class="free-center">
+                <p class="eyebrow">Free Key Center</p>
+                <p class="hint">
+                  The providers that <strong>give you a key free</strong> for
+                  learning and building, ranked by what you get. Grab the keys
+                  (each takes about a minute), add them here, and the agent
+                  automatically hops to the next one when a free quota runs out
+                  mid-task. The first entry needs no key at all.
+                </p>
+                <div id="free-list" class="catalog-list"></div>
+              </div>
+              <p class="hint">
+                Then the full catalog — one hundred places to get an API key:
+                the big labs, the fast inference hosts, the discount routers
+                (TeamoRouter, Requesty, CheapRouter), the free community
+                gateways, the EU and CN underdogs. Search by name or by what
+                you want (“z.ai”, “cheap eu”, “free gem”, “router”, “local”).
+              </p>
+              <input id="catalog-search" type="search" placeholder="Search the catalog — name, tag, or note…" autocomplete="off" />
+              <p id="catalog-count" class="hint"></p>
+              <div id="catalog-list" class="catalog-list"></div>
+            </div>
+          </details>
+
+          <div id="provider-list" class="provider-list"></div>
+          <p id="no-providers" class="empty-note">No providers yet. Add one above to get started.</p>
+        </section>
+
+        <section class="card" id="sec-profiles">
+          <p class="eyebrow">Setup</p>
+          <h2>Agent model profiles</h2>
+          <p class="hint">Optional. Send different jobs to different models you already set up above. Each list shows only your providers and their models. A profile with no model picked uses the active provider. Profiles are saved with your settings and included in backups.</p>
+          <div id="agent-profiles-list" class="agent-profiles"></div>
+        </section>
+
+        <section class="card" id="sec-free">
+          <p class="eyebrow">Setup</p>
+          <h2>Free way to run Trust5</h2>
+          <p class="hint">No paid plan needed. Start with a keyless provider, run the bundled Free-LLM Router, or use your own free keys with automatic failover. Keys stay in this browser.</p>
+          <div class="free-mode-grid">
+            <div class="free-mode-option">
+              <div class="free-mode-head"><span class="cat-name">Start now with no key</span><span class="cat-badge cat-badge-free">NO KEY</span></div>
+              <p class="hint">Pollinations is a keyless community gateway. Add it and chat right away.</p>
+              <button type="button" class="btn btn-ghost small free-mode-add" data-id="pollinations">Add Pollinations</button>
+            </div>
+            <div class="free-mode-option">
+              <div class="free-mode-head"><span class="cat-name">Free-LLM Router (included)</span><span class="cat-badge cat-badge-gem">FREE ROUTER</span></div>
+              <p class="hint">Trust5's PC helper starts this router automatically with <code>Start-Trust5.cmd</code>. It puts your free provider keys behind <code>http://localhost:4000/v1</code> and switches provider when one runs out.</p>
+              <button type="button" class="btn btn-ghost small free-mode-add" data-id="free-llm-router">Add Free-LLM Router</button>
+            </div>
+            <div class="free-mode-option">
+              <div class="free-mode-head"><span class="cat-name">FreeLLMAPI (optional)</span><span class="cat-badge cat-badge-gem">FREE ROUTER</span></div>
+              <p class="hint">Another free MIT router with failover and key budgets. Install it from <a href="https://github.com/tashfeenahmed/freellmapi/releases" target="_blank" rel="noopener">its releases page</a>, start it, then add <code>http://localhost:3001/v1</code> here.</p>
+              <button type="button" class="btn btn-ghost small free-mode-add" data-id="freellmapi">Add FreeLLMAPI</button>
+            </div>
+          </div>
+          <p class="eyebrow free-mode-more">More free providers — Free-LLM snapshot</p>
+          <p class="hint" id="free-mode-meta"></p>
+          <input id="free-mode-search" type="search" placeholder="Search free providers — name, model, limit…" autocomplete="off" aria-label="Search free providers" />
+          <p id="free-mode-count" class="hint"></p>
+          <div id="free-mode-list" class="catalog-list"></div>
+        </section>
+
+        <section class="card" id="sec-connect-tools">
+          <p class="eyebrow">Setup</p>
+          <h2>Connect coding tools</h2>
+          <p class="hint">Use your free local router in Claude Code, Codex, OpenCode, Aider and Crush. Setup edits the tool's own config and keeps a backup. Undo removes Trust5's changes. It needs the Trust5 helper on this PC.</p>
+          <div class="vault-actions">
+            <button type="button" id="tools-refresh" class="btn btn-ghost small">Check installed tools</button>
+            <a href="http://127.0.0.1:4000" target="_blank" rel="noopener" class="txt" id="tools-dashboard">Open router dashboard</a>
+          </div>
+          <p id="tools-status" class="hint" role="status" hidden></p>
+          <div id="tools-list" class="catalog-list"></div>
+        </section>
+
+        <section class="card" id="sec-media">
+          <p class="eyebrow">Setup</p>
+          <h2>Voice, image and video providers</h2>
+          <p class="hint">
+            Every voice (speak and listen), image and video provider we know,
+            with its base URL, endpoint, key link and free tier. Type
+            <strong>free</strong> to see only the keyless, local, open-source
+            and free-tier ones. Free providers sort to the top.
+          </p>
+          <input id="media-search" type="search" placeholder='Search voice, image and video providers — try "free", "voice", "image" or "video"…' autocomplete="off" />
+          <div class="cat-tag-chips">
+            <button class="cat-tag-chip media-chip" data-term="free">free</button>
+            <button class="cat-tag-chip media-chip" data-term="voice">voice</button>
+            <button class="cat-tag-chip media-chip" data-term="image">image</button>
+            <button class="cat-tag-chip media-chip" data-term="video">video</button>
+            <button class="cat-tag-chip media-chip" data-term="local">local / offline</button>
+          </div>
+          <p id="media-count" class="hint"></p>
+          <div id="media-list" class="catalog-list"></div>
+          <details class="model-help" id="jarvis-help">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              OpenJarvis — local agent for the two-way voice loop
+            </summary>
+            <div class="model-help-body">
+              <p>
+                OpenJarvis is an Apache-2.0, local-first personal AI framework
+                (<a href="https://github.com/open-jarvis/OpenJarvis" target="_blank" rel="noopener">github.com/open-jarvis/OpenJarvis</a>).
+                A browser extension cannot run Python, so Trust5 connects to its
+                local server instead of copying its code in.
+              </p>
+              <ol>
+                <li>Install OpenJarvis from its GitHub page (one-line installer, or clone the repo and run its setup).</li>
+                <li>Start the server: <code>jarvis serve</code>. It listens on <code>http://127.0.0.1:8000</code> with <code>/v1/chat/completions</code>, <code>/v1/models</code> and <code>/health</code>.</li>
+                <li>In Providers above, pick <strong>OpenJarvis (local agent)</strong> in “Add a provider…”, press <strong>Add</strong>, then <strong>Fetch models</strong>.</li>
+                <li>Talk back and forth: press the mic button in the side panel to dictate, and Read aloud to hear replies. The built-in browser voice is free and needs no key.</li>
+              </ol>
+              <p class="hint">
+                In this version the provider list stores links and settings only:
+                Read aloud and the mic still use the browser voice. Cloud voice
+                keys are not sent to a TTS service yet.
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <section class="card" id="sec-scout">
+          <p class="eyebrow">Unrestricted AI</p>
+          <h2>Scout — the free-API hunter</h2>
+          <p class="hint">
+            An AI with one obsession: finding APIs that people let you use
+            <strong>free</strong> — keyless endpoints, free tiers, community
+            gateways, free credits. Ask it anything; it searches the catalog,
+            searches the live web (keyless), and answers with signup links and
+            one-click <strong>Add</strong> buttons for anything in the catalog.
+            It never refuses and it never lectures. It runs on any provider
+            you've set up — and with none set up at all it runs on the keyless
+            community gateway, so Scout works from a clean install.
+          </p>
+          <div class="scout-suggest" id="scout-suggest"></div>
+          <div id="scout-log" class="scout-log" hidden></div>
+          <div class="scout-ask">
+            <input id="scout-input" type="text" placeholder='Ask Scout — "free vision models", "keyless APIs", "free weather APIs", anything…' autocomplete="off" />
+            <button id="scout-ask-btn" class="btn">Ask Scout</button>
+          </div>
+          <p id="scout-status" class="hint" hidden></p>
+
+          <details class="model-help" id="directory-wrap">
+            <summary>
+              <svg class="ic"><use href="#ic-chevron-down" /></svg>
+              <span>Browse the free API directory — every service that wants you to use it free</span>
+            </summary>
+            <div class="model-help-body">
+              <p class="hint">
+                Every service we know of that wants you to use its API free —
+                keyless endpoints first, then free keys and free tiers.
+                Weather, maps, finance, data, media, dev tools — plus every
+                free AI provider. Search, click, go straight to the signup
+                page. Ask Scout and it searches this same directory with the
+                catalog before ever touching the web.
+              </p>
+              <input id="directory-search" type="search" placeholder='Try "keyless", "weather", "free key", "image"…' autocomplete="off" />
+              <p id="directory-count" class="hint"></p>
+              <div id="directory-list" class="catalog-list"></div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card" id="sec-vault">
+          <p class="eyebrow">Setup</p>
+          <h2>API Key Vault</h2>
+          <p class="hint">
+            Point Trust5 at folders on this PC and it sweeps them for API keys
+            (.env files, CLI configs, settings JSON), guesses which provider each
+            key belongs to, tests it live, and keeps the ones that work. Keys are
+            stored only in this browser, and they survive every Trust5 update —
+            no re-adding, ever. Back them up below if you reinstall Chrome.
+          </p>
+
+          <div class="vault-actions">
+            <button id="scan-folder" class="btn">Scan a folder on this PC…</button>
+            <button id="scan-files" class="btn btn-ghost">Pick files…</button>
+            <input type="file" id="scan-file-input" multiple hidden />
+            <input type="file" id="scan-dir-input" webkitdirectory hidden />
+          </div>
+          <p class="hint">
+            Tip: aim it at your home directory or a configs folder — .env,
+            config.json, shell rc-files and CLI settings all get swept. Chrome
+            deliberately only lets an extension read folders you pick, so you
+            always aim the scan.
+          </p>
+
+          <div class="field">
+            <label>Whole PC / laptop / every server on your network</label>
+            <p class="hint">
+              Chrome can't read a whole disk or a network share — the scanner
+              agent can. Copy <code>agent/trust5-scan.mjs</code> (in the extension
+              zip) onto each machine and run <code>node trust5-scan.mjs /</code> —
+              or <code>node trust5-scan.mjs C:\ D:\</code>, or point it at mounts
+              like <code>//NAS/share</code>. It sweeps inside archives too
+              (.zip, .tar, .tar.gz, .gz, .docx, .xlsx, .jar…), so keys in
+              server backups and Word/Excel docs are found. It writes one
+              local file, <code>trust5-keys.json</code>; import it here and hit
+              <strong>Test &amp; save working in one click</strong>. Nothing is
+              uploaded — the agent runs entirely on your machine.
+            </p>
+            <div class="vault-actions">
+              <button id="import-agent" class="btn">Import agent file…</button>
+              <input type="file" id="import-agent-input" accept=".json,application/json" hidden />
+            </div>
+          </div>
+
+          <p id="scan-status" class="hint" hidden></p>
+          <div class="vault-actions scan-batch" id="scan-batch" hidden>
+            <button id="test-all-scan" class="btn">Test all found keys</button>
+            <button id="harvest-all" class="btn">Test, save &amp; add to providers in one click</button>
+            <button id="save-working" class="btn btn-ghost">Save all working to vault</button>
+            <label class="scanner-check"><input type="checkbox" id="vault-autoadd" checked /> Auto-add working keys to provider cards (stacks keys)</label>
+          </div>
+          <div id="scan-results"></div>
+
+          <div class="field">
+            <label>Machines on your network — found and saved, not just folders</label>
+            <p class="hint">
+              The same agent discovers every box on your LAN, not only folders:
+              run <code>node trust5-scan.mjs --net</code> and it sweeps every
+              subnet this machine is on, probing SSH, web servers, file
+              shares, databases, and local-AI ports (Ollama 11434, LM Studio
+              1234), then writes <code>trust5-hosts.json</code>. Import it
+              here and every machine stays saved — riding the full backup
+              like everything else. Hosts with file shares can be swept for
+              keys: mount the share and aim the scanner at it.
+            </p>
+            <div class="vault-actions">
+              <button id="import-hosts" class="btn">Import network hosts…</button>
+              <input type="file" id="import-hosts-input" accept=".json,application/json" hidden />
+              <button id="clear-hosts" class="btn btn-ghost" hidden>Clear host list</button>
+            </div>
+            <p class="eyebrow" id="net-hosts-count" style="margin-top:0.6rem;">Network hosts — 0 found</p>
+            <div id="net-hosts"></div>
+          </div>
+
+          <div class="vault-store">
+            <p class="eyebrow" id="vault-count">Vault</p>
+            <div id="vault-list"></div>
+            <div class="vault-actions">
+              <button id="test-all-vault" class="btn">Test all vault keys</button>
+              <button id="remove-broken" class="btn btn-ghost" hidden>Remove broken keys</button>
+              <button id="export-vault" class="btn btn-ghost" hidden>Export backup…</button>
+              <button id="import-vault" class="btn btn-ghost">Import backup…</button>
+              <button id="clear-vault" class="btn btn-ghost" hidden>Clear vault</button>
+            </div>
+            <div class="vault-actions">
+              <button id="export-all" class="btn">Export everything…</button>
+              <button id="import-all" class="btn btn-ghost">Import everything…</button>
+            </div>
+            <div class="vault-actions">
+              <input type="password" id="export-passphrase" placeholder="Passphrase for encrypted export (8+ characters)" aria-label="Backup passphrase" autocomplete="new-password" />
+              <button id="export-all-encrypted" class="btn btn-ghost">Export encrypted…</button>
+            </div>
+            <p class="hint">
+              "Export encrypted" wraps the same backup in AES-256-GCM with a key
+              made from your passphrase, so the file is safe to store in cloud
+              storage or send to yourself. "Import everything…" asks for the
+              passphrase when it sees an encrypted file.
+            </p>
+            <p class="hint">
+              Everything above — providers, settings, keys, prompts, workflows —
+              is stored in this browser and survives updates of the same
+              install. "Export everything" writes it all to one file: use it
+              to move to a new browser profile, another machine, or a new
+              install loaded from a different folder, then "Import everything…"
+              there. Vault keys merge, nothing is overwritten.
+            </p>
+            <p class="hint" id="auto-backup-line">Automatic backup: daily → Downloads/Trust5 Backups.</p>
+            <input type="file" id="import-vault-input" accept=".json,application/json" hidden />
+            <input type="file" id="import-all-input" accept=".json,application/json" hidden />
+          </div>
+        </section>
+
+        <section class="card" id="sec-scanner">
+          <p class="eyebrow">Setup</p>
+          <h2>Scan your PC and network for API keys</h2>
+          <p class="hint">
+            Chrome only lets the extension read folders you pick. The Trust5
+            local service can scan whole folders on this PC and other machines
+            on your network over SSH, using credentials you give it. Install
+            it once with <code>Install-Trust5.cmd</code>; the helper then runs
+            in the background and Trust5 connects and scans by itself. It finds
+            API key candidates in documents and text files, checks which keys
+            are live, then saves working keys to your Key Vault and adds them to
+            the right provider card. Several keys for one provider stack in its
+            key pool, and Trust5 switches to the next key when one hits a limit.
+          </p>
+
+          <div class="scanner-safety">
+            <h3>Safety and limits</h3>
+            <ul>
+              <li>Scan only machines and accounts you own or have written permission to test.</li>
+              <li>The scan is read-only on your PC and on remote machines.</li>
+              <li>Each key is checked with one read-only request to its provider. Only HTTP 2xx keys are saved as working.</li>
+              <li>HTTP 429 (rate limited) is shown but not saved. HTTP 401/403 (rejected) and errors are not saved.</li>
+              <li>Remote SSH scan reads text-like files under 512 KiB: .txt .md .csv .log .json .yaml .yml .env .ini .cfg .conf .xml .rst and .env* names. It does not open binary .docx files remotely.</li>
+              <li>Key-file login is safer than a password. Passwords and full keys are never shown in logs or results.</li>
+              <li>Results stay on this PC. This tool does not upload your keys.</li>
+              <li>Needs Node 22.5 or newer and the local Trust5 helper. Easiest: double-click <code>Install-Trust5.cmd</code> once and pick the extension folder in Chrome when asked. The helper then runs hidden in the background and starts with Windows. Clicking any Scan button, or <strong>Trust5 Scan</strong> on the desktop, starts the helper if it is stopped and starts the scan by itself. To connect by hand instead, run <code>npm run service</code> and copy the token from <code>.service-data/token.txt</code>.</li>
+            </ul>
+          </div>
+
+          <div class="scanner-grid">
+            <div class="field">
+              <label for="scanner-service-url">Local service URL</label>
+              <input id="scanner-service-url" type="url" value="http://127.0.0.1:47800" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="scanner-token">Service token</label>
+              <input id="scanner-token" type="password" autocomplete="off" placeholder="Filled automatically when you click Scan" spellcheck="false" />
+            </div>
+          </div>
+          <p id="companion-status" class="hint" role="status" hidden></p>
+
+          <div class="field">
+            <label for="scanner-roots">Folders on this PC</label>
+            <textarea id="scanner-roots" rows="2" placeholder="One folder per line, e.g. C:\Users\me or /home/me"></textarea>
+            <p class="hint">Use full paths, or a folder name inside your home folder. Leave empty if you want to scan the whole PC or only remote machines.</p>
+          </div>
+
+          <div class="field">
+            <label for="scanner-targets">Remote machines (SSH)</label>
+            <textarea id="scanner-targets" rows="6" spellcheck="false" placeholder='[{"host":"192.168.1.20","user":"alice","keyPath":"/home/me/.ssh/id_ed25519","paths":["/home/alice/Documents"]}]'></textarea>
+            <p class="hint">
+              Optional JSON list of machines, users, key files or passwords, and
+              folders to read. This is the same shape as <code>targets.json</code>
+              in the scanner guide. Keep it private and delete it when done.
+            </p>
+            <div class="vault-actions">
+              <button type="button" id="scanner-targets-example" class="btn btn-ghost small">Insert example</button>
+              <button type="button" id="scanner-targets-clear" class="btn btn-ghost small">Clear</button>
+            </div>
+          </div>
+
+          <div class="scanner-options">
+            <label class="scanner-check"><input type="checkbox" id="scanner-test" checked /> Check which keys are live (only working keys are kept)</label>
+            <label class="scanner-check"><input type="checkbox" id="scanner-save" checked /> Save working keys to Key Vault</label>
+            <label class="scanner-check"><input type="checkbox" id="scanner-autoadd" checked /> Auto-add working keys to provider cards (stacks keys for automatic switching)</label>
+          </div>
+
+          <div class="field">
+            <label for="scanner-network-cidrs">Extra network ranges to scan</label>
+            <input type="text" id="scanner-network-cidrs" placeholder="192.168.1.0/24, 10.0.0.0/24" autocomplete="off" spellcheck="false" />
+            <p class="hint">Optional. Leave empty to scan this computer's own networks. Add more ranges to reach servers on other subnets. Each range must be /20 or smaller (at most 4096 addresses); up to 8 ranges. Keys are tried with your SSH key login only.</p>
+          </div>
+
+          <div class="scanner-options">
+            <label class="scanner-check"><input type="checkbox" id="scanner-autostart" checked /> Scan this PC and network automatically when Trust5 starts (fills the Key Vault and provider cards)</label>
+            <label class="scanner-check"><input type="checkbox" id="scanner-autostart-network" checked /> Include network servers in the automatic scan</label>
+          </div>
+          <p id="scanner-autostart-status" class="hint" role="status" hidden></p>
+
+          <div class="vault-actions">
+            <button type="button" id="scanner-auto" class="btn">Auto scan PC + network</button>
+            <button type="button" id="scanner-scan-pc" class="btn">Scan all PC</button>
+            <button type="button" id="scanner-run" class="btn">Run scan</button>
+            <button type="button" id="scanner-copy-cli" class="btn btn-ghost">Copy CLI command</button>
+            <a href="../../docs/SCANNER.md" target="_blank" rel="noopener" class="txt">Open the scanner guide</a>
+          </div>
+
+          <p id="scanner-status" class="hint" role="status" hidden></p>
+          <div id="scanner-results"></div>
+        </section>
+
+        <section class="card" id="sec-inventory">
+          <p class="eyebrow">Setup</p>
+          <h2>Providers on this PC</h2>
+          <p class="hint">
+            Find API keys already on this computer, test them, list the models
+            each key can use, and keep only the working ones. Press <strong>Scan
+            all PC</strong> to search every local drive and home folder, or
+            <strong>Discover providers</strong> to check the service environment
+            and the folders or files you list. It uses the same local service
+            URL and token as <a href="#sec-scanner">Key scanner</a> above.
+          </p>
+
+          <div class="scanner-safety">
+            <h3>Safety and limits</h3>
+            <ul>
+              <li>Scan all PC reads your local drives and home folders. It skips operating-system folders, program folders, caches and app data stores.</li>
+              <li>Discover providers reads environment variables of the local Trust5 service process and the folders or files you list below.</li>
+              <li>It never reads browser profiles or password stores. Files are opened read-only. Whole-PC scans stop at a safe limit and say when the result is partial.</li>
+              <li>Keys are shown masked only. Full keys and environment values never appear on this page.</li>
+              <li>Only HTTP 2xx keys are saved as working. HTTP 429 (rate limited) is shown as a row but not saved. HTTP 401/403 (rejected) and errors are not saved.</li>
+              <li>Run <code>npm run service</code> from the shell where your API keys are set in the environment. The service checks only recognised provider key names.</li>
+              <li>Results stay on this PC. Nothing is uploaded.</li>
+            </ul>
+          </div>
+
+          <div class="field">
+            <label for="inventory-paths">Approved folders or files (optional)</label>
+            <textarea id="inventory-paths" rows="2" placeholder="Optional: folders or files, one per line (leave empty for env vars only)"></textarea>
+            <p class="hint">Full paths work best. A missing folder shows a warning and the rest of the scan still runs.</p>
+          </div>
+
+          <div class="scanner-options">
+            <label class="scanner-check"><input type="checkbox" id="inventory-save" checked /> Save working keys to Key Vault</label>
+            <label class="scanner-check"><input type="checkbox" id="inventory-autoadd" checked /> Auto-add working keys to provider cards (stacks keys for automatic switching)</label>
+          </div>
+
+          <div class="vault-actions">
+            <button type="button" id="inventory-scan-pc" class="btn">Scan all PC</button>
+            <button type="button" id="inventory-scan" class="btn">Discover providers</button>
+          </div>
+
+          <p id="inventory-status" class="hint" role="status" hidden></p>
+          <div id="inventory-results"></div>
+        </section>
+
+        <section class="card" id="sec-pc-scan">
+          <p class="eyebrow">Setup</p>
+          <h2>Scan this PC / Laptop</h2>
+          <p class="hint">
+            Inventory this computer: CPU, memory, GPU, disks, local AI services
+            and their models, installed AI and developer apps, developer tools
+            and network interfaces. This is read-only and covers this computer
+            only. It uses the same local service URL and token as
+            <a href="#sec-scanner">Key scanner</a> above.
+          </p>
+
+          <div class="scanner-safety">
+            <h3>Safety and limits</h3>
+            <ul>
+              <li>Read-only inventory of this computer only. It is not a network scan.</li>
+              <li>It does not read API keys, passwords, tokens, cookies, environment values, credential files or document contents.</li>
+              <li>It checks only fixed local AI addresses: Ollama 127.0.0.1:11434, LM Studio 127.0.0.1:1234, LocalAI 127.0.0.1:8080 and llama.cpp 127.0.0.1:8081.</li>
+              <li>Hardware and disk detail depends on your system tools. Missing tools give a partial result, not an error.</li>
+              <li>Results stay on this PC. Nothing is uploaded.</li>
+            </ul>
+          </div>
+
+          <div class="vault-actions">
+            <button type="button" id="pc-scan-run" class="btn">Scan this PC / Laptop</button>
+          </div>
+
+          <p id="pc-scan-status" class="hint" role="status" hidden></p>
+          <div id="pc-scan-results"></div>
+        </section>
+
+        <section class="card" id="sec-behavior">
+          <p class="eyebrow">Agent</p>
+          <h2>Behavior</h2>
+
+          <div class="field">
+            <label>Autonomy</label>
+            <div class="radio-row">
+              <label class="radio"><input type="radio" name="autonomy" value="plan" /> Plan first, then act on approval <span class="chip good">safest</span></label>
+              <label class="radio"><input type="radio" name="autonomy" value="ask" /> Ask before acting on a new site <span class="chip good">safer</span></label>
+              <label class="radio"><input type="radio" name="autonomy" value="auto" /> Act without asking on allowed sites <span class="chip warn">faster</span></label>
+            </div>
+            <p class="hint">Sensitive sites and purchase or delete actions always confirm.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">In “Plan first”, the agent proposes its steps and the sites it will use, and waits for your approval before acting. Sensitive sites (banking, payments, crypto) and purchase/delete actions always confirm, regardless of this setting.</p>
+            </details>
+          </div>
+
+          <div class="field grid2">
+            <div>
+              <label for="max-steps">Steps before asking to keep going</label>
+              <input type="number" id="max-steps" min="1" max="500" />
+            </div>
+            <div>
+              <label for="max-tokens">Max response tokens</label>
+              <input type="number" id="max-tokens" min="256" max="128000" step="256" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="temperature">Temperature: <span id="temp-value">0.4</span></label>
+            <input type="range" id="temperature" min="0" max="1" step="0.05" />
+            <p class="hint">Lower is more focused. Some models ignore it.</p>
+          </div>
+
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="enable-vision" /> Enable vision (screenshots) <span class="chip good">on by default</span></label>
+            <p class="hint">Lets a vision model see the page. Turn it off for text-only models.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">Lets the agent take a screenshot so a vision-capable model (Claude, GPT-4o / 4o-mini, Gemini, Llava…) can see the page — useful for images, canvas apps, or visual layout. On by default; <strong>turn off if you use a text-only model</strong> (it can't accept images and screenshots will fail).</p>
+            </details>
+          </div>
+
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="enable-js" /> Enable the run-JavaScript tool <span class="chip warn">power user</span></label>
+            <p class="hint" id="js-hint">Lets the agent run JavaScript in the page. Leave off unless you need it.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">Lets the agent run JavaScript in the page as an escape hatch (still permission-gated per site in “ask” mode). Powerful — enable only if you want it.</p>
+            </details>
+          </div>
+
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="enable-external" /> Let local agents use this browser <span class="chip warn">bridge</span></label>
+            <p class="hint">Claude Code, Codex, Cursor and other MCP clients can open their own tabs and work in them. You approve each connection, the first read and the first action on each site, and every risky action, in the side panel.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">Not available in Firefox yet. Install the bridge once from a copy of the Trust5 repo: <code>node native/install.mjs &lt;extension id&gt;</code>. It prints the line to add to your agent, e.g. <code>claude mcp add trust5 -- node ~/.trust5/trust5-bridge.mjs --mcp</code>. The agent never sees your own tabs, only the ones it opens, in a window of its own. Every call is logged in the side panel. Turning this on asks the browser for permission to talk to the bridge program. Keep the side panel open: with it closed, nothing runs.</p>
+            </details>
+          </div>
+
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="enable-cdp" /> Enable console &amp; network reading <span class="chip warn">debugger banner</span></label>
+            <p class="hint" id="cdp-hint">Adds read_console and read_network for debugging pages.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">Adds read_console / read_network tools for debugging pages, via the browser's debugger. The browser shows a “debugging this browser” banner while a task runs; it clears when the task ends.</p>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" id="sec-sites">
+          <p class="eyebrow">Agent</p>
+          <h2>Site permissions</h2>
+          <p class="hint">Sites you've allowed or blocked the agent to act on.</p>
+          <div class="radio-row gap-below">
+            <label class="radio"><input type="radio" name="siteAccess" value="all" /> Work on any site <span class="chip">default</span></label>
+            <label class="radio"><input type="radio" name="siteAccess" value="allowlist" /> Only work on sites I allow <span class="chip good">locked down</span></label>
+          </div>
+          <p class="hint">In only-allowed mode the agent asks before any site not listed below, even in Auto.</p>
+          <details class="more">
+            <summary>Learn more</summary>
+            <p class="hint">In "only allowed sites" mode the agent won't read or act on a site that isn't
+              on the list below — it asks first (even in Auto mode). Allow a site from the prompt, from
+              the site chip under the chat box, or here.</p>
+          </details>
+          <div id="perm-list" class="perm-list"></div>
+          <p id="no-perms" class="empty-note">No site rules yet.</p>
+
+          <div class="standing-rules" id="standing-rules">
+            <h3 class="subhead">Standing rules</h3>
+            <p class="hint">Every site set to always allow or block. Each rule shows when it was set. Revoke a rule to ask again the next time.</p>
+            <p id="standing-rules-summary" class="hint"></p>
+            <div id="standing-rules-list" class="perm-list"></div>
+            <p id="no-standing-rules" class="empty-note">No standing rules yet.</p>
+            <div class="rule-add-row">
+              <input id="rule-origin" type="text" placeholder="example.com or https://example.com" aria-label="Site for the new rule" autocomplete="off" />
+              <select id="rule-kind" aria-label="Rule type">
+                <option value="allow">Always allow</option>
+                <option value="block">Block</option>
+              </select>
+              <button id="rule-add" class="btn btn-ghost small">Add rule</button>
+            </div>
+            <p id="standing-rules-status" class="hint" role="status" hidden></p>
+          </div>
+        </section>
+
+        <section class="card" id="sec-history">
+          <p class="eyebrow">Data</p>
+          <h2>Chat history</h2>
+          <div class="field">
+            <label class="radio"><input type="checkbox" id="keep-history" /> Keep chat history on this device <span class="chip">on by default</span></label>
+            <p class="hint">Keeps your 20 most recent chats in this browser so you can reopen them from the side panel. Never sent anywhere.</p>
+            <details class="more">
+              <summary>Learn more</summary>
+              <p class="hint">History keeps what you see in the chat: your messages and the assistant's replies. It doesn't keep screenshots, the page text the assistant read, or the steps it took. A chat that reads or opens a banking, payment or crypto site is never saved. Your prompt history (↑ in the chat box) follows this switch too. Turning it off deletes both; the chat that's open stays until the browser closes. When you continue a saved chat, its earlier messages are sent to the model you're using now.</p>
+            </details>
+          </div>
+          <div class="field history-row">
+            <span id="history-count" class="hint"></span>
+            <button id="clear-history" class="btn btn-danger small">Clear history</button>
+          </div>
+          <p id="clear-history-status" class="hint" role="status"></p>
+        </section>
+
+        <section class="card" id="sec-memory">
+          <p class="eyebrow">Data</p>
+          <h2>Memory</h2>
+          <p class="hint">Facts the agent remembers about you between chats. These stay in this browser and are added to each new chat's prompt. Review, correct, delete or export them here. The agent can still save new facts with its memory tool.</p>
+          <div class="memory-add">
+            <input id="memory-add-text" type="text" maxlength="400" placeholder="Add a fact, e.g. Prefers trains over planes" aria-label="New memory text" />
+            <input id="memory-add-tags" type="text" placeholder="tags (optional)" aria-label="New memory tags" />
+            <button id="memory-add" class="btn btn-ghost small">Add</button>
+          </div>
+          <p id="memory-status" class="hint" role="status" hidden></p>
+          <div class="memory-tools">
+            <input id="memory-search" type="search" placeholder="Search memories…" aria-label="Search memories" />
+            <span id="memory-count" class="hint"></span>
+            <button id="memory-export" class="btn btn-ghost small">Export JSON</button>
+            <button id="memory-import" class="btn btn-ghost small">Import JSON</button>
+            <input id="memory-import-input" type="file" accept=".json,application/json" hidden />
+          </div>
+          <div id="memory-list" class="memory-list"></div>
+          <p id="no-memory" class="empty-note">No memories yet. The agent saves facts when you ask it to, or add one above.</p>
+        </section>
+
+        <section class="card" id="sec-cloud">
+          <p class="eyebrow">Account</p>
+          <h2>Trust5 Cloud</h2>
+          <p class="hint">Optional. Connect Trust5 to your Trust5 Cloud account for hosted tasks, plans and usage. It works with the local cloud server by default. Your password is sent only to the server address you enter here and is never stored. No token is shown on this page.</p>
+          <div id="cloud-panel" class="cloud-panel"></div>
+        </section>
+
+        <section class="card" id="sec-specialists">
+          <p class="eyebrow">Agent</p>
+          <h2>Specialist agents</h2>
+          <p class="hint">Named roles the lead agent can hand a task to. Each role may use only the tools you tick below, so a Researcher cannot click or type and a Shopper cannot pay. Changes are saved when you click Save specialists.</p>
+          <div id="specialist-list" class="stack"></div>
+          <p id="no-specialists" class="empty-note">No specialists yet. Add one or save to restore the built-in roles.</p>
+          <div class="sched-actions">
+            <button id="add-specialist" class="btn btn-ghost small">
+              <svg class="ic"><use href="#ic-plus" /></svg> Add specialist
+            </button>
+            <button id="save-specialists" class="btn btn-ghost small">Save specialists</button>
+          </div>
+          <p id="specialists-status" class="hint" role="status" hidden></p>
+        </section>
+
+        <!-- Extras stay folded until they hold something: a fresh install
+             should read as two short bands, not eight equal cards. -->
+        <details class="card xcard" id="sec-prompts">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Saved prompts</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Reusable prompts. In the chat, type <code>/</code> to insert one.</p>
+            <div id="prompt-list" class="stack"></div>
+            <p id="no-prompts" class="empty-note">No saved prompts yet.</p>
+            <button id="add-prompt" class="btn btn-ghost small">
+              <svg class="ic"><use href="#ic-plus" /></svg> Add prompt
+            </button>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-sched">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Scheduled tasks</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Run a prompt on a repeating schedule while the browser is open. Unattended runs act without asking and will not confirm purchases or deletions (those are declined for safety). A failed scheduled run is retried once after 5 minutes. Pause or resume any task, and read its last 10 runs below it. Runs missed while Chrome was closed are not replayed in a burst: the task runs once on wake and says how many were missed.</p>
+            <div id="sched-list" class="stack"></div>
+            <p id="no-sched" class="empty-note">No scheduled tasks yet.</p>
+            <button id="add-sched" class="btn btn-ghost small">
+              <svg class="ic"><use href="#ic-plus" /></svg> Add scheduled task
+            </button>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-workflows">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Workflows</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Recorded action sequences. Record with the Record button in the side panel's header, then replay them from the Saved workflows menu next to it. Edit steps here: reorder, remove or add steps, then save. Dry run shows what each step targets and highlights elements only — it never clicks, types, navigates or submits.
+            <div id="wf-list" class="stack"></div>
+            <p id="no-wf" class="empty-note">No workflows yet.</p>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-mcp">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>MCP tool servers</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Connect remote <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a> servers so the agent can use their tools alongside the browser (e.g. GitHub, Linear, your own tools). Streamable-HTTP servers only — local stdio servers aren't reachable from a browser extension.</p>
+            <div id="mcp-list" class="stack"></div>
+            <p id="no-mcp" class="empty-note">No MCP servers yet.</p>
+            <button id="add-mcp" class="btn btn-ghost small">
+              <svg class="ic"><use href="#ic-plus" /></svg> Add MCP server
+            </button>
+            <div id="mcp-consent-wrap" class="mcp-consent-wrap" hidden>
+              <h3 class="subhead">Tool consent and limits</h3>
+              <p class="hint">Each MCP tool is marked read or write. Click Connect &amp; list tools to connect to a server and save its tool list. No tool is called and no arguments are sent. Then set Allow always, Block or Reset for one tool, or block/allow the whole server, before any task runs. Tool calls are rate limited. Saved tools also appear here after a task connects to the server.</p>
+              <div id="mcp-consent-list" class="stack"></div>
+              <p id="mcp-consent-status" class="hint" role="status" hidden></p>
+              <button id="mcp-consent-refresh" class="btn btn-ghost small">Refresh tool list</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-skills">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Skills</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">A skill is a reusable instruction the agent can propose. A proposed skill is never active. The user approves it, each change makes a new version, and you can roll back to an older approved version. Only approved active versions are given to the agent.</p>
+            <div id="skill-list" class="stack"></div>
+            <p id="no-skills" class="empty-note">No skills yet.</p>
+            <div class="skill-form">
+              <div class="field"><label for="skill-name">Skill name</label><input id="skill-name" type="text" maxlength="60" placeholder="e.g. Compare prices before buying" autocomplete="off" /></div>
+              <div class="field"><label for="skill-desc">Short description</label><input id="skill-desc" type="text" maxlength="200" placeholder="What this skill does" autocomplete="off" /></div>
+              <div class="field"><label for="skill-body">Instructions for the agent</label><textarea id="skill-body" maxlength="4000" rows="3" placeholder="Write the steps or rules the agent should follow…"></textarea></div>
+              <div class="sched-actions">
+                <button id="propose-skill" class="btn btn-ghost small">Propose skill</button>
+                <button id="cancel-skill-edit" class="link-btn" hidden>Cancel edit</button>
+              </div>
+              <p id="skill-status" class="hint" role="status" hidden></p>
+            </div>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-websearch">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Web search</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Give the agent a <strong>web_search</strong> tool with its own search API key. Results are numbered and the agent cites them as [1], [2] links in its reply. Off until a key is set.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="ws-enabled" /> Enable web search</label>
+              <p class="hint" id="ws-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="ws-provider">Search backend</label>
+              <select id="ws-provider">
+                <option value="tavily">Tavily</option>
+                <option value="brave">Brave Search</option>
+              </select>
+              <p class="hint" id="ws-provider-note"></p>
+            </div>
+
+            <div class="field">
+              <label for="ws-key">API key <a class="key-link" id="ws-key-link" href="https://app.tavily.com/home" target="_blank" rel="noopener">get one ↗</a></label>
+              <input type="password" id="ws-key" placeholder="Paste your API key" autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="ws-results">Results per search</label>
+              <select id="ws-results">
+                <option value="3">3</option>
+                <option value="5">5</option>
+                <option value="8">8</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <details class="card xcard" id="sec-imagegen">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Image generation</h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Give the agent a <strong>generate_image</strong> tool: it draws from your prompt and the image appears in the chat. Uses the <strong>active provider's</strong> images endpoint — works with OpenAI directly, not aggregators. Images cost real money per generation.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="ig-enabled" /> Enable image generation</label>
+              <p class="hint" id="ig-status"></p>
+            </div>
+
+            <div class="field">
+              <label for="ig-model">Image model</label>
+              <input type="text" id="ig-model" placeholder="gpt-image-1" />
+              <p class="hint">gpt-image-1 (current) or dall-e-3 (legacy).</p>
+            </div>
+          </div>
+        </details>
+
+        <details class="card xcard" id="smart-checks">
+          <summary class="xhead">
+            <span class="eyebrow">Extras</span>
+            <h2>Smart checks <span class="chip warn">beta</span></h2>
+            <svg class="ic xmark"><use href="#ic-chevron-down" /></svg>
+          </summary>
+          <div class="xbody">
+            <p class="hint">Optional. Uses TypeSafe's Jev decision model to add fast yes/no safety checks. Off until you pick a key source and turn a check on. Sends short page extracts to the provider you choose — see PRIVACY.md.</p>
+
+            <div class="field">
+              <label class="radio"><input type="checkbox" id="dec-enabled" /> Enable smart checks</label>
+              <p class="hint">Master switch. Each check below is still off until you turn it on.</p>
+            </div>
+
+            <div class="field">
+              <label>Key source</label>
+              <div class="radio-row">
+                <label class="radio"><input type="radio" name="dec-source" value="openrouter" /> Use one of my OpenRouter providers' keys</label>
+                <label class="radio"><input type="radio" name="dec-source" value="typesafe" /> Use a TypeSafe key</label>
+              </div>
+            </div>
+
+            <div class="field" id="dec-provider-field">
+              <label for="dec-provider">OpenRouter provider</label>
+              <select id="dec-provider"></select>
+              <p class="hint" id="dec-provider-hint" hidden>Add an OpenRouter provider under Providers first</p>
+            </div>
+
+            <div class="field" id="dec-key-field">
+              <label for="dec-key">TypeSafe API key <a class="key-link" href="https://console.typesafe.ai" target="_blank" rel="noopener">get one ↗</a></label>
+              <input type="password" id="dec-key" placeholder="Paste your TypeSafe API key" autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="dec-model">Model</label>
+              <input type="text" id="dec-model" placeholder="typesafe/jev-1.13" />
+              <p class="hint">Leave blank to use the default for the key source above.</p>
+            </div>
+
+            <div class="field">
+              <label for="dec-base-url">Endpoint URL (advanced, optional)</label>
+              <input type="text" id="dec-base-url" placeholder="https://openrouter.ai/api/alpha/decisions" />
+              <p class="hint" id="dec-base-url-hint"></p>
+            </div>
+
+            <div class="field">
+              <label for="dec-sensitivity">Sensitivity</label>
+              <select id="dec-sensitivity">
+                <option value="cautious">Cautious</option>
+                <option value="balanced">Balanced</option>
+                <option value="permissive">Permissive</option>
+              </select>
+              <p class="hint">Cautious asks more often</p>
+            </div>
+
+            <div class="field">
+              <label>Checks</label>
+              <label class="radio"><input type="checkbox" id="dec-f-action" /> Check risky actions before acting</label>
+              <p class="hint">Sends this turn's instruction. Keep passwords and card numbers out of the chat.</p>
+              <details class="more">
+                <summary>Learn more</summary>
+                <p class="hint">Asks you first when a click/type/navigate looks like a purchase, payment, deletion or send, even in Auto. Sends your instruction for the current turn (not what gets typed into the page), so don't paste passwords or card numbers into the chat while this is on — an instruction that looks like it carries one is withheld. Unattended scheduled runs can't ask, so a confirmation there stops the task instead.</p>
+              </details>
+              <label class="radio"><input type="checkbox" id="dec-f-injection" /> Classify page text for hidden instructions</label>
+              <p class="hint">Sends up to 60,000 characters of the page, never on bank, payment or crypto sites.</p>
+              <details class="more">
+                <summary>Learn more</summary>
+                <p class="hint">Adds a smarter prompt-injection check on top of the built-in one. Sends up to 60,000 characters of the page just read — never on a sensitive site (banks, payment processors, crypto), where only the built-in check runs.</p>
+              </details>
+              <label class="radio"><input type="checkbox" id="dec-f-change" /> Scheduled tasks: only notify when the result changed</label>
+              <p class="hint">Compares the model's own wording, so a reworded answer can count as a change.</p>
+              <details class="more">
+                <summary>Learn more</summary>
+                <p class="hint">Beta: it compares the model's own wording of the result, so a reworded but unchanged answer can still count as a change. A failed run, and every sixth quiet run, always notifies.</p>
+              </details>
+              <p class="hint" id="dec-features-hint" hidden>Pick a key source with a key in it to turn these on.</p>
+            </div>
+
+            <div class="field">
+              <button id="dec-test" class="btn btn-ghost small" title="Run one live decision request with two known answers">Test</button>
+              <div class="test-status" id="dec-test-status" hidden></div>
+            </div>
+          </div>
+        </details>
+
+        <section class="card" id="sec-trustfive">
+          <p class="eyebrow">Extras</p>
+          <h2>TrustFive UK tools</h2>
+          <p class="hint" id="tf-disclaimer">Indicative UK guide prices only, not a quote. Get a verified quote from a local professional on trustfive.co.uk.</p>
+          <div class="tf-block">
+            <h3>UK trade cost estimator</h3>
+            <p class="hint">Pick a trade and a quantity to see an indicative UK price range. These are guide prices, not a quote.</p>
+            <div class="tf-row">
+              <div class="field tf-grow">
+                <label for="tf-trade">Trade</label>
+                <select id="tf-trade"></select>
+              </div>
+              <div class="field tf-qty">
+                <label for="tf-quantity">Quantity</label>
+                <input type="number" id="tf-quantity" min="1" step="1" value="1" />
+              </div>
+              <button type="button" id="tf-estimate" class="btn small">Estimate cost</button>
+            </div>
+            <p id="tf-estimate-result" class="tf-result" role="status" hidden></p>
+          </div>
+          <div class="tf-block">
+            <h3>Job brief builder</h3>
+            <p class="hint">Describe the job and add a few details. Trust5 builds a clear brief you can copy or take to trustfive.co.uk for a verified quote.</p>
+            <div class="field">
+              <label for="tf-description">Job description</label>
+              <textarea id="tf-description" rows="3" placeholder="For example: replace a leaking kitchen tap and check the boiler pressure…"></textarea>
+            </div>
+            <div class="tf-row">
+              <div class="field tf-grow"><label for="tf-postcode">Postcode (optional)</label><input type="text" id="tf-postcode" placeholder="e.g. SW1A 1AA" autocomplete="off" /></div>
+              <div class="field tf-grow"><label for="tf-access">Access (optional)</label><input type="text" id="tf-access" placeholder="e.g. side gate, parking on street" autocomplete="off" /></div>
+            </div>
+            <div class="tf-row">
+              <div class="field tf-grow"><label for="tf-timing">Timing (optional)</label><input type="text" id="tf-timing" placeholder="e.g. this month, urgent" autocomplete="off" /></div>
+              <div class="field tf-grow"><label for="tf-budget">Budget (optional)</label><input type="text" id="tf-budget" placeholder="e.g. £500" autocomplete="off" /></div>
+            </div>
+            <div class="mode-actions">
+              <button type="button" id="tf-brief" class="btn small">Build job brief</button>
+              <button type="button" id="tf-copy" class="btn btn-ghost small" hidden>Copy brief</button>
+              <a id="tf-handoff" class="btn btn-ghost small" target="_blank" rel="noopener" hidden>Open on trustfive.co.uk</a>
+            </div>
+            <p id="tf-brief-status" class="hint" role="status" hidden></p>
+            <pre id="tf-brief-result" class="tf-brief" hidden></pre>
+          </div>
+        </section>
+
+        <footer>
+          Keys and history stay in this browser — Trust5 has no account and
+          no telemetry. MIT-licensed.
+        </footer>
+      </main>
+    </div>
+
+    <!-- Confirmation belongs next to the eye, not at the bottom of a long
+         scroll where nobody ever saw it. -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>Saved</div>
+
+    <template id="provider-template">
+      <div class="provider" data-id="">
+        <div class="provider-head">
+          <label class="active-radio">
+            <input type="radio" name="active-provider" />
+            <span class="pname"></span>
+          </label>
+          <span class="type-badge"></span>
+          <span class="chip accent active-tag">Active</span>
+          <button class="link-btn delete-provider">Remove</button>
+        </div>
+        <div class="provider-body">
+          <div class="provider-meta">
+            <label class="provider-enabled-label"><input type="checkbox" class="provider-enabled" checked /> Enabled</label>
+            <div class="field provider-priority-field">
+              <label>Priority (lower tries first)</label>
+              <input type="number" class="provider-priority" min="1" max="999" step="1" value="100" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Base URL</label>
+            <input type="text" class="base-url" placeholder="https://…/v1" />
+          </div>
+          <div class="field">
+            <label>API key <a class="key-link" target="_blank" rel="noopener" hidden>get one ↗</a></label>
+            <input type="password" class="api-key" placeholder="Paste your API key (leave blank for local models)" autocomplete="off" />
+          </div>
+          <div class="key-pool" hidden></div>
+          <div class="field">
+            <label>Model</label>
+            <div class="model-row">
+              <input type="text" class="model" list="" placeholder="model id" />
+              <button class="btn btn-ghost small fetch-models">Fetch models</button>
+              <button class="btn btn-ghost small test-model" title="Run a quick live check for tool calling and vision">Test</button>
+            </div>
+            <div class="suggest-row" hidden>
+              <span class="suggest-label">Suggested:</span>
+              <span class="suggest-chips"></span>
+              <a class="suggest-link" target="_blank" rel="noopener">This week's picks ↗</a>
+            </div>
+            <datalist></datalist>
+            <p class="hint fetch-status"></p>
+            <!-- role="status" so the automatic model test is announced; the dot
+                 span inside is aria-hidden, so the region is only re-read when a
+                 probe finishes, not three times a second. -->
+            <div class="test-status" role="status" hidden></div>
+            <div class="health-row">
+              <button type="button" class="btn btn-ghost small health-check" title="Make one small request: shows OK with latency, or why it failed">Health check</button>
+              <div class="health-status" role="status" hidden></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

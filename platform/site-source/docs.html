@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup documentation · Trust5</title>
+<meta name="description" content="Install Trust5 on Windows, complete the wizard, connect providers and Chrome, and find where Trust5 keeps files.">
+<link rel="stylesheet" href="styles.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="mark">T5</span> Trust5</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="download.html">Download</a>
+      <a href="release-notes.html">Release notes</a>
+      <a href="docs.html" aria-current="page">Setup docs</a>
+      <a href="updates.html">Update status</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+<div class="hero"><div class="wrap"><h1>Setup documentation</h1><p class="lead">Everything you need to install Trust5 and finish the first-run wizard. No terminal steps are needed.</p></div></div>
+<main><div class="wrap">
+  <section class="card">
+    <h2>1. Install Trust5</h2>
+    <p>Open the installer from the <a href="download.html">download page</a>. Click through the standard Windows prompt. The installer creates shortcuts, registers startup for the Companion, sets up Chrome Native Messaging, generates a local pairing secret and opens the Trust5 setup wizard.</p>
+  </section>
+  <section class="card">
+    <h2>2. Finish the 15-step setup wizard</h2>
+    <ol>
+      <li><strong>Welcome</strong> and <strong>What Trust5 installs</strong>: see what goes on your PC.</li>
+      <li><strong>Permissions and privacy</strong>: a clear list of what Trust5 reads and never touches.</li>
+      <li><strong>Hardware detection</strong> and <strong>Local AI recommendation</strong>: Trust5 checks CPU, memory, disk and GPU, then recommends a model.</li>
+      <li><strong>Local model or cloud choice</strong>: use local AI, a cloud provider or both.</li>
+      <li><strong>Model download</strong>: downloads the GGUF model with size, SHA-256 and resume checks. You may add an optional read-only Hugging Face token for gated models; it is stored with Windows DPAPI and never shown.</li>
+      <li><strong>API and provider discovery</strong>: finds approved keys in environment variables and approved folders, validates them and saves valid ones securely.</li>
+      <li><strong>Chrome extension pairing</strong>, <strong>Companion startup</strong> and <strong>Network discovery</strong>: connect Chrome, start the Companion and decide whether to discover private-network devices.</li>
+      <li><strong>Chat test</strong>, <strong>Browser-tool test</strong> and <strong>Final system health check</strong>: Trust5 tests the model, including tool calling, before it reports ready.</li>
+      <li><strong>Trust5 ready</strong>: the app opens with your choices saved.</li>
+    </ol>
+    <p>If a step fails, the wizard shows the real error. Fix it and click Retry. Completed steps are not repeated. You can close Trust5 and resume later.</p>
+  </section>
+  <section class="card">
+    <h2>3. Local AI engine</h2>
+    <p>Trust5 uses llama.cpp and llama-server. Ollama is not required. The default model is <code>SoAIHQ/Qwen3.5-4B-GGUF</code> in Q4_K_M (about 2.8 GB). Vision adds <code>mmproj-Qwen3.5-4B-f16.gguf</code> only when you turn vision on.</p>
+    <p>You can add another GGUF model in the Local AI panel from a Hugging Face repository. Trust5 checks the SHA-256, size, licence and hardware needs, and tests tool calling after download. Tool calling is not promised for every model.</p>
+  </section>
+  <section class="card">
+    <h2>4. Optional apps and cloud providers</h2>
+    <p>In the Providers panel, click <em>Detect local AI apps</em> to find AnythingLLM Desktop, Jan, LM Studio or Ollama on this PC. Detected apps join the same provider registry; Trust5 remains the main interface. Cloud keys can be added by hand or found by API discovery.</p>
+  </section>
+  <section class="card">
+    <h2>5. Updates</h2>
+    <p>The Update Centre checks the signed release manifest and shows installed and available versions for each component. Desktop and Companion updates verify signatures and checksums, stage files, restart and roll back on failure. Chrome updates only through the Chrome Web Store. Trust5 shows the Web Store state and never claims Chrome updated until Chrome reports it.</p>
+  </section>
+  <section class="card">
+    <h2>6. Files and data</h2>
+    <p>Application files and user data are separate. User settings, credentials and downloaded models stay in place during upgrades. Uninstalling keeps your data unless you tick the box to remove it.</p>
+    <p>Command line (optional): the installer adds <code>trust5</code> to your path. Use <code>trust5 status</code> or <code>trust5 --help</code> only if you want the terminal.</p>
+  </section>
+</div></main><footer class="site">
+  <div class="wrap">
+    <span>© Trust5 · trustfive.co.uk</span>
+    <span><a href="https://github.com/aiagent1510/Trust5-AI" rel="noopener">GitHub repository</a> · <a href="https://github.com/aiagent1510/Trust5-AI/releases" rel="noopener" data-github-releases>GitHub releases</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

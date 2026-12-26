@@ -1,0 +1,10 @@
+c3e820c Add Trust5 Update Manager: in-app notices, verified downloads and desktop rollback.
+49f6aa4 Add page watch: timer checks a page and notes changes in chat.
+feaf3e1 Add a real Chromium test for the side panel command palette and chat export.
+f06c79b Add Freebuff edition: new shield icon, command palette, Markdown chat export.
+252baaf Match service files to the GitHub freebuff/local-service branch.
+5c630ea Add standalone local Trust5 service (vault, SQLite store, task queue, backup).
+13ccde3 Add the local Trust5 service: encrypted vault, SQLite store, task queue, portable backup.
+99c2482 Import Trust5 v0.9.9 baseline from uploaded ZIP.
+3b700d5 Import cloud project files
+d74b696 Initial cloud project

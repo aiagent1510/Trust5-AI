@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update status · Trust5</title>
+<meta name="description" content="Trust5 update status: installed components, verified release versions and Chrome Web Store state.">
+<link rel="stylesheet" href="styles.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="mark">T5</span> Trust5</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="download.html">Download</a>
+      <a href="release-notes.html">Release notes</a>
+      <a href="docs.html">Setup docs</a>
+      <a href="updates.html" aria-current="page">Update status</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+<div class="hero"><div class="wrap"><h1>Update status</h1><p class="lead">The signed release manifest is the one source of truth for Trust5 versions and downloads.</p></div></div>
+<main><div class="wrap">
+  <section class="card">
+    <h2>Verified release</h2>
+    <p>Current verified version: <strong data-release-version>Checking…</strong></p>
+    <p class="muted" data-release-status></p>
+    <p class="small muted" data-verify-note></p>
+    <p data-download-unavailable class="notice warn">Checking the signed release manifest…</p>
+    <p><a class="btn primary" data-installer-download hidden href="#" rel="noopener">Download Trust5-Setup.exe</a></p>
+    <p class="small muted" data-installer-meta></p>
+  </section>
+  <section class="card">
+    <h2>Release components</h2>
+    <table data-components>
+      <thead><tr><th>Component</th><th>Version</th><th>Source</th><th>Size</th><th>Published</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Chrome extension state</h2>
+    <p data-extension-version>Chrome installs and updates the extension through the Chrome Web Store. Chrome confirms the installed version.</p>
+    <p><a href="https://chromewebstore.google.com/" rel="noopener" data-extension-link>Open the Chrome Web Store</a></p>
+  </section>
+  <section class="card">
+    <h2>How updates work inside Trust5</h2>
+    <ol>
+      <li>The Update centre reads the signed manifest from GitHub Releases and shows installed and latest versions for each component.</li>
+      <li>Desktop and Companion updates download the file, verify the signature and SHA-256, stage files, stop services safely and keep user data.</li>
+      <li>After restart, health checks run. If they fail, Trust5 rolls back.</li>
+      <li>Chrome updates only through the Chrome Web Store. Trust5 shows the Web Store update state and opens the listing when needed.</li>
+      <li>Stable releases are immutable. A published stable version is never overwritten.</li>
+    </ol>
+  </section>
+</div></main><footer class="site">
+  <div class="wrap">
+    <span>© Trust5 · trustfive.co.uk</span>
+    <span><a href="https://github.com/aiagent1510/Trust5-AI" rel="noopener">GitHub repository</a> · <a href="https://github.com/aiagent1510/Trust5-AI/releases" rel="noopener" data-github-releases>GitHub releases</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

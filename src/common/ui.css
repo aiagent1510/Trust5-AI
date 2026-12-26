@@ -1,0 +1,511 @@
+/* Trust5 shared UI layer ----------------------------------------------
+   One token set for every surface we own: the side panel, the settings page and
+   the in-page overlay. Matches the Trust5 LM Router dashboard: white panels on
+   soft mint paper, green accent #087c46, soft mint blends and green-tinted
+   shadows, a tight 4/8/12 radius set, a five-step type scale (12/13/14/16/20),
+   and the accent spent on two things per view: the primary action and the
+   active state.
+
+   Linked as a second stylesheet BEFORE the page stylesheet (never @import,
+   which serialises the fetch). Page stylesheets may only add layout and
+   page-specific components; colour, radius, shadow, type and focus live here.
+
+   Every pair below is a measured contrast pair: `--os-x` is the fill used for
+   dots, rules and borders, `--os-x-ink` is the only value allowed for text on
+   the page surface, and `--os-x-soft` is the chip background that `-ink` is
+   also legible on. All text pairs clear WCAG AA (>= 4.5:1) in both themes.
+   -------------------------------------------------------------------------- */
+
+:root {
+  /* Surfaces: paper is the page, surface the things on it (composer, cards,
+     menus), sunken the wells (segmented control, code, neutral tags). */
+  --os-paper: #f5faf7;
+  --os-surface: #ffffff;
+  --os-surface-2: #eef6f1;
+  --os-sunken: #e8f4ed;
+  --os-raised: #ffffff;
+  --os-hover: #e8f4ed;
+
+  /* Lines */
+  --os-line: #dae9df;
+  --os-line-2: #c5ded0;
+  --os-line-strong: #6e8f7c;
+
+  /* Text */
+  --os-ink: #123c2b;
+  --os-ink-soft: #2f5544;
+  --os-muted: #60756a;
+
+  /* Brand */
+  --os-accent: #087c46;
+  --os-accent-hover: #09864c;
+  --os-accent-2: #0b9b5b;
+  --os-accent-ink: #087c46;
+  --os-accent-soft: #e8f4ed;
+  --os-accent-ring: rgba(8, 124, 70, 0.18);
+  --os-on-accent: #ffffff;
+
+  /* Soft mint blends, like the router's hero card. */
+  --os-blend-1: rgba(11, 155, 91, 0.14);
+  --os-blend-2: rgba(8, 124, 70, 0.12);
+  --os-blend:
+    radial-gradient(600px 240px at 0% 0%, var(--os-blend-1), transparent 70%),
+    radial-gradient(520px 240px at 100% 0%, var(--os-blend-2), transparent 70%),
+    var(--os-paper);
+
+  /* Semantics */
+  --os-good: #087c46;
+  --os-good-ink: #066b3c;
+  --os-good-soft: #e3f4ea;
+  --os-warn: #b26a00;
+  --os-warn-ink: #92400e;
+  --os-warn-soft: #fdf4e3;
+  --os-bad: #c0291c;
+  --os-bad-ink: #b3261e;
+  --os-bad-soft: #fdecea;
+
+  /* Code tokens: Prism's classes map onto these seven, measured against
+     --os-surface (the code frame's fill) in both themes. */
+  --os-tok-comment: #046a09;
+  --os-tok-key: #990077;
+  --os-tok-string: #4a7100;
+  --os-tok-number: #ae00a1;
+  --os-tok-func: #8a5a2f;
+  --os-tok-punct: #756042;
+  --os-tok-tag: #b16;
+
+  /* Shape */
+  --os-r-sm: 4px;
+  --os-r: 8px;
+  --os-r-lg: 12px;
+  --os-r-pill: 999px;
+
+  /* Space */
+  --os-1: 4px;
+  --os-2: 8px;
+  --os-3: 12px;
+  --os-4: 16px;
+  --os-5: 20px;
+  --os-6: 24px;
+  --os-8: 32px;
+  --os-10: 40px;
+
+  /* Depth */
+  --os-shadow-1: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --os-shadow-2: 0 1px 3px rgba(16, 24, 40, 0.06), 0 8px 24px -12px rgba(8, 60, 35, 0.14);
+  --os-shadow-3: 0 24px 48px -16px rgba(8, 60, 35, 0.22);
+
+  /* Type: five sizes, each with its line height; prose runs at 1.5. */
+  --os-fs-12: 12px;
+  --os-lh-12: 16px;
+  --os-fs-13: 13px;
+  --os-lh-13: 18px;
+  --os-fs-14: 14px;
+  --os-lh-14: 20px;
+  --os-fs-16: 16px;
+  --os-lh-16: 22px;
+  --os-fs-20: 20px;
+  --os-lh-20: 26px;
+  --os-lh-prose: 1.5;
+  --os-w-regular: 400;
+  --os-w-medium: 500;
+  --os-w-semibold: 600;
+  --os-w-bold: 700;
+  --os-track-label: 0.08em;
+  --os-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --os-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  color-scheme: light dark;
+}
+
+/* Dark is declared twice on purpose: once for the system preference (skipped
+   when a future toggle has pinned light) and once for an explicit
+   [data-theme="dark"], so the toggle wins in both directions. Near-black with
+   the router's deep green dark palette. White fails AA on the lighter dark
+   accent, so on-accent flips to the paper colour. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --os-paper: #07130d;
+    --os-surface: #0d1d15;
+    --os-surface-2: #12261b;
+    --os-sunken: #143423;
+    --os-raised: #17301f;
+    --os-hover: #183224;
+
+    --os-line: #1e3829;
+    --os-line-2: #2a4937;
+    --os-line-strong: #6f8d7c;
+
+    --os-ink: #eaf5ee;
+    --os-ink-soft: #c3d9cc;
+    --os-muted: #8aa898;
+
+    --os-accent: #43c58a;
+    --os-accent-hover: #5ad39b;
+    --os-accent-2: #2f9e6e;
+    --os-accent-ink: #4ecb93;
+    --os-accent-soft: #143423;
+    --os-accent-ring: rgba(67, 197, 138, 0.28);
+    --os-on-accent: #07130d;
+
+    --os-blend-1: rgba(67, 197, 138, 0.16);
+    --os-blend-2: rgba(47, 158, 110, 0.14);
+    --os-blend:
+      radial-gradient(600px 240px at 0% 0%, var(--os-blend-1), transparent 70%),
+      radial-gradient(520px 240px at 100% 0%, var(--os-blend-2), transparent 70%),
+      var(--os-paper);
+
+    --os-good: #4ecb93;
+    --os-good-ink: #4ecb93;
+    --os-good-soft: #123222;
+    --os-warn: #e0a43a;
+    --os-warn-ink: #f0b757;
+    --os-warn-soft: #2b2210;
+    --os-bad: #f0756a;
+    --os-bad-ink: #f58c82;
+    --os-bad-soft: #2d1414;
+
+    --os-tok-comment: #6f8f74;
+    --os-tok-key: #d4a0e0;
+    --os-tok-string: #d6a06a;
+    --os-tok-number: #e08fb0;
+    --os-tok-func: #d6c46a;
+    --os-tok-punct: #9d9b96;
+    --os-tok-tag: #e08f8f;
+
+    --os-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --os-shadow-2: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 28px -14px rgba(0, 0, 0, 0.6);
+    --os-shadow-3: 0 24px 48px -16px rgba(0, 0, 0, 0.7);
+  }
+}
+
+:root[data-theme="dark"] {
+  --os-paper: #07130d;
+  --os-surface: #0d1d15;
+  --os-surface-2: #12261b;
+  --os-sunken: #143423;
+  --os-raised: #17301f;
+  --os-hover: #183224;
+
+  --os-line: #1e3829;
+  --os-line-2: #2a4937;
+  --os-line-strong: #6f8d7c;
+
+  --os-ink: #eaf5ee;
+  --os-ink-soft: #c3d9cc;
+  --os-muted: #8aa898;
+
+  --os-accent: #43c58a;
+  --os-accent-hover: #5ad39b;
+  --os-accent-2: #2f9e6e;
+  --os-accent-ink: #4ecb93;
+  --os-accent-soft: #143423;
+  --os-accent-ring: rgba(67, 197, 138, 0.28);
+  --os-on-accent: #07130d;
+
+  --os-blend-1: rgba(67, 197, 138, 0.16);
+  --os-blend-2: rgba(47, 158, 110, 0.14);
+  --os-blend:
+    radial-gradient(600px 240px at 0% 0%, var(--os-blend-1), transparent 70%),
+    radial-gradient(520px 240px at 100% 0%, var(--os-blend-2), transparent 70%),
+    var(--os-paper);
+
+  --os-good: #4ecb93;
+  --os-good-ink: #4ecb93;
+  --os-good-soft: #123222;
+  --os-warn: #e0a43a;
+  --os-warn-ink: #f0b757;
+  --os-warn-soft: #2b2210;
+  --os-bad: #f0756a;
+  --os-bad-ink: #f58c82;
+  --os-bad-soft: #2d1414;
+
+  --os-tok-comment: #6f8f74;
+  --os-tok-key: #d4a0e0;
+  --os-tok-string: #d6a06a;
+  --os-tok-number: #e08fb0;
+  --os-tok-func: #d6c46a;
+  --os-tok-punct: #9d9b96;
+  --os-tok-tag: #e08f8f;
+
+  --os-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --os-shadow-2: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 28px -14px rgba(0, 0, 0, 0.6);
+  --os-shadow-3: 0 24px 48px -16px rgba(0, 0, 0, 0.7);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--os-sans);
+  -webkit-font-smoothing: antialiased;
+  background: var(--os-blend);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* Type ramp -------------------------------------------------------------- */
+
+h1,
+h2,
+h3,
+.empty-title {
+  text-wrap: balance;
+}
+
+.os-display {
+  font-size: var(--os-fs-20);
+  line-height: var(--os-lh-20);
+  font-weight: var(--os-w-bold);
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.os-title {
+  font-size: var(--os-fs-16);
+  line-height: var(--os-lh-16);
+  font-weight: var(--os-w-semibold);
+  margin: 0;
+}
+/* Uppercase labels: mono, small, tracked, and never in the accent. */
+.eyebrow {
+  font-family: var(--os-mono);
+  font-size: var(--os-fs-12);
+  line-height: var(--os-lh-12);
+  font-weight: var(--os-w-semibold);
+  letter-spacing: var(--os-track-label);
+  text-transform: uppercase;
+  color: var(--os-muted);
+}
+.mono {
+  font-family: var(--os-mono);
+  font-size: var(--os-fs-12);
+  line-height: var(--os-lh-12);
+}
+
+/* Counts, durations and prices line up when they change. */
+.log-sum,
+.log-dur,
+.wf-count,
+.rec-banner,
+.plan-steps,
+#temp-value,
+input[type="number"],
+.interval-hint,
+.test-line {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Icons: an inline <svg> sprite is the only CSP-safe, no-fetch way to get real
+   icons into an MV3 page. 16px glyph in a 32px target, stroked in currentColor
+   so hover/active states need no second asset. */
+.ic {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Primitives ------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--os-2);
+  min-height: 36px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--os-fs-13);
+  line-height: var(--os-lh-12);
+  font-weight: var(--os-w-semibold);
+  border: 1px solid transparent;
+  border-radius: var(--os-r);
+  background: var(--os-accent);
+  color: var(--os-on-accent);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 4px 12px -4px rgba(8, 124, 70, 0.45);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.btn:hover:not(:disabled) {
+  background: var(--os-accent-hover);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn.small {
+  min-height: 32px;
+  padding: 0 12px;
+}
+.btn.small .ic {
+  width: 14px;
+  height: 14px;
+}
+
+/* Secondary buttons never turn indigo on hover: the hover tint is laid over
+   the surface so it reads the same on paper and on a card. */
+.btn-ghost {
+  background: var(--os-surface);
+  color: var(--os-ink);
+  border-color: var(--os-line-2);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: linear-gradient(var(--os-hover), var(--os-hover)) var(--os-surface);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--os-bad-ink);
+  border-color: var(--os-bad);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--os-bad-soft);
+}
+
+/* Static tags. Neutral by default; the semantic pairs carry meaning, and
+   `.accent` is reserved for the one "Active" marker. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--os-1);
+  font-size: var(--os-fs-12);
+  line-height: var(--os-lh-12);
+  font-weight: var(--os-w-medium);
+  border: 0;
+  border-radius: var(--os-r-pill);
+  padding: 2px 8px;
+  background: var(--os-sunken);
+  color: var(--os-ink-soft);
+  white-space: nowrap;
+}
+.chip.good {
+  background: var(--os-good-soft);
+  color: var(--os-good-ink);
+}
+.chip.warn {
+  background: var(--os-warn-soft);
+  color: var(--os-warn-ink);
+}
+.chip.bad {
+  background: var(--os-bad-soft);
+  color: var(--os-bad-ink);
+}
+.chip.accent {
+  background: var(--os-accent-soft);
+  color: var(--os-accent-ink);
+}
+.chip.mono {
+  font-family: var(--os-mono);
+}
+
+.card {
+  background: var(--os-surface);
+  border: 1px solid var(--os-line);
+  border-radius: var(--os-r-lg);
+  padding: var(--os-5);
+  box-shadow: var(--os-shadow-1);
+}
+
+.field {
+  margin-bottom: var(--os-4);
+}
+.field > label:not(.radio) {
+  display: block;
+  font-size: var(--os-fs-13);
+  line-height: var(--os-lh-13);
+  font-weight: var(--os-w-semibold);
+  margin-bottom: var(--os-1);
+  color: var(--os-ink);
+}
+
+/* Every text-ish control, including the ones rendered without an explicit
+   type attribute (a bare <input> is type=text but matches no [type] selector,
+   which is why a few fields used to render as raw UA boxes). */
+.input,
+.os-form select,
+.os-form textarea,
+.os-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  /* line-strong, not line-2: a control boundary needs 3:1 against the surface (WCAG 1.4.11). */
+  border: 1px solid var(--os-line-strong);
+  border-radius: var(--os-r);
+  background: var(--os-surface);
+  color: var(--os-ink);
+  font: inherit;
+  font-size: var(--os-fs-14);
+  line-height: var(--os-lh-14);
+}
+.os-form textarea {
+  padding: 8px 10px;
+}
+.input::placeholder,
+.os-form input::placeholder,
+.os-form textarea::placeholder {
+  color: var(--os-muted);
+}
+.input:hover,
+.os-form select:hover,
+.os-form textarea:hover,
+.os-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover {
+  border-color: var(--os-muted);
+}
+/* Text fields show focus as an accent border plus a soft ring, on any focus
+   (a caret alone is too easy to lose). */
+.input:focus,
+.os-form select:focus,
+.os-form textarea:focus,
+.os-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus {
+  outline: none;
+  border-color: var(--os-accent);
+  box-shadow: 0 0 0 3px var(--os-accent-ring);
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--os-line-strong);
+  text-underline-offset: 2px;
+}
+
+kbd {
+  font-family: var(--os-mono);
+  font-size: var(--os-fs-12);
+  line-height: var(--os-lh-12);
+  background: var(--os-sunken);
+  color: var(--os-ink-soft);
+  border-radius: var(--os-r-sm);
+  padding: 0 4px;
+}
+
+/* One focus treatment, keyboard only: a 2px accent outline, offset so it never
+   sits on top of the control's own border. */
+:focus-visible {
+  outline: 2px solid var(--os-accent);
+  outline-offset: 2px;
+}
+
+/* The hidden attribute must beat any component display rule (several of ours
+   are display:flex, which otherwise overrides the UA's [hidden] rule). */
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

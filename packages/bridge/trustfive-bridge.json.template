@@ -1,0 +1,9 @@
+{
+  "name": "co.uk.trustfive.bridge",
+  "description": "TrustFive Bridge",
+  "path": "__BRIDGE_EXE_ABSOLUTE_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://__EXTENSION_ID__/"
+  ]
+}

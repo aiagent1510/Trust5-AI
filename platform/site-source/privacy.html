@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy and permissions · Trust5</title>
+<meta name="description" content="How Trust5 handles credentials, local files, network discovery and website data.">
+<link rel="stylesheet" href="styles.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="mark">T5</span> Trust5</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="download.html">Download</a>
+      <a href="release-notes.html">Release notes</a>
+      <a href="docs.html">Setup docs</a>
+      <a href="updates.html">Update status</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="privacy.html" aria-current="page">Privacy</a>
+    </nav>
+  </div>
+</header>
+<div class="hero"><div class="wrap"><h1>Privacy and permissions</h1><p class="lead">Trust5 asks for clear permissions and never silently takes credentials or scans machines without authorisation.</p></div></div>
+<main><div class="wrap">
+  <section class="card">
+    <h2>What Trust5 reads</h2>
+    <ul>
+      <li>Hardware information on this PC: CPU, memory, disk space and graphics adapter.</li>
+      <li>Approved local configuration sources: environment variables, <code>.env</code>, <code>.env.local</code>, <code>.env.development</code>, JSON, YAML/YML, TOML and CLI configuration files in approved project folders.</li>
+      <li>Local AI services on loopback ports, for example llama-server, LM Studio, Ollama, AnythingLLM and Jan.</li>
+      <li>Private networks only (RFC1918) when you start network discovery, using your own network adapters, gateways and ARP data.</li>
+    </ul>
+    <h2>What Trust5 never does</h2>
+    <ul>
+      <li>It never scans browser password stores, protected credential databases or unrelated personal files.</li>
+      <li>It never scans public networks, brute-forces passwords or bypasses authentication.</li>
+      <li>It never replaces Chrome extension files. Chrome installs and updates the extension through the Chrome Web Store.</li>
+      <li>It never prints full API keys or tokens in logs. Logs are redacted.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>How credentials are stored</h2>
+    <p>API keys, the optional Hugging Face read-only token and SSH details for authorised machines are stored with Windows DPAPI (Credential Manager) on Windows, or an owner-only file on other systems. Tokens are never hard-coded, never put in the installer, and never written to the website.</p>
+    <p>Wizard screens and logs show only masked values. You can delete saved credentials at any time in the Providers panel.</p>
+  </section>
+  <section class="card">
+    <h2>Network discovery and SSH</h2>
+    <p>Discovery is off until you start it. It probes only private subnets detected on your PC. You select a machine before Trust5 asks for an SSH username, password or key. Trust5 tests that one connection and stores approved credentials securely. Folder scans happen only in folders you explicitly approve.</p>
+  </section>
+  <section class="card">
+    <h2>This website</h2>
+    <p>trustfive.co.uk is a static site. It loads the release manifest and the public release key from this site to show verified versions. It has no analytics scripts, no tracking pixels and no secrets. The public release key only verifies signatures; it cannot sign anything.</p>
+  </section>
+</div></main><footer class="site">
+  <div class="wrap">
+    <span>© Trust5 · trustfive.co.uk</span>
+    <span><a href="https://github.com/aiagent1510/Trust5-AI" rel="noopener">GitHub repository</a> · <a href="https://github.com/aiagent1510/Trust5-AI/releases" rel="noopener" data-github-releases>GitHub releases</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

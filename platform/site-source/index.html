@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local AI that works on your PC · Trust5</title>
+<meta name="description" content="Trust5 is a Windows desktop app for local AI with llama.cpp, optional cloud providers, safe network discovery and Chrome browser tools.">
+<link rel="stylesheet" href="styles.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="mark">T5</span> Trust5</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="download.html">Download</a>
+      <a href="release-notes.html">Release notes</a>
+      <a href="docs.html">Setup docs</a>
+      <a href="updates.html">Update status</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+<div class="hero"><div class="wrap">
+  <h1>Trust5: local AI on your PC, ready in one setup</h1>
+  <p class="lead">Download Trust5, run the installer and follow one wizard. Trust5 detects your hardware, recommends a local model, starts the Companion, connects Chrome and runs health checks. No terminal needed.</p>
+  <div class="row">
+    <a class="btn primary" href="download.html">Download for Windows</a>
+    <a class="btn ghost" href="docs.html">Setup guide</a>
+  </div>
+  <p class="small" style="margin-top:16px;color:#d6e2ff">Current verified release: <strong data-release-version>Checking…</strong> · <span data-release-status></span></p>
+</div></div>
+<main><div class="wrap">
+  <section class="card">
+    <h2>What Trust5 does</h2>
+    <div class="grid">
+      <div class="tile"><h3>Local AI engine</h3><p>Trust5 runs llama.cpp and llama-server for you, with GGUF models such as Qwen3.5 4B Q4_K_M (about 2.8 GB). Chat, streaming, JSON and tool calling are tested before a model is marked ready. Vision uses the matching projector only when you select it.</p></div>
+      <div class="tile"><h3>One desktop app</h3><p>Chat, browser-agent controls, local AI status, cloud providers, model manager, API discovery, network discovery, credentials, Companion and extension status, updates, diagnostics and redacted logs.</p></div>
+      <div class="tile"><h3>Your choice of model</h3><p>Use the recommended local model, add another GGUF model from Hugging Face, or connect a cloud provider or an optional local app such as AnythingLLM, Jan, LM Studio or Ollama.</p></div>
+      <div class="tile"><h3>Safe by default</h3><p>Secrets stay in Windows DPAPI storage. Logs are redacted. Network discovery stays on private networks and asks before any SSH connection. Chrome updates only through the Chrome Web Store.</p></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>How setup works</h2>
+    <ol>
+      <li>Download the Trust5 installer from the official download page.</li>
+      <li>Run it and accept the clear permissions page.</li>
+      <li>Trust5 detects your computer and recommends local AI.</li>
+      <li>Choose a local model or a cloud provider. Download and verify the model.</li>
+      <li>Trust5 installs the Companion, pairs the Chrome extension, runs health checks and opens the ready screen.</li>
+    </ol>
+    <p class="muted small">The desktop app and Chrome extension share one central provider registry and one central model registry.</p>
+  </section>
+</div></main><footer class="site">
+  <div class="wrap">
+    <span>© Trust5 · trustfive.co.uk</span>
+    <span><a href="https://github.com/aiagent1510/Trust5-AI" rel="noopener">GitHub repository</a> · <a href="https://github.com/aiagent1510/Trust5-AI/releases" rel="noopener" data-github-releases>GitHub releases</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

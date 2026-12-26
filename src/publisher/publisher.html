@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trust5 Publishing</title>
+    <link rel="stylesheet" href="publisher.css" />
+  </head>
+  <body>
+    <header class="pub-top">
+      <div class="pub-brand">
+        <img src="../../icons/icon32.png" alt="" width="26" height="26" />
+        <div class="pub-brand-copy">
+          <strong>Trust5 Publishing</strong>
+          <span class="pub-sub">n8n writes and checks. Postiz schedules and posts. You approve first.</span>
+        </div>
+      </div>
+      <div class="pub-actions">
+        <span id="pub-badge" class="pub-badge" data-state="idle">Not connected</span>
+        <button type="button" id="pub-refresh" class="pbtn pbtn-ghost">Refresh queue</button>
+      </div>
+    </header>
+
+    <p id="pub-status" class="pub-status" role="status"></p>
+
+    <main class="pub-main">
+      <section class="pub-card" aria-labelledby="pub-connect-title">
+        <div class="pub-card-head">
+          <div>
+            <p class="pub-eyebrow">Connections</p>
+            <h2 id="pub-connect-title">n8n and Postiz</h2>
+          </div>
+          <button type="button" id="save-settings" class="pbtn pbtn-primary">Save settings</button>
+        </div>
+        <p class="pub-hint">
+          Both servers can run on your shed server. Trust5 only sends web requests. Your Postiz API key is saved in the Trust5 Key Vault, not in this page's settings.
+        </p>
+        <div class="pub-fields">
+          <label class="pub-field">
+            <span>n8n start webhook URL</span>
+            <input id="n8n-webhook" type="url" placeholder="https://your-server/webhook/trust5-publish" autocomplete="off" spellcheck="false" />
+            <small>Webhook node in the n8n workflow that writes, checks and saves drafts.</small>
+          </label>
+          <label class="pub-field">
+            <span>n8n stop webhook URL (optional)</span>
+            <input id="n8n-stop-webhook" type="url" placeholder="https://your-server/webhook/trust5-stop" autocomplete="off" spellcheck="false" />
+            <small>Trust5 sends {"action":"stop"} here. Your workflow must read it.</small>
+          </label>
+          <label class="pub-field">
+            <span>Postiz URL</span>
+            <input id="postiz-url" type="url" placeholder="https://postiz.example.com or https://api.postiz.com" autocomplete="off" spellcheck="false" />
+            <small>Self-hosted Postiz gets /api/public/v1 added. Cloud api.postiz.com gets /public/v1.</small>
+          </label>
+          <label class="pub-field">
+            <span>Postiz API key</span>
+            <input id="postiz-key" type="password" placeholder="Paste Postiz API key (saved in Key Vault)" autocomplete="off" />
+            <small id="key-state">Get it in Postiz → Settings → API.</small>
+          </label>
+        </div>
+      </section>
+
+      <section class="pub-card" aria-labelledby="pub-job-title">
+        <div class="pub-card-head">
+          <div>
+            <p class="pub-eyebrow">n8n job</p>
+            <h2 id="pub-job-title">Ask the team for posts</h2>
+          </div>
+        </div>
+        <div class="pub-job-row">
+          <textarea id="job-task" rows="2" maxlength="4000" placeholder="Example: Write 3 posts about our new dog-walking service for Facebook and LinkedIn." aria-label="Task for the n8n workflow"></textarea>
+          <div class="pub-job-buttons">
+            <button type="button" id="job-start" class="pbtn pbtn-primary">Start job</button>
+            <button type="button" id="job-stop" class="pbtn" disabled>Stop job</button>
+          </div>
+        </div>
+        <p id="job-status" class="pub-line" role="status"></p>
+      </section>
+
+      <div class="pub-columns">
+        <section class="pub-card" aria-labelledby="pub-draft-title">
+          <div class="pub-card-head">
+            <div>
+              <p class="pub-eyebrow">New post</p>
+              <h2 id="pub-draft-title">Save a draft for review</h2>
+            </div>
+          </div>
+          <form id="draft-form" class="pub-form">
+            <label class="pub-field">
+              <span>Channel</span>
+              <select id="draft-channel"></select>
+            </label>
+            <label class="pub-field">
+              <span>Post text</span>
+              <textarea id="draft-content" rows="5" maxlength="12000" placeholder="Write the post text…" required></textarea>
+            </label>
+            <label class="pub-field">
+              <span>Planned publish time</span>
+              <input id="draft-date" type="datetime-local" />
+              <small>Approve schedules the draft for this local time.</small>
+            </label>
+            <button type="submit" id="draft-save" class="pbtn pbtn-primary">Save draft to Postiz</button>
+          </form>
+          <p id="draft-status" class="pub-line" role="status"></p>
+        </section>
+
+        <section class="pub-card" aria-labelledby="pub-channels-title">
+          <div class="pub-card-head">
+            <div>
+              <p class="pub-eyebrow">Postiz</p>
+              <h2 id="pub-channels-title">Connected channels</h2>
+            </div>
+          </div>
+          <ul id="channel-list" class="pub-list"></ul>
+          <p id="channel-empty" class="pub-empty">Connect a channel in Postiz. It shows here after Refresh queue.</p>
+        </section>
+      </div>
+
+      <section class="pub-card" aria-labelledby="pub-review-title">
+        <div class="pub-card-head">
+          <div>
+            <p class="pub-eyebrow">Hold for review</p>
+            <h2 id="pub-review-title">Waiting for your approval</h2>
+          </div>
+        </div>
+        <p class="pub-hint">Nothing here goes live until you click Approve. Approve schedules the post at its planned time. Only simple text channels can be approved here; media posts stay in Postiz.</p>
+        <div id="review-list" class="pub-posts"></div>
+        <p id="review-empty" class="pub-empty">No drafts waiting for review.</p>
+      </section>
+
+      <section class="pub-card" aria-labelledby="pub-queue-title">
+        <div class="pub-card-head">
+          <div>
+            <p class="pub-eyebrow">Postiz queue</p>
+            <h2 id="pub-queue-title">Scheduled posts</h2>
+          </div>
+        </div>
+        <p class="pub-hint">Click Hold to move a scheduled post back to drafts. It stops the publish workflow until you approve it again.</p>
+        <div id="queue-list" class="pub-posts"></div>
+        <p id="queue-empty" class="pub-empty">No scheduled posts in the next 30 days.</p>
+      </section>
+
+      <section class="pub-card" aria-labelledby="pub-history-title">
+        <div class="pub-card-head">
+          <div>
+            <p class="pub-eyebrow">Postiz history</p>
+            <h2 id="pub-history-title">Published and failed posts</h2>
+          </div>
+        </div>
+        <div id="history-list" class="pub-posts"></div>
+        <p id="history-empty" class="pub-empty">Nothing published or failed in the last 7 days.</p>
+      </section>
+    </main>
+
+    <footer class="pub-foot">
+      <span>Trust5 Publishing talks to your own n8n and Postiz servers. It does not post to social networks itself.</span>
+    </footer>
+    <script type="module" src="publisher.js"></script>
+  </body>
+</html>

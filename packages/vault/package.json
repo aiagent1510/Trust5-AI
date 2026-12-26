@@ -1,0 +1,13 @@
+{
+  "name": "@trustfive/vault",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TrustFive Agent encrypted SQLite vault with DPAPI key protection.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

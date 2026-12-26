@@ -33,5 +33,14 @@ function normalizeMemoryImport(payload) {
         return true;
     });
 }
-module.exports = { tokenizeMemoryText, scoreMemoryMatch, normalizeMemoryImport };
+function formatMemoryExport(records) {
+    const memories = (Array.isArray(records) ? records : [])
+        .filter((item) => item && typeof item.content === "string" && item.content.trim())
+        .map((item) => ({
+            label: typeof item.label === "string" && item.label.trim() ? item.label.trim().slice(0, 120) : "Saved note",
+            content: item.content.trim().slice(0, 6000),
+        }));
+    return { format: "trust5-memory-backup-v1", exportedAt: new Date().toISOString(), memories };
+}
+module.exports = { tokenizeMemoryText, scoreMemoryMatch, normalizeMemoryImport, formatMemoryExport };
 

@@ -13,10 +13,10 @@ const {
     providerRequiresApiKey,
 } = require("../src/services/ai/modelProfiles.cjs");
 
-const COMPATIBLE_PROVIDERS = ["openai-compatible", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras"];
+const COMPATIBLE_PROVIDERS = ["openai-compatible", "openrouter", "deepseek", "xai", "mistral", "groq", "zai", "opencode", "together", "fireworks", "cerebras", "colab-muse"];
 
 test("provider registry includes core models and ten discoverable hosted OpenAI-compatible services", () => {
-    assert.equal(SUPPORTED_PROVIDERS.length, 17);
+    assert.equal(SUPPORTED_PROVIDERS.length, 18);
     assert.deepEqual(COMPATIBLE_PROVIDERS.filter(isOpenAICompatibleProvider), COMPATIBLE_PROVIDERS);
     assert.equal(getModelProfileDefaults("ollama").baseUrl, "http://localhost:11434");
     assert.equal(getModelProfileDefaults("gemini").model, "gemini-3.8-flash");
@@ -47,6 +47,7 @@ test("normalization preserves editable fields but strips unknown secrets and met
     assert.deepEqual(profile, {
         id: "p1", name: "Private local", provider: "ollama", model: "qwen2.5:7b", baseUrl: "http://localhost:11434",
         keyName: "", providerLabel: "Ollama · local", requiresKey: false, apiMode: "chat-completions",
+        enabled: true, priority: 100,
     });
 });
 

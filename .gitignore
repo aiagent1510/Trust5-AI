@@ -1,2 +1,24 @@
+# local data
+.service-data/
+src/common/builtin-key.json
+.env
+.env.*
+!.env.example
+node_modules/
+*.log
+
+# downloaded ngrok agent (never commit binaries)
+tools/ngrok/
+
+# main-line extension build
 **/node_modules
 **/dist
+
+# TrustFive Agent build outputs
+.cache/
+build/
+dist/
+apps/desktop/node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/*.exe

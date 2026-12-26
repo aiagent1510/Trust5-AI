@@ -3,8 +3,10 @@ import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { createProject, listProjects, updateProject, deleteProject } from "../services/projects/projectStore";
 import { getGoal, setGoal } from "../services/goal/goalStore";
-import { listMemories, addMemory, deleteMemory } from "../services/memory/memoryStore";
+import { listMemories, addMemory, deleteMemory, updateMemory, exportMemories, importMemories } from "../services/memory/memoryStore";
 import reminderScheduler from "../services/work/reminderScheduler.cjs";
+import { listInboxItems, approveInboxRequest, declineInboxRequest } from "../services/work/approvalInboxStore";
+import routineUtils from "../services/work/routines.cjs";
 import { listMcpTools, validateMcpUrl } from "../services/work/mcpClient";
 import { listConnectors, addConnector, removeConnector, checkAndMarkConnector } from "../services/connectors/connectorStore";
 import growthInsights from "../services/work/growthInsights.cjs";
@@ -17,7 +19,8 @@ import { listCompanionAgentAdapters, runCompanionAgUiAgent, setCompanionSecret, 
 import "./PlatformWorkspacePanel.css";
 
 const { buildGrowthSummary } = growthInsights;
-const { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder } = reminderScheduler;
+const { listScheduledReminders, saveScheduledReminder, deleteScheduledReminder, pauseScheduledReminder, resumeScheduledReminder, listRoutineRuns } = reminderScheduler;
+const { runStatusLabel, runTriggerLabel, formatDuration, routineNotice } = routineUtils;
 const { summarizeChatHistory, getChatKeysOlderThan } = chatHistory;
 const { PROVIDER_CAPABILITIES, getProviderCapabilities } = providerCapabilities;
 const { safeHttpUrl, readResponseTextLimited, discoverOpenAiCompatibleApi } = openApiDiscovery;
@@ -25,7 +28,7 @@ const { parsePublicGitHubRepoUrl, findOpenApiSpecCandidates } = githubApiDiscove
 
 const SECTIONS = [
     ["projects", "Projects"], ["memory", "Memory & goals"], ["agents", "Agents & skills"],
-    ["reminders", "Reminders"], ["mcp", "MCP tools"], ["discovery", "API discovery"],
+    ["reminders", "Routines"], ["inbox", "Needs you"], ["mcp", "MCP tools"], ["discovery", "API discovery"],
     ["history", "Chat history"], ["growth", "Growth"], ["connectors", "Connectors"], ["permissions", "Site access"], ["recovery", "Self-healing"],
 ];
 
@@ -49,6 +52,13 @@ export default function PlatformWorkspacePanel() {
     const [goal, setGoalState] = useState("");
     const [memories, setMemories] = useState([]);
     const [memoryDraft, setMemoryDraft] = useState("");
+    const [memoryLabel, setMemoryLabel] = useState("");
+    const [memoryQuery, setMemoryQuery] = useState("");
+    const [editingMemoryId, setEditingMemoryId] = useState("");
+    const [editingMemoryContent, setEditingMemoryContent] = useState("");
+    const [editingMemoryLabel, setEditingMemoryLabel] = useState("");
+    const [inboxItems, setInboxItems] = useState([]);
+    const [routineRuns, setRoutineRuns] = useState([]);
     const [agents, setAgents] = useState([]);
     const [skills, setSkills] = useState([]);
     const [workflows, setWorkflows] = useState([]);
@@ -99,13 +109,15 @@ export default function PlatformWorkspacePanel() {
     };
 
     const refresh = async () => {
-        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows, companionUrl] = await Promise.all([
+        const [projectRows, goalValue, memoryRows, reminderRows, agentRows, skillRows, workflowRows, mcpRows, connectorRows, mcpTokenMap, agentRowsRemote, journalRows, inboxRows, runRows, companionUrl] = await Promise.all([
             listProjects().catch(() => []), getGoal().catch(() => ""), listMemories().catch(() => []),
             listScheduledReminders().catch(() => []), readUserData("userAgents", []), readUserData("userSkills", []),
             readUserData("pinnedWorkflows", []), readUserData("mcpServers", []), listConnectors().catch(() => []), readSecretData("mcpServerTokens", {}), listCompanionAgentAdapters().catch(() => []), listCompanionRecoveryJournal().catch(() => []),
+            listInboxItems().catch(() => []), listRoutineRuns(undefined, 100).catch(() => []),
             storageManager.getValue(C.Preferences, "companionBaseUrl").catch(() => DEFAULT_COMPANION_URL),
         ]);
         setProjects(projectRows); setGoalState(goalValue); setMemories(memoryRows); setReminders(reminderRows);
+        setInboxItems(Array.isArray(inboxRows) ? inboxRows : []); setRoutineRuns(Array.isArray(runRows) ? runRows : []);
         await refreshPermissions().catch(() => {});
         setAgents(Array.isArray(agentRows) ? agentRows : []); setSkills(Array.isArray(skillRows) ? skillRows : []);
         setWorkflows(Array.isArray(workflowRows) ? workflowRows : []); setMcpServers(Array.isArray(mcpRows) ? mcpRows : []);
@@ -123,6 +135,10 @@ export default function PlatformWorkspacePanel() {
     }, [section, historyQuery]);
 
     const selectedCapability = useMemo(() => getProviderCapabilities(capabilityProvider), [capabilityProvider]);
+    const visibleMemories = useMemo(() => {
+        const text = String(memoryQuery || "").toLowerCase();
+        return memories.filter((memory) => !text || [memory.label, memory.content, memory.text].join(" ").toLowerCase().includes(text));
+    }, [memories, memoryQuery]);
 
     const run = async (label, action) => {
         setBusy(true); setStatus(label + "…");
@@ -179,8 +195,42 @@ export default function PlatformWorkspacePanel() {
     });
     const saveMemory = () => run("Saving memory", async () => {
         if (!memoryDraft.trim()) throw new Error("Enter a memory note.");
-        const result = await addMemory(memoryDraft.trim()); setMemoryDraft(""); return result;
+        const result = await addMemory(memoryDraft.trim(), memoryLabel.trim()); setMemoryDraft(""); setMemoryLabel(""); return result;
     });
+    const startEditMemory = (memory) => {
+        setEditingMemoryId(memory.id); setEditingMemoryContent(memory.content || ""); setEditingMemoryLabel(memory.label || "");
+    };
+    const saveMemoryEdit = () => run("Updating memory", async () => {
+        if (!editingMemoryId || !editingMemoryContent.trim()) throw new Error("Enter the memory note text.");
+        const result = await updateMemory(editingMemoryId, editingMemoryContent.trim(), editingMemoryLabel.trim());
+        setEditingMemoryId(""); setEditingMemoryContent(""); setEditingMemoryLabel(""); return result;
+    });
+    const exportMemoryFile = () => run("Exporting memory", async () => {
+        const payload = await exportMemories();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url; link.download = "trust5-memory-backup.json";
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return payload;
+    });
+    const importMemoryFile = async (file) => {
+        if (!file) return;
+        await run("Importing memory", async () => {
+            let payload;
+            try { payload = JSON.parse(await file.text()); } catch (_) { throw new Error("Choose a Trust5 memory backup JSON file."); }
+            return importMemories(payload);
+        });
+    };
+    const approveInboxItem = (item) => run("Approving parked request", async () => {
+        if (!window.confirm("Approve this one action once? \"" + (item.label || item.toolName) + "\" on " + item.origin)) return null;
+        const result = await approveInboxRequest(item.id);
+        if (!result) throw new Error("This request has expired or was already handled.");
+        setStatus("Approved for one matching action: " + result.title + " The grant is single-use and matches only this site, tool and button label.");
+        return result;
+    });
+    const declineInboxItem = (item) => run("Declining parked request", () => declineInboxRequest(item.id));
     const saveAgent = () => run("Saving assistant profile", async () => {
         if (!profileName.trim()) throw new Error("Enter a profile name.");
         const next = [...agents, { id: crypto.randomUUID(), name: profileName.trim(), description: profileDescription.trim() }];
@@ -267,10 +317,18 @@ export default function PlatformWorkspacePanel() {
         </section>}
 
         {section === "memory" && <section className="trust5-platform-card">
-            <h3>Trust5 Memory and current goal</h3><p>Save explicit notes and a current goal. These stay in your local Trust5 profile.</p>
+            <h3>Trust5 Memory and current goal</h3><p>Save explicit notes and a current goal. These stay in your local Trust5 profile. Add, search, edit, delete, export and import your notes here.</p>
             <label>Current assistant goal<textarea rows="3" value={goal} onChange={(e) => setGoalState(e.target.value)} placeholder="What should Trust5 help you achieve?" /></label><button onClick={saveGoal} disabled={busy}>Save goal</button>
-            <div className="trust5-platform-divider" /><label>New memory note<textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="A useful preference, project fact or instruction to retain" /></label><button onClick={saveMemory} disabled={busy}>Save memory</button>
-            <div className="trust5-platform-list">{memories.map((memory) => <article key={memory.id}><div><strong>{memory.title || "Memory note"}</strong><small>{memory.content || memory.text || ""}</small></div><button className="danger" onClick={() => run("Deleting memory", () => deleteMemory(memory.id))} disabled={busy}>Delete</button></article>)}{!memories.length && <p className="empty">No memory notes saved.</p>}</div>
+            <div className="trust5-platform-divider" />
+            <label>New memory label (optional)<input value={memoryLabel} onChange={(e) => setMemoryLabel(e.target.value)} placeholder="Preference, project fact, instruction…" maxLength={120} /></label>
+            <label>New memory note<textarea rows="3" value={memoryDraft} onChange={(e) => setMemoryDraft(e.target.value)} placeholder="A useful preference, project fact or instruction to retain" /></label><button onClick={saveMemory} disabled={busy}>Save memory</button>
+            <div className="trust5-platform-divider" />
+            <label>Search memories<input type="search" value={memoryQuery} onChange={(e) => setMemoryQuery(e.target.value)} placeholder="Search labels and note text…" /></label>
+            <div className="actions"><button className="secondary" onClick={exportMemoryFile} disabled={busy || !memories.length}>Export JSON</button><label className="secondary">Import JSON<input type="file" accept=".json,application/json" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; importMemoryFile(file); }} /></label></div>
+            <div className="trust5-platform-list">{visibleMemories.map((memory) => <article key={memory.id}>
+                {editingMemoryId === memory.id ? <div><label>Label<input value={editingMemoryLabel} onChange={(e) => setEditingMemoryLabel(e.target.value)} maxLength={120} /></label><label>Note<textarea rows="3" value={editingMemoryContent} onChange={(e) => setEditingMemoryContent(e.target.value)} /></label><div className="actions"><button onClick={saveMemoryEdit} disabled={busy}>Save changes</button><button className="secondary" onClick={() => setEditingMemoryId("")}>Cancel</button></div></div> : <div><strong>{memory.label || memory.title || "Memory note"}</strong><small>{memory.content || memory.text || ""}</small></div>}
+                {editingMemoryId !== memory.id && <div className="actions"><button className="secondary" onClick={() => startEditMemory(memory)} disabled={busy}>Edit</button><button className="danger" onClick={() => run("Deleting memory", () => deleteMemory(memory.id))} disabled={busy}>Delete</button></div>}
+            </article>)}{!visibleMemories.length && <p className="empty">{memories.length ? "No memory notes match that search." : "No memory notes saved."}</p>}</div>
         </section>}
 
         {section === "agents" && <section className="trust5-platform-grid">
@@ -282,7 +340,9 @@ export default function PlatformWorkspacePanel() {
 
             <div className="trust5-platform-card"><h3>External agent connections</h3><p>Connect an AG-UI compatible agent over HTTPS. Remote credentials are stored in the Windows Companion DPAPI vault, not in the browser settings store.</p><div className="trust5-platform-list">{agentCatalog.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{item.protocol} · {item.capabilities.join(" · ")}</small></div></article>)}{!agentCatalog.length && <p className="empty">Pair the Windows Companion to load its agent adapter catalogue.</p>}</div><label>Agent name<input value={agentName} onChange={(e) => setAgentName(e.target.value)} /></label><label>Agent endpoint<input value={agentEndpoint} onChange={(e) => setAgentEndpoint(e.target.value)} placeholder="https://agent.example/ag-ui" /></label><label>Credential name<input value={agentSecretName} onChange={(e) => setAgentSecretName(e.target.value)} placeholder="agent_myagent" /></label><label>Agent bearer token (optional)<input type="password" autoComplete="off" value={agentSecret} onChange={(e) => setAgentSecret(e.target.value)} placeholder="Saved to the protected Windows vault" /></label><button onClick={runExternalAgent} disabled={busy || !agentEndpoint.trim()}>Test external agent</button><p className="trust5-platform-status">{agentRunStatus}</p></div>
 
-        {section === "reminders" && <section className="trust5-platform-card"><h3>Scheduled reminders</h3><p>Reminders are scheduled locally by Chrome alarms. They do not run external actions by themselves.</p><div className="trust5-platform-form"><label>Reminder title<input value={reminderTitle} onChange={(e) => setReminderTitle(e.target.value)} placeholder="Review the project plan" /></label><label>When<input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></label><button onClick={createReminder} disabled={busy}>Schedule reminder</button></div><div className="trust5-platform-list">{reminders.map((item) => <article key={item.id}><div><strong>{item.title}</strong><small>{new Date(item.when).toLocaleString()} · {item.repeat || "once"}</small></div><button className="danger" onClick={() => run("Deleting reminder", () => deleteScheduledReminder(item.id))}>Delete</button></article>)}{!reminders.length && <p className="empty">No reminders scheduled.</p>}</div></section>}
+        {section === "reminders" && <section className="trust5-platform-card"><h3>Scheduled routines</h3><p>Routines are scheduled locally by Chrome alarms. They show a reminder notification and never run external actions by themselves. Pause or resume a routine, and see its last runs below. A missed run while Chrome was closed is counted and caught up once. A failed run is retried once after 5 minutes.</p><div className="trust5-platform-form"><label>Routine title<input value={reminderTitle} onChange={(e) => setReminderTitle(e.target.value)} placeholder="Review the project plan" /></label><label>When<input type="datetime-local" value={reminderWhen} onChange={(e) => setReminderWhen(e.target.value)} /></label><button onClick={createReminder} disabled={busy}>Schedule routine</button></div><div className="trust5-platform-list">{reminders.map((item) => { const runs = routineRuns.filter((run) => run.taskId === item.id).slice(0, 5); const latest = runs[0] || null; const notice = routineNotice(latest); return <article key={item.id}><div><strong>{item.title}</strong><small>{new Date(item.when).toLocaleString()} · {item.repeat || "once"}{item.paused ? " · paused" : ""}{item.missedRuns ? " · " + item.missedRuns + " missed run(s)" : ""}</small>{notice && <small role="status">{notice}</small>}{runs.map((run) => <small key={run.id}>{new Date(run.startedAt).toLocaleString()} · {runStatusLabel(run)} · {runTriggerLabel(run)}{run.attempt === 2 ? " (attempt 2)" : ""} · {formatDuration(run.durationMs)}{run.summary ? " · " + run.summary : ""}</small>)}{!runs.length && <small>No runs logged yet.</small>}</div><div className="actions">{item.paused ? <button className="secondary" onClick={() => run("Resuming routine", () => resumeScheduledReminder(item.id))} disabled={busy}>Resume</button> : <button className="secondary" onClick={() => run("Pausing routine", () => pauseScheduledReminder(item.id))} disabled={busy}>Pause</button>}<button className="danger" onClick={() => run("Deleting reminder", () => deleteScheduledReminder(item.id))}>Delete</button></div></article>; })}{!reminders.length && <p className="empty">No reminders scheduled.</p>}</div></section>}
+
+        {section === "inbox" && <section className="trust5-platform-card"><h3>Needs you · approval inbox</h3><p>Questions parked by unattended runs wait here for a person. Trust5 never self-approves. Approving grants exactly one action matching the site, tool and button label shown on the card. Declining removes the request and runs nothing. Requests expire after 24 hours.</p><div className="trust5-platform-list">{inboxItems.map((item) => <article key={item.id}><div><strong>{item.label || item.toolName} · {item.origin}</strong><small>{item.taskName} · tool {item.toolName}{item.sensitive ? " · sensitive" : ""} · {new Date(item.createdAt).toLocaleString()}</small>{item.why && <small>{item.why}</small>}{item.url && <small>{item.url}</small>}</div><div className="actions"><button onClick={() => approveInboxItem(item)} disabled={busy}>Approve once</button><button className="danger" onClick={() => declineInboxItem(item)} disabled={busy}>Decline</button></div></article>)}{!inboxItems.length && <p className="empty">Nothing needs you right now.</p>}</div></section>}
 
         {section === "mcp" && <section className="trust5-platform-card"><h3>MCP tool servers</h3><p>Register an MCP server and inspect its advertised tools. Trust5 does not execute tools during discovery; tool calls must be explicitly approved in a conversation.</p><div className="trust5-platform-form"><label>Server name<input value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="My MCP server" /></label><label>HTTPS server URL<input value={mcpUrl} onChange={(e) => setMcpUrl(e.target.value)} placeholder="https://example.com/mcp" /></label><label>Bearer token (optional)<input type="password" autoComplete="off" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} placeholder="Stored in encrypted API-key storage" /></label><button onClick={addMcpServer} disabled={busy}>Add MCP server</button></div><div className="trust5-platform-list">{mcpServers.map((server) => <article key={server.id}><div><strong>{server.name}</strong><small>{server.url}</small>{(mcpResults[server.id] || []).map((tool) => <small key={tool.name}>• {tool.name} — {tool.description || "No description"}</small>)}</div><div className="actions"><button className="secondary" onClick={() => discoverMcpTools(server)} disabled={busy}>Discover tools</button><button className="danger" onClick={() => run("Removing MCP server", async () => { const next = mcpServers.filter((x) => x.id !== server.id); const tokens = { ...mcpTokens }; delete tokens[server.id]; await writeUserData("mcpServers", next); await storageManager.setValue(C.ApiKeys, "mcpServerTokens", tokens); setMcpServers(next); setMcpTokens(tokens); })}>Remove</button></div></article>)}{!mcpServers.length && <p className="empty">No MCP servers configured.</p>}</div></section>}
 

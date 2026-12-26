@@ -1,0 +1,29 @@
+/* TrustFive brand tokens (trustfive.co.uk) */
+:root {
+  --tf-green: #087c46;        /* primary */
+  --tf-green-accent: #087545; /* buttons / icons */
+  --tf-green-hover: #066236;
+  --tf-dark: #123c2b;         /* body text */
+  --tf-muted: #60756a;
+  --tf-border: #dae9df;
+  --tf-bg: #f5faf7;
+  --tf-white: #fff;
+  --tf-soft: #e8f4ed;         /* secondary hover */
+  --tf-hero-1: #e9f7ef;
+  --tf-hero-2: #d6f1e2;
+  --tf-font: Arial, Helvetica, sans-serif;
+}
+
+body {
+  font-family: var(--tf-font);
+  color: var(--tf-dark);
+  background: var(--tf-bg);
+}
+
+.tf-button {
+  background: var(--tf-green-accent);
+  border-color: var(--tf-green-accent);
+  color: var(--tf-white);
+  font-family: var(--tf-font);
+}
+.tf-button:hover { background: var(--tf-green-hover); }

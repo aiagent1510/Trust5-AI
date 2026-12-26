@@ -6,17 +6,23 @@ import NetworkScannerPanel from "./NetworkScannerPanel";
 import PlatformWorkspacePanel from "./PlatformWorkspacePanel";
 import VoiceProviderPanel from "./VoiceProviderPanel";
 import CompanionSecurityPanel from "./CompanionSecurityPanel";
+import FreeModePanel from "./FreeModePanel";
 import "./Options.css";
 import storageManager from "../services/storage/storageManager";
 import { StorageCategoryEnum as C } from "../services/storage/enums";
 import { listOllamaModels, listProviderModels, pullOllamaModel, testModelProfileCapabilities, evaluateTrust5Models } from "../services/ai/providerRouter";
 import modelProfileUtils from "../services/ai/modelProfiles.cjs";
+import colabProvider from "../services/ai/colabProvider.cjs";
 import { listMemories, importMemories } from "../services/memory/memoryStore";
 import { exportProjectData, importProjectData } from "../services/projects/projectStore";
 import { exportKnowledgeBase, importKnowledgeBase } from "../services/files/knowledgeBase";
 import { requestOriginAccess } from "../services/work/sitePermissionClient";
 import { describeOllamaEndpoint } from "../services/ai/ollamaEndpoint.cjs";
 
+import agentProfileUtils from "../services/ai/agentProfiles.cjs";
+import providerHealthUtils from "../services/ai/providerHealth.cjs";
+const { AGENT_PROFILE_DEFS, defaultAgentProfiles, normalizeAgentProfiles } = agentProfileUtils;
+const { checkProviderHealth } = providerHealthUtils;
 const { createModelProfile, getModelProfileDefaults, normalizeModelProfile, apiKeyNameForProvider, getProviderLabel, PROVIDER_DEFINITIONS, SUPPORTED_PROVIDERS, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 import { testCompanionConnection, stopAllCompanionTasks, saveCompanionProfileBackup, loadCompanionProfileBackup, DEFAULT_URL as DEFAULT_COMPANION_URL } from "../services/work/companionClient";
 
@@ -30,6 +36,7 @@ const defaults = {
     fallbackProviders: [],
     allowCloudFallback: false,
     model: "gemma4:e4b",
+    colabSettings: {},
     ollamaBaseUrl: "http://localhost:11434",
     openaiBaseUrl: "https://api.openai.com/v1",
     openaiModel: "gpt-6.2-sol",
@@ -47,6 +54,7 @@ const defaults = {
     liveVoiceSessionUrl: "http://127.0.0.1:3215/api/session",
     memoryEnabled: false,
     agentMaxSteps: 50,
+    agentProfiles: defaultAgentProfiles(),
     companionBaseUrl: DEFAULT_COMPANION_URL
 };
 
@@ -75,6 +83,8 @@ export default function Options() {
     const [rankingTask, setRankingTask] = useState("Research and compare the best options for this project");
     const [rankingBusy, setRankingBusy] = useState(false);
     const [testingProfileId, setTestingProfileId] = useState("");
+    const [healthStates, setHealthStates] = useState({});
+    const [checkingHealthId, setCheckingHealthId] = useState("");
     const capabilityTestAbort = useRef(null);
     const [fallbackProviderText, setFallbackProviderText] = useState(defaults.fallbackProviders.join(", "));
     const [backupProviderToAdd, setBackupProviderToAdd] = useState("gemini");
@@ -105,6 +115,7 @@ export default function Options() {
                 Object.keys(defaults).forEach((key) => {
                     if (prefs[key] !== undefined) loaded[key] = prefs[key];
                 });
+                loaded.agentProfiles = normalizeAgentProfiles(loaded.agentProfiles);
                 setSettings(loaded);
                 setModelRanking(Array.isArray(prefs.modelIntelligenceResults) ? prefs.modelIntelligenceResults : []);
                 const savedProfiles = Array.isArray(prefs.modelProfiles) ? prefs.modelProfiles : [];
@@ -127,11 +138,15 @@ export default function Options() {
                         baseUrl: legacyBaseUrl || getModelProfileDefaults(provider).baseUrl,
                     });
                 }
-                setModelProfiles(initialProfiles);
-                if (!loaded.activeModelProfileId || !initialProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
-                    loaded.activeModelProfileId = initialProfiles[0]?.id || "";
+                // Import legacy Colab settings when present. Existing profile
+                // values, the selected profile and all other settings are kept.
+                const colabUpgrade = colabProvider.importLegacyColab(initialProfiles, loaded.colabSettings || {});
+                const finalProfiles = colabUpgrade.profiles;
+                setModelProfiles(finalProfiles);
+                if (!loaded.activeModelProfileId || !finalProfiles.some((profile) => profile.id === loaded.activeModelProfileId)) {
+                    loaded.activeModelProfileId = finalProfiles[0]?.id || "";
                 }
-                const initiallySelected = initialProfiles.find((profile) => profile.id === loaded.activeModelProfileId);
+                const initiallySelected = finalProfiles.find((profile) => profile.id === loaded.activeModelProfileId);
                 if (initiallySelected) loaded.provider = initiallySelected.provider;
                 setSettings(loaded);
                 setFallbackProviderText((loaded.fallbackProviders || []).join(", "));
@@ -164,6 +179,7 @@ export default function Options() {
                 modelProfiles: normalizedProfiles,
                 activeModelProfileId: activeId,
                 fallbackProviders: parseFallbackProviders(fallbackProviderText),
+                agentProfiles: normalizeAgentProfiles(settings.agentProfiles),
             };
             if (selected) {
                 settingsToSave.model = selected.model;
@@ -380,6 +396,8 @@ export default function Options() {
             keyName,
             providerLabel: String(entry.name).slice(0, 100),
             requiresKey: local || provider === "ollama" ? false : typeof entry.requiresKey === "boolean" ? entry.requiresKey : provider === "openai-compatible" ? true : profile.requiresKey,
+            enabled: true,
+            priority: colabProvider.DEFAULT_PRIORITY,
         };
         setModelProfiles((current) => [...current, nextProfile]);
         update("activeModelProfileId", id);
@@ -504,6 +522,30 @@ export default function Options() {
         capabilityTestAbort.current?.abort();
     };
 
+    const checkModelHealth = async () => {
+        if (!activeProfile) return;
+        const id = activeProfile.id;
+        setCheckingHealthId(id);
+        setHealthStates((current) => ({ ...current, [id]: "Checking provider health…" }));
+        try {
+            const normalized = normalizeModelProfile(activeProfile);
+            const keyName = normalized.keyName || apiKeyNameForProvider(normalized.provider);
+            const endpoint = normalized.baseUrl || getModelProfileDefaults(normalized.provider).baseUrl;
+            if (endpoint) await requestOriginAccess(endpoint);
+            const result = await checkProviderHealth(normalized, { apiKey: keyName ? (draftKeys[keyName] || keys[keyName] || "") : "" });
+            setHealthStates((current) => ({ ...current, [id]: (result.ok ? "Healthy · " : "Failed · ") + result.detail }));
+        } catch (error) {
+            setHealthStates((current) => ({ ...current, [id]: "Health check failed · " + error.message }));
+        } finally {
+            setCheckingHealthId("");
+        }
+    };
+
+    const updateAgentProfile = (roleId, profileId) => {
+        const current = normalizeAgentProfiles(settings.agentProfiles);
+        update("agentProfiles", { ...current, [roleId]: { profileId } });
+    };
+
     const rankConfiguredModels = async () => {
         if (!modelProfiles.length) return;
         setRankingBusy(true);
@@ -606,6 +648,7 @@ export default function Options() {
                 <div className="trust5-brand"><div><strong>Trust5</strong><small>AI assistant</small></div></div>
                 <nav className="trust5-sidebar-nav" aria-label="Trust5 settings">
                     <button type="button" className={activeSettingsSection === "models" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("models")}>Models & providers</button>
+                    <button type="button" className={activeSettingsSection === "free" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("free")}>Free mode</button>
                     <button type="button" className={activeSettingsSection === "scout" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("scout")}>Scout & free APIs</button>
                     <button type="button" className={activeSettingsSection === "keys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("keys")}>API keys</button>
                     <button type="button" className={activeSettingsSection === "localKeys" ? "trust5-nav-item active" : "trust5-nav-item"} onClick={() => setActiveSettingsSection("localKeys")}>Local Key Finder</button>
@@ -622,7 +665,7 @@ export default function Options() {
                 <div className="trust5-nav-note">Your settings are stored in this Chrome profile.</div>
             </aside>
             <main className="trust5-main">
-                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "localKeys" ? "Local Key Finder" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : activeSettingsSection === "network" ? "Network Scanner" : activeSettingsSection === "agentSafety" ? "Browser Agent Safety" : activeSettingsSection === "platform" ? "Projects & Agents" : activeSettingsSection === "voiceProviders" ? "Voice Providers" : activeSettingsSection === "desktop" ? "Desktop & Vault" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and review endpoint reachability before adding a profile." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "localKeys" ? "Find existing API keys in a folder you explicitly select and import only the credentials you approve." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : activeSettingsSection === "network" ? "Discover and scan explicitly authorised PCs and laptops using SSH or Trust5 Companion." : activeSettingsSection === "agentSafety" ? "Control the maximum number of browser-agent steps allowed in a single task." : activeSettingsSection === "platform" ? "Manage projects, assistants, skills, reminders, MCP tools, API discovery and chat history." : activeSettingsSection === "voiceProviders" ? "Choose an active browser, OpenAI or ElevenLabs speech engine; other providers are research catalogue entries only." : activeSettingsSection === "desktop" ? "Plan allowlisted Windows actions, review them and protect provider keys with DPAPI." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
+                <header className="trust5-header"><div><p className="trust5-eyebrow">TRUST5 SETTINGS</p><h1>{activeSettingsSection === "models" ? "Models & providers" : activeSettingsSection === "free" ? "Free mode" : activeSettingsSection === "scout" ? "Scout & free APIs" : activeSettingsSection === "keys" ? "API keys" : activeSettingsSection === "localKeys" ? "Local Key Finder" : activeSettingsSection === "companion" ? "Windows Companion" : activeSettingsSection === "system" ? "System Scanner" : activeSettingsSection === "network" ? "Network Scanner" : activeSettingsSection === "agentSafety" ? "Browser Agent Safety" : activeSettingsSection === "platform" ? "Projects & Agents" : activeSettingsSection === "voiceProviders" ? "Voice Providers" : activeSettingsSection === "desktop" ? "Desktop & Vault" : "Voice & Memory"}</h1><p>{activeSettingsSection === "models" ? "Add model providers, discover the models available to your account, test them and choose which one Trust5 uses." : activeSettingsSection === "free" ? "Start keyless with a local model server or add a free-tier provider with your own free key." : activeSettingsSection === "scout" ? "Research provider options, discover free-tier candidates and review endpoint reachability before adding a profile." : activeSettingsSection === "keys" ? "Manage provider credentials stored in this Chrome profile." : activeSettingsSection === "localKeys" ? "Find existing API keys in a folder you explicitly select and import only the credentials you approve." : activeSettingsSection === "companion" ? "Connect Trust5 to the Windows Companion and control its task queue." : activeSettingsSection === "system" ? "Inspect the hardware, local AI models and development tools on this computer." : activeSettingsSection === "network" ? "Discover and scan explicitly authorised PCs and laptops using SSH or Trust5 Companion." : activeSettingsSection === "agentSafety" ? "Control the maximum number of browser-agent steps allowed in a single task." : activeSettingsSection === "platform" ? "Manage projects, assistants, skills, reminders, MCP tools, API discovery and chat history." : activeSettingsSection === "voiceProviders" ? "Choose an active browser, OpenAI or ElevenLabs speech engine; other providers are research catalogue entries only." : activeSettingsSection === "desktop" ? "Plan allowlisted Windows actions, review them and protect provider keys with DPAPI." : "Configure spoken responses, live voice, saved memory and response generation."}</p></div><span className="trust5-local-pill">LOCAL PROFILE</span></header>
                 {activeSettingsSection === "system" && <SystemScannerPanel />}
                 {activeSettingsSection === "network" && <NetworkScannerPanel />}
                 {activeSettingsSection === "agentSafety" && <section className="trust5-card">
@@ -637,6 +680,7 @@ export default function Options() {
                 {activeSettingsSection === "desktop" && <CompanionSecurityPanel />}
                 {activeSettingsSection === "scout" && <ScoutPanel onAddProvider={addCatalogProvider} hasActiveModel={!!activeProfile} activeModelName={activeProfile?.name || ""} />}
                 {activeSettingsSection === "localKeys" && <LocalKeyFinderPanel onImportKey={importLocalKey} />}
+                {activeSettingsSection === "free" && <FreeModePanel onAddProvider={addCatalogProvider} />}
                 {activeSettingsSection === "models" && <>
                 <section className="trust5-card trust5-model-profiles">
                     <div className="trust5-section-heading"><div><h2>Model manager</h2><p>Add, duplicate, edit, test, switch and remove independent model profiles. Assistant Chat supports all listed providers. Browser page interaction uses the selected browser-agent provider; the separate Windows desktop tool is available to compatible models through the Companion session. Provider credentials are stored separately in the API keys section; secrets are never stored inside model profiles.</p></div></div>
@@ -665,12 +709,16 @@ export default function Options() {
                         <select value={activeProfile.provider} onChange={(event) => changeProfileProvider(activeProfile.id, event.target.value)}>
                             {SUPPORTED_PROVIDERS.map((provider) => <option key={provider} value={provider}>{getProviderLabel(provider)}</option>)}
                         </select>
+                        <label className="trust5-check"><input type="checkbox" checked={activeProfile.enabled !== false} onChange={(event) => updateModelProfile(activeProfile.id, { enabled: event.target.checked })} /> Enabled · disabled profiles are skipped by failover</label>
+                        <label>Failover priority · lower number is tried first</label>
+                        <input type="number" min="1" max="999" step="1" value={activeProfile.priority ?? colabProvider.DEFAULT_PRIORITY} onChange={(event) => updateModelProfile(activeProfile.id, { priority: Math.max(1, Math.min(999, Math.round(Number(event.target.value) || colabProvider.DEFAULT_PRIORITY))) })} />
+                        {activeProfile.provider === "colab-muse" && <p className="trust5-footnote">Google Colab · Muse is a temporary GPU endpoint. Paste the HTTPS address from Colab that ends in /v1 (the printed TRUST5_ENDPOINT). If the Colab runtime stops, start it again and paste the new address. The API key is stored only in the API keys section (TRUST5_API_KEY), never in this profile.</p>}
                         {activeProfile.requiresKey && !keys[profileKeyName(activeProfile)] && !draftKeys[profileKeyName(activeProfile)] && <div className="trust5-key-needed"><span>An API key is needed before Trust5 can discover and test this provider's models.</span><button type="button" className="secondary" onClick={() => setActiveSettingsSection("keys")}>Add API key</button></div>}
                         <label>Model identifier</label>
                         <input value={activeProfile.model} onChange={(event) => updateModelProfile(activeProfile.id, { model: event.target.value })} placeholder="Enter the exact model identifier" />
                         {(activeProfile.provider === "ollama" || activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <>
-                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : "API base URL"}</label>
-                            <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={getModelProfileDefaults(activeProfile.provider).baseUrl} />
+                            <label>{activeProfile.provider === "ollama" ? "Ollama server URL" : activeProfile.provider === "colab-muse" ? "Colab endpoint URL (HTTPS, ends in /v1)" : "API base URL"}</label>
+                            <input value={activeProfile.baseUrl || ""} onChange={(event) => updateModelProfile(activeProfile.id, { baseUrl: event.target.value })} placeholder={activeProfile.provider === "colab-muse" ? "https://your-colab-address.ngrok-free.app/v1" : getModelProfileDefaults(activeProfile.provider).baseUrl} />
                             {ollamaEndpointInfo && <p className="trust5-footnote"><strong>{ollamaEndpointInfo.label}</strong> · {ollamaEndpointInfo.hint}</p>}
                             {(activeProfile.provider === "openai" || isOpenAICompatibleProvider(activeProfile.provider)) && <label className="trust5-model-field">API protocol
                                 <select value={activeProfile.apiMode || (activeProfile.provider === "openai" ? "responses" : "chat-completions")} onChange={(event) => updateModelProfile(activeProfile.id, { apiMode: event.target.value })}>
@@ -702,6 +750,10 @@ export default function Options() {
                             <div className="trust5-inline"><input value={pullName} onChange={(event) => setPullName(event.target.value)} placeholder="e.g. qwen2.5:7b" /><button type="button" onClick={downloadModel} disabled={busy || !pullName.trim()}>Download</button></div>
                             {pullStatus && <p className="trust5-progress" role="status">{pullStatus}</p>}
                         </>}
+                        <div className="trust5-inline">
+                            <button type="button" className="secondary" onClick={checkModelHealth} disabled={checkingHealthId === activeProfile.id || busy}>{checkingHealthId === activeProfile.id ? "Checking health…" : "Check provider health"}</button>
+                            <span role="status" aria-live="polite">{healthStates[activeProfile.id] || "Sends one tiny request to this provider. The result never shows your key."}</span>
+                        </div>
                         <div className="trust5-profile-test">
                             <button type="button" onClick={testCurrentModel} disabled={testingProfileId === activeProfile.id || busy || !activeProfile.model?.trim()}>{testingProfileId === activeProfile.id ? "Testing capabilities…" : "Test model capabilities"}</button>
                             {testingProfileId === activeProfile.id && <button type="button" onClick={cancelCapabilityTest}>Cancel test</button>}
@@ -710,6 +762,21 @@ export default function Options() {
                         <p className="trust5-footnote">Changing a profile marks its previous test result as stale. Save settings to persist edits. Switching the active profile is applied immediately when the profile is valid.</p>
                         <p className="trust5-footnote">Screen Vision requires a vision-capable model. Text-only models may reject images. When a screenshot is attached, Trust5 sends it only to the active provider and disables automatic provider failover for that request.</p>
                     </div> : <p className="trust5-empty-profiles">No model profiles are configured. Select “Add model” to create one. Assistant chat will remain unavailable until a valid profile is saved.</p>}
+                </section>
+                <section className="trust5-card trust5-agent-profiles">
+                    <div className="trust5-section-heading"><div><h2>Per-agent model profiles</h2><p>Send different kinds of work to different saved model profiles. Each role can only pick a model profile you already configured; unset or invalid roles use the active model profile.</p></div></div>
+                    {AGENT_PROFILE_DEFS.map((definition) => {
+                        const selectedProfileId = normalizeAgentProfiles(settings.agentProfiles)[definition.id].profileId;
+                        const valid = modelProfiles.some((profile) => profile.id === selectedProfileId);
+                        return <div key={definition.id}>
+                            <label htmlFor={"trust5-agent-profile-" + definition.id}>{definition.name} · {definition.note}</label>
+                            <select id={"trust5-agent-profile-" + definition.id} value={valid ? selectedProfileId : ""} onChange={(event) => updateAgentProfile(definition.id, event.target.value)}>
+                                <option value="">Use the active model profile</option>
+                                {modelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.providerLabel || getProviderLabel(profile.provider)} · {profile.model}</option>)}
+                            </select>
+                        </div>;
+                    })}
+                    <p className="trust5-footnote">A role that points at a removed or invalid profile falls back to the active model profile. Role choices are saved with your settings and included in the profile backup.</p>
                 </section>
                 <section className="trust5-card trust5-model-ranking">
                     <div className="trust5-section-heading"><div><h2>Intelligent model ranking</h2><p>Run opt-in live checks against your saved profiles. Trust5 measures text, tool-calling and vision support, then ranks eligible models for the task you describe. This uses provider requests and may incur API charges.</p></div></div>

@@ -5,6 +5,7 @@ import modelProfileUtils from "./modelProfiles.cjs";
 import imagePayloadUtils from "./imagePayloads.cjs";
 import modelIntelligence from "./modelIntelligence.cjs";
 import openAiResponses from "./openAiResponses.cjs";
+import colabProvider from "./colabProvider.cjs";
 
 const { resolveActiveModelProfile, applyModelProfile, normalizeModelProfile, apiKeyNameForProvider, isOpenAICompatibleProvider, providerRequiresApiKey } = modelProfileUtils;
 const {
@@ -63,12 +64,21 @@ async function apiKey(provider) {
     return storageManager.getValue(KEYS, provider);
 }
 
-async function requestJson(url, options, label) {
+async function requestJson(url, options, label, colabProfile = null) {
+    const colab = !!(colabProfile && colabProfile.provider === "colab-muse");
     let response;
     try {
         response = await fetch(url, options);
     } catch (error) {
         if (error?.name === "AbortError") throw error;
+        if (colab) {
+            const hint = colabProvider.colabErrorMessage({ message: String(error?.message || error) });
+            if (hint) {
+                const err = new Error(hint);
+                err.unavailable = true;
+                throw err;
+            }
+        }
         if (label === "Ollama") {
             throw new Error("Cannot reach Ollama. Check that Ollama is running at the configured address and that its CORS settings allow the Trust5 extension.");
         }
@@ -78,8 +88,19 @@ async function requestJson(url, options, label) {
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { raw }; }
     if (!response.ok) {
+        if (colab) {
+            const hint = colabProvider.colabErrorMessage({ status: response.status, body: raw });
+            if (hint) {
+                const err = new Error(hint);
+                err.status = response.status;
+                if (response.status >= 500) err.unavailable = true;
+                throw err;
+            }
+        }
         const detail = data?.error?.message || data?.error || data?.message || response.statusText;
-        throw new Error(label + " returned " + response.status + ": " + detail);
+        const err = new Error(label + " returned " + response.status + ": " + detail);
+        err.status = response.status;
+        throw err;
     }
     return data;
 }
@@ -198,7 +219,7 @@ export async function listProviderModels(profile, apiKeyOverride = "") {
         data = await requestJson(trimSlash(selected.baseUrl) + "/models", {
             method: "GET",
             headers,
-        }, selected.provider === "openai" ? "OpenAI model list" : "OpenAI-compatible model list");
+        }, selected.provider === "openai" ? "OpenAI model list" : "OpenAI-compatible model list", selected);
         const entries = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
         return entries.map((item) => {
             const id = typeof item === "string" ? item : item.id || item.name;
@@ -264,19 +285,28 @@ export async function testModelProfile(profile, apiKeyOverride = "") {
         }, "Ollama");
         reply = data.message?.content || data.response || "";
     } else if (selected.provider === "openai" || isOpenAICompatibleProvider(selected.provider)) {
-        if (selected.requiresKey && !key) throw new Error("Add the " + selected.providerLabel + " API key in Trust5 settings before testing this profile.");
-        const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
-            body: JSON.stringify({
-                model: selected.model,
-                messages: [{ role: "user", content: prompt }],
-                temperature: 0,
-                max_tokens: 24,
-                stream: false,
-            }),
-        }, selected.provider === "openai" ? "OpenAI" : "OpenAI-compatible endpoint");
-        reply = data.choices?.[0]?.message?.content || "";
+        if (selected.requiresKey && !key) {
+            if (selected.provider === "colab-muse") throw new Error(colabProvider.KEY_MISSING_MESSAGE);
+            throw new Error("Add the " + selected.providerLabel + " API key in Trust5 settings before testing this profile.");
+        }
+        if (selected.provider === "colab-muse") {
+            const request = colabProvider.buildChatCompletionRequest(selected, key, prompt);
+            const data = await requestJson(request.url, request.options, "Google Colab · Muse", selected);
+            reply = colabProvider.parseChatReply(data);
+        } else {
+            const data = await requestJson(trimSlash(selected.baseUrl) + "/chat/completions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) },
+                body: JSON.stringify({
+                    model: selected.model,
+                    messages: [{ role: "user", content: prompt }],
+                    temperature: 0,
+                    max_tokens: 24,
+                    stream: false,
+                }),
+            }, selected.provider === "openai" ? "OpenAI" : "OpenAI-compatible endpoint", selected);
+            reply = data.choices?.[0]?.message?.content || "";
+        }
     } else if (selected.provider === "anthropic") {
         if (!key) throw new Error("Add your Anthropic API key in Trust5 settings before testing this profile.");
         const data = await requestJson("https://api.anthropic.com/v1/messages", {
@@ -342,7 +372,7 @@ export async function testModelProfileCapabilities(profile, apiKeyOverride = "",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify(body),
         signal,
-    }, label);
+    }, label, selected);
     const openAiRequest = async (messages, { tools = [], toolChoice = "auto", maxTokens: outputLimit = 32 } = {}) => {
         if (selected.apiMode === "responses") {
             const data = await request(base + "/responses", buildResponsesRequest({
@@ -572,7 +602,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
             const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
                 method: "POST", headers,
                 body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature, tools: normalizedTools })),
-            }, provider + " Responses API");
+            }, provider + " Responses API", provider === "colab-muse" ? settings : null);
             raw = data;
             text = extractResponsesText(data);
             calls = extractResponsesToolCalls(data);
@@ -584,7 +614,7 @@ export async function toolCompletion(messages, tools, overrides = {}) {
                     ...imagesForOpenAI(message),
                     ...(message.tool_calls ? { tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) } : {}),
                 })), tools: normalizedTools, temperature, max_tokens: maxTokens }),
-            }, provider);
+            }, provider, provider === "colab-muse" ? settings : null);
             raw = data;
             const message = data.choices?.[0]?.message || {};
             text = message.content || "";
@@ -682,14 +712,14 @@ export async function chatCompletion(messages, overrides = {}) {
             const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/responses", {
                 method: "POST", headers,
                 body: JSON.stringify(buildResponsesRequest({ model, messages: history, maxTokens, temperature })),
-            }, provider + " Responses API");
+            }, provider + " Responses API", provider === "colab-muse" ? settings : null);
             return extractResponsesText(data);
         }
         const data = await requestJson(trimSlash(settings.openaiBaseUrl) + "/chat/completions", {
             method: "POST",
             headers,
             body: JSON.stringify({ model, messages: history.map(imagesForOpenAI), temperature, max_tokens: maxTokens }),
-        }, provider + " Chat Completions");
+        }, provider + " Chat Completions", provider === "colab-muse" ? settings : null);
         return data.choices?.[0]?.message?.content || "";
     }
 
@@ -963,28 +993,65 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
     // Never forward a screen capture to a secondary provider without a separate explicit choice.
     const enabled = settings.autoFailover === true && overrides.disableFailover !== true && !hasImages;
     const allowCloud = settings.allowCloudFallback === true;
-    const candidates = [primary, ...(enabled ? configuredBackups : [])]
-        .filter((provider, index, all) => provider && all.indexOf(provider) === index);
+    // Build the ordered attempt list from enabled model profiles: the active
+    // profile first, then backups by priority (lowest number first). This lets
+    // two Colab endpoints (primary and secondary) fail over to each other.
+    const normalizedProfiles = [];
+    for (const rawProfile of Array.isArray(settings.modelProfiles) ? settings.modelProfiles : []) {
+        try { normalizedProfiles.push(normalizeModelProfile(rawProfile)); } catch (_) { /* skip invalid saved profile */ }
+    }
+    const activeProfile = normalizedProfiles.find((profile) => profile.id === settings.activeModelProfileId) || null;
+    const attempts = [];
+    const seenProfiles = new Set();
+    const seenProviders = new Set();
+    const addAttempt = (provider, profile = null) => {
+        if (!provider) return;
+        if (profile && seenProfiles.has(profile.id)) return;
+        if (!profile && seenProviders.has(provider)) return;
+        if (profile) seenProfiles.add(profile.id);
+        else seenProviders.add(provider);
+        attempts.push({ provider, profile });
+    };
+    addAttempt(primary, activeProfile && activeProfile.provider === primary ? activeProfile : null);
+    if (enabled) {
+        for (const profile of colabProvider.orderProfilesForFailover(normalizedProfiles, settings.activeModelProfileId)) {
+            addAttempt(profile.provider, profile);
+        }
+        // Legacy backup provider names without a saved profile still work.
+        for (const name of configuredBackups) {
+            const profile = normalizedProfiles.find((p) => p.provider === name && p.id !== settings.activeModelProfileId && p.enabled !== false);
+            if (profile) addAttempt(name, profile);
+            else addAttempt(name, null);
+        }
+    }
     let lastError;
     let pendingSwitch = null;
 
-    for (let index = 0; index < candidates.length; index += 1) {
-        const provider = candidates[index];
+    for (let index = 0; index < attempts.length; index += 1) {
+        const { provider, profile: attemptProfile } = attempts[index];
+        const cooldownKey = attemptProfile ? "profile:" + attemptProfile.id : provider;
         if (index > 0 && primary === "ollama" && provider !== "ollama" && !allowCloud) continue;
-        const coolingUntil = providerCooldowns.get(provider) || 0;
+        const coolingUntil = providerCooldowns.get(cooldownKey) || 0;
         if (index > 0 && coolingUntil > Date.now()) continue;
-        const backupProfile = index > 0 && provider !== primary
-            ? (settings.modelProfiles || []).find((profile) => profile?.provider === provider)
-            : null;
-        if (index > 0 && provider !== primary && !backupProfile) continue;
-        if (index > 0 && backupProfile) {
-            try {
-                const normalized = normalizeModelProfile(backupProfile);
-                if (!(await isProviderConfigured(provider, applyModelProfile(settings, normalized)))) continue;
-            } catch (_) { continue; }
-        } else if (index > 0 && !(await isProviderConfigured(provider, settings))) continue;
+        let backupProfile = index > 0 ? attemptProfile : null;
+        if (index > 0) {
+            if (backupProfile) {
+                try {
+                    backupProfile = normalizeModelProfile(backupProfile);
+                    if (!(await isProviderConfigured(provider, applyModelProfile(settings, backupProfile)))) continue;
+                } catch (_) { continue; }
+            } else {
+                backupProfile = (settings.modelProfiles || []).find((profile) => profile?.provider === provider) || null;
+                if (backupProfile) {
+                    try {
+                        backupProfile = normalizeModelProfile(backupProfile);
+                        if (!(await isProviderConfigured(provider, applyModelProfile(settings, backupProfile)))) continue;
+                    } catch (_) { continue; }
+                } else if (!(await isProviderConfigured(provider, settings))) continue;
+            }
+        }
         const attemptSettings = backupProfile
-            ? applyModelProfile(settings, normalizeModelProfile(backupProfile))
+            ? applyModelProfile(settings, backupProfile)
             : settings;
 
         // Announce only when a configured backup is actually about to receive the request.
@@ -1005,15 +1072,38 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
                 if (provider === "ollama") {
                     throw new Error("Cannot reach Ollama. Check that Ollama is running and permits requests from the Trust5 extension.");
                 }
+                if (provider === "colab-muse") {
+                    const hint = colabProvider.colabErrorMessage({ message: String(error?.message || error) });
+                    if (hint) {
+                        const err = new Error(hint);
+                        err.unavailable = true;
+                        throw err;
+                    }
+                }
                 throw new Error("Could not connect to " + provider + ": " + error.message);
             }
             const result = await consumeProviderStream(response, provider, (chunk) => {
                 emitted = true;
                 onChunk(chunk);
             }, provider, request.protocol);
-            providerCooldowns.delete(provider);
+            providerCooldowns.delete(cooldownKey);
             return result;
-        } catch (error) {
+        } catch (attemptError) {
+            let error = attemptError;
+            // Map Colab endpoint failures to plain-English messages and keep
+            // whether failover to the next healthy endpoint is allowed.
+            if (provider === "colab-muse") {
+                const rawMessage = String(error?.message || error || "");
+                const httpStatus = Number(error?.status) || Number((rawMessage.match(/\b(\d{3})\b/) || [])[1]) || 0;
+                const hint = colabProvider.colabErrorMessage({ status: httpStatus, message: rawMessage });
+                if (hint) {
+                    const mapped = new Error(hint);
+                    if (/rejected the API key/.test(hint)) mapped.status = 401;
+                    else if (/model was not found/.test(hint)) mapped.status = 404;
+                    else mapped.unavailable = true;
+                    error = mapped;
+                }
+            }
             lastError = error;
             // Screen captures are sensitive. Never replay them to backup providers automatically.
             if (hasImages) {
@@ -1023,10 +1113,10 @@ export async function chatCompletionStream(messages, onChunk = () => {}, overrid
             if (emitted) throw error;
             const classification = classifyFailoverError(error);
             if (!classification.retry) throw error;
-            providerCooldowns.set(provider, Date.now() + PROVIDER_COOLDOWN_MS);
-            const next = candidates.slice(index + 1).find((candidate) => (
-                !(primary === "ollama" && candidate !== "ollama" && !allowCloud) &&
-                (providerCooldowns.get(candidate) || 0) <= Date.now()
+            providerCooldowns.set(cooldownKey, Date.now() + PROVIDER_COOLDOWN_MS);
+            const next = attempts.slice(index + 1).find((candidate) => (
+                !(primary === "ollama" && candidate.provider !== "ollama" && !allowCloud) &&
+                (providerCooldowns.get(candidate.profile ? "profile:" + candidate.profile.id : candidate.provider) || 0) <= Date.now()
             ));
             if (!enabled || !next) throw new Error(error.message + (enabled ? " No configured, available backup provider could be used." : " Turn on Automatic failover and configure a backup provider in Trust5 settings to retry automatically."));
             pendingSwitch = { from: provider, reason: classification.reason };

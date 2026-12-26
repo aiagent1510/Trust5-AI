@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TrustFive Agent</title>
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div class="brand-mark" aria-hidden="true">T5</div>
+        <div>
+          <p class="eyebrow">trustfive.co.uk</p>
+          <h1>TrustFive Agent</h1>
+          <p class="lede">One local vault for your provider keys. Your keys stay on this computer.</p>
+        </div>
+      </header>
+
+      <section class="card" aria-labelledby="status-heading">
+        <div class="card-head">
+          <h2 id="status-heading">Status</h2>
+          <button id="check-again" class="btn btn-ghost" type="button">Check again</button>
+        </div>
+        <ul class="checklist" id="status-list">
+          <li id="status-node" data-state="wait"><span class="tick">…</span><span class="check-label">Node sidecar</span><span class="check-value">Starting</span></li>
+          <li id="status-bridge" data-state="wait"><span class="tick">…</span><span class="check-label">Native bridge</span><span class="check-value">Checking</span></li>
+          <li id="status-vault" data-state="wait"><span class="tick">…</span><span class="check-label">Encrypted vault</span><span class="check-value">Checking</span></li>
+          <li id="status-extension" data-state="wait"><span class="tick">…</span><span class="check-label">Chrome extension</span><span class="check-value">Waiting</span></li>
+        </ul>
+      </section>
+
+      <section id="error-panel" class="card error-card" hidden>
+        <h2>Something needs attention</h2>
+        <p id="error-message" class="error-text"></p>
+        <pre id="error-detail" class="error-detail" hidden></pre>
+        <div class="actions">
+          <button id="retry-scanner" class="btn" type="button">Retry</button>
+          <button id="reset-vault" class="btn btn-danger" type="button" hidden>Reset vault</button>
+        </div>
+      </section>
+
+      <section id="consent-panel" class="card">
+        <h2>Choose what to scan</h2>
+        <p class="hint">TrustFive Agent reads only the folders you select. It never uploads your keys.</p>
+        <ul id="root-list" class="root-list"></ul>
+        <p class="hint" id="scope-note">Files: .env, .json, .yaml, .yml, .toml, .ini, .txt, .js, .ts, .py, .ps1, .md. Size cap: 2 MB per file. Symlinks are skipped.</p>
+        <div class="actions">
+          <button id="save-consent" class="btn btn-primary" type="button" disabled>Continue</button>
+        </div>
+      </section>
+
+      <section id="scan-panel" class="card" hidden>
+        <h2>Scan and validate</h2>
+        <p class="hint">Keys are saved in the encrypted vault on this computer. Validation sends a key only to its own provider.</p>
+        <fieldset class="validate-box">
+          <legend>Validate keys with the provider (optional)</legend>
+          <label><input type="checkbox" value="openai" class="validate-provider" /> OpenAI</label>
+          <label><input type="checkbox" value="anthropic" class="validate-provider" /> Anthropic</label>
+          <label><input type="checkbox" value="google" class="validate-provider" /> Google Gemini</label>
+          <label><input type="checkbox" value="openrouter" class="validate-provider" /> OpenRouter</label>
+          <label><input type="checkbox" value="stripe" class="validate-provider" /> Stripe</label>
+        </fieldset>
+        <div class="actions">
+          <button id="run-scan" class="btn btn-primary" type="button">Scan now</button>
+          <span id="scan-state" class="hint" role="status"></span>
+        </div>
+        <div id="results" hidden>
+          <h3>Detected providers</h3>
+          <table class="provider-table">
+            <thead><tr><th>Provider</th><th>Key hash</th><th>Source</th><th>Validation</th></tr></thead>
+            <tbody id="provider-rows"></tbody>
+          </table>
+          <details id="low-confidence" class="low-confidence" hidden>
+            <summary>Low confidence matches</summary>
+            <table class="provider-table">
+              <thead><tr><th>Provider</th><th>Key hash</th><th>Source</th><th>Validation</th></tr></thead>
+              <tbody id="low-rows"></tbody>
+            </table>
+          </details>
+        </div>
+      </section>
+
+      <section id="extension-panel" class="card">
+        <h2>Add the TrustFive extension to Chrome</h2>
+        <p class="hint">The extension pulls the same providers from the vault through the native bridge.</p>
+        <div class="actions">
+          <button id="open-extension" class="btn" type="button">Add the TrustFive extension to Chrome</button>
+        </div>
+      </section>
+
+      <section id="done-panel" class="card done-card" hidden>
+        <h2>Setup complete</h2>
+        <label class="launch-check"><input id="launch-check" type="checkbox" checked /> Launch TrustFive Agent</label>
+        <div class="actions">
+          <button id="finish-setup" class="btn btn-primary" type="button">Finish</button>
+          <span id="finish-state" class="hint" role="status"></span>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

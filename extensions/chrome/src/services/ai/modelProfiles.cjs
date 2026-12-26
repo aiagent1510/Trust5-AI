@@ -1,3 +1,5 @@
+const colabProvider = require("./colabProvider.cjs");
+
 const PROVIDER_DEFINITIONS = Object.freeze({
     ollama: { label: "Ollama · local", model: "gemma4:e4b", baseUrl: "http://localhost:11434", keyName: "", requiresKey: false, protocol: "ollama" },
     openai: { label: "OpenAI", model: "gpt-6.2-sol", baseUrl: "https://api.openai.com/v1", keyName: "openai", requiresKey: true, protocol: "openai", apiMode: "responses" },
@@ -16,6 +18,7 @@ const PROVIDER_DEFINITIONS = Object.freeze({
     together: { label: "Together AI", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo", baseUrl: "https://api.together.xyz/v1", keyName: "together", requiresKey: true, protocol: "openai-compatible" },
     fireworks: { label: "Fireworks AI", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", baseUrl: "https://api.fireworks.ai/inference/v1", keyName: "fireworks", requiresKey: true, protocol: "openai-compatible" },
     cerebras: { label: "Cerebras", model: "llama-3.3-70b", baseUrl: "https://api.cerebras.ai/v1", keyName: "cerebras", requiresKey: true, protocol: "openai-compatible" },
+    "colab-muse": { label: "Google Colab · Muse", model: "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf", baseUrl: "", keyName: "colab_muse", requiresKey: true, protocol: "openai-compatible", apiMode: "chat-completions" },
 });
 
 const PROVIDER_DEFAULTS = Object.freeze(Object.fromEntries(
@@ -54,20 +57,27 @@ function createModelProfile(provider = "ollama", id = "profile-" + Date.now().to
         id: String(id),
         name: String(name || (provider === "ollama" ? "Local model" : "profile model")),
         ...defaults,
+        enabled: true,
+        priority: colabProvider.DEFAULT_PRIORITY,
     };
 }
 function normalizeModelProfile(profile) {
     if (!profile || typeof profile !== "object") throw new Error("Model profile must be an object.");
-    const id = String(profile.id || "").trim();
-    const name = String(profile.name || "").trim();
-    const provider = String(profile.provider || "").trim().toLowerCase();
+    // Accept legacy Colab field names (endpoint, modelName, isEnabled, order).
+    const raw = colabProvider.normalizeProviderAlias(profile);
+    const id = String(raw.id || "").trim();
+    const name = String(raw.name || "").trim();
+    const provider = String(raw.provider || "").trim().toLowerCase();
     if (!id) throw new Error("Every model profile needs an ID.");
     if (!name) throw new Error("Enter a name for this model profile.");
     const definition = getProviderDefinition(provider);
-    const model = String(profile.model || "").trim();
+    const model = String(raw.model || "").trim();
     if (!model) throw new Error("Enter a model identifier for " + name + ".");
-    const baseUrl = String(profile.baseUrl || definition.baseUrl).trim().replace(/\/+$/, "");
-    if (provider === "ollama" || provider === "openai" || isOpenAICompatibleProvider(provider)) {
+    const baseUrl = String(raw.baseUrl || definition.baseUrl).trim().replace(/\/+$/, "");
+    if (provider === "colab-muse") {
+        const check = colabProvider.validateColabEndpoint(baseUrl);
+        if (!check.ok) throw new Error(check.error);
+    } else if (provider === "ollama" || provider === "openai" || isOpenAICompatibleProvider(provider)) {
         let parsed;
         try { parsed = new URL(baseUrl); } catch (_) { throw new Error("Enter a valid HTTP(S) base URL for " + name + "."); }
         if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
@@ -75,12 +85,14 @@ function normalizeModelProfile(profile) {
         }
     }
     // Deliberately return only non-secret configuration. Provider API keys live in the separate API-key storage category.
-    const keyName = String(profile.keyName === undefined ? definition.keyName : profile.keyName || "").trim();
+    const keyName = String(raw.keyName === undefined ? definition.keyName : raw.keyName || "").trim();
     if (keyName && !/^[a-z0-9_-]{1,80}$/i.test(keyName)) throw new Error("The provider key name contains unsupported characters.");
-    const providerLabel = String(profile.providerLabel || definition.label).trim().slice(0, 100);
-    const requiresKey = profile.requiresKey === undefined ? definition.requiresKey : Boolean(profile.requiresKey);
-    const apiMode = profile.apiMode === "responses" ? "responses" : (profile.apiMode === "chat-completions" ? "chat-completions" : (definition.apiMode || "chat-completions"));
-    return { id, name, provider, model, baseUrl, keyName, providerLabel, requiresKey, apiMode };
+    const providerLabel = String(raw.providerLabel || definition.label).trim().slice(0, 100);
+    const requiresKey = raw.requiresKey === undefined ? definition.requiresKey : Boolean(raw.requiresKey);
+    const apiMode = raw.apiMode === "responses" ? "responses" : (raw.apiMode === "chat-completions" ? "chat-completions" : (definition.apiMode || "chat-completions"));
+    const enabled = raw.enabled === undefined ? !(raw.disabled === true) : raw.enabled !== false;
+    const priority = colabProvider.providerPriority(raw);
+    return { id, name, provider, model, baseUrl, keyName, providerLabel, requiresKey, apiMode, enabled, priority };
 }
 function resolveActiveModelProfile(profiles, activeId) {
     if (!Array.isArray(profiles) || !activeId) return null;

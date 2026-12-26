@@ -1,6 +1,6 @@
 import memoryUtils from "./memoryUtils.cjs";
 
-const { scoreMemoryMatch, normalizeMemoryImport } = memoryUtils
+const { scoreMemoryMatch, normalizeMemoryImport, formatMemoryExport } = memoryUtils
 const DB_NAME = "Trust5MemoryDB";
 const DB_VERSION = 1;
 const STORE = "memories";
@@ -121,6 +121,12 @@ export async function deleteAllMemories() {
         tx.objectStore(STORE).clear();
         await transactionDone(tx);
     } finally { db.close(); }
+}
+
+/** File written by the memory screen's Export JSON button. Round-trips with importMemories. */
+export async function exportMemories() {
+    const records = await listMemories();
+    return formatMemoryExport(records);
 }
 
 export async function importMemories(payload) {
