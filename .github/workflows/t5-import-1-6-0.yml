@@ -21,10 +21,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          page="$(curl -fsSL --retry 5 -A 'Mozilla/5.0' https://tmpfiles.org/wLAiNWa5LM1j/trust5-import-1.6.0.zip || true)"
+          page="$(curl -fsSL --retry 5 -A 'Mozilla/5.0' https://tmpfiles.org/wZALNxaaxT92/trust5-import-1.6.0.zip || true)"
           link="$(printf '%s' "$page" | grep -oE 'https://tmpfiles\.org/dl/[^"<> ]+' | head -1 || true)"
-          curl -fsSL --retry 5 -A 'Mozilla/5.0' -o /tmp/trust5-import.zip "${link:-https://tmpfiles.org/dl/1798300939.5570b867c484a1bd/wLAiNWa5LM1j/trust5-import-1.6.0.zip}"
-          echo "b48f95513a37971a1f68301a7c91df57d3358db2438b281054338c1e765ea69c  /tmp/trust5-import.zip" | sha256sum -c -
+          curl -fsSL --retry 5 -A 'Mozilla/5.0' -o /tmp/trust5-import.zip "${link:-https://tmpfiles.org/dl/1798301522.317b4d1b6f5c686d/wZALNxaaxT92/trust5-import-1.6.0.zip}"
+          echo "5c8088f3c13ec92fc6c821547deff1655e71a295dd98d0e9a27e91cec6be6619  /tmp/trust5-import.zip" | sha256sum -c -
       - name: Apply snapshot on a new branch
         shell: bash
         run: |
