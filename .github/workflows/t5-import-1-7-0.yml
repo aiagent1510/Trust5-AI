@@ -10,4 +10,5 @@ jobs:
   hello:
     runs-on: ubuntu-latest
     steps:
-      - run: echo hello
+      - run: echo "git push origin HEAD:main"
+      - run: echo done
