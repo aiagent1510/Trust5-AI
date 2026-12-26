@@ -1,6 +1,6 @@
 {
   "name": "trust5-agent",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Trust5 bring-your-own-LLM browser agent (Chrome extension source). Pure-module tests run in node; the extension itself loads unpacked from this directory with no build step.",
   "type": "module",
   "scripts": {

@@ -362,18 +362,18 @@ async function init() {
   });
 }
 
-// The rail groups sections under dropdowns (Setup, Agent, Data, Account,
-// Extras). All groups start closed. One group is open at a time: the user
-// opens one with its summary, or the group of a link or hash target opens.
-// The topmost visible section wins the active highlight, so it can't flicker
-// between two overlapping ones. Scrolling does not open a group.
+// The rail groups sections under dropdowns (Setup, Tools, Agent, Data,
+// Account, Connect, Extras). All groups stay closed to keep the rail tidy:
+// a group opens only when its own summary is clicked, and closes again after
+// a link is picked. A deep link or hash never opens a group; the summary of
+// the group that holds the active section is highlighted instead. One group
+// is open at a time. The topmost visible section wins the active highlight,
+// so it can't flicker between two overlapping ones. Scrolling opens nothing.
 function wireRail() {
   const links = [...document.querySelectorAll(".rail a")];
   const groups = [...document.querySelectorAll(".rail .rail-group")];
-  const openGroupFor = (link) => {
-    const group = link && link.closest(".rail-group");
-    if (!group || group.open) return;
-    for (const d of groups) d.open = d === group;
+  const closeGroups = () => {
+    for (const d of groups) d.open = false;
   };
   // Folded cards open when the rail (or a hash link) points at them.
   const openCardFor = (href) => {
@@ -381,14 +381,12 @@ function wireRail() {
     const target = document.getElementById(href.slice(1));
     if (target && target.tagName === "DETAILS") target.open = true;
   };
-  const openHashGroup = () => {
+  const openHashCard = () => {
     if (!location.hash) return;
-    const link = links.find((a) => a.getAttribute("href") === location.hash);
-    if (link) openGroupFor(link);
     openCardFor(location.hash);
   };
-  openHashGroup();
-  window.addEventListener("hashchange", openHashGroup);
+  openHashCard();
+  window.addEventListener("hashchange", openHashCard);
   for (const d of groups) {
     d.addEventListener("toggle", () => {
       if (!d.open) return;
@@ -397,14 +395,16 @@ function wireRail() {
   }
   for (const a of links) {
     a.addEventListener("click", () => {
-      const group = a.closest(".rail-group");
-      if (group) for (const d of groups) d.open = d === group;
       openCardFor(a.getAttribute("href"));
+      closeGroups();
     });
   }
   const ids = links.map((a) => a.getAttribute("href").slice(1));
   const sections = ids.map((id) => document.getElementById(id)).filter(Boolean);
   const visible = new Set();
+  const markActiveGroup = (activeLink) => {
+    for (const d of groups) d.classList.toggle("has-active", Boolean(activeLink) && d.contains(activeLink));
+  };
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
@@ -414,6 +414,7 @@ function wireRail() {
       const active = sections.find((sec) => visible.has(sec.id));
       const activeLink = active ? links.find((a) => a.getAttribute("href") === "#" + active.id) : null;
       for (const a of links) a.classList.toggle("active", a === activeLink);
+      markActiveGroup(activeLink);
     },
     { rootMargin: "-84px 0px -55% 0px" },
   );
@@ -545,6 +546,8 @@ function renderProviders() {
     const fetchStatus = node.querySelector(".fetch-status");
     const colab = isColabProvider(provider);
     const kaggle = isKaggleProvider(provider);
+    const gpuFinder = node.querySelector(".gpu-finder");
+    if (gpuFinder && (colab || kaggle)) renderGpuFinder(gpuFinder, provider, colab ? "colab" : "kaggle");
     if (colab) {
       const baseLabel = baseUrl.closest(".field")?.querySelector("label");
       if (baseLabel) baseLabel.textContent = "Colab endpoint URL (HTTPS, ends in /v1)";
@@ -690,11 +693,136 @@ function renderProviders() {
     const card = providerList.querySelector(`.provider[data-id="${id}"]`);
     if (provider && card) scheduleAutoTest(provider, card, { immediate: true });
   }
+  // The name filter is only worth a row once the list is long enough to scroll.
+  const filterRow = $("#provider-filter-row");
+  if (filterRow) {
+    filterRow.hidden = config.providers.length < 4;
+    if (filterRow.hidden) {
+      const filter = $("#provider-filter");
+      if (filter && filter.value) {
+        filter.value = "";
+        for (const card of providerList.children) card.hidden = false;
+      }
+    }
+  }
   // The smart-checks key source points at one of these, by id; image
   // generation reads the active provider the same way.
   renderDecisions();
   renderImageGen();
   renderAgentProfiles();
+}
+
+// -------------------------------------------------------------------------
+// Colab and Kaggle server finder: read the open notebook tab and fill the card
+// -------------------------------------------------------------------------
+function renderGpuFinder(box, provider, kind) {
+  const name = kind === "colab" ? "Colab" : "Kaggle";
+  box.hidden = false;
+  const links = gpuServerLinks(kind)
+    .map((l) => `<a class="txt" href="${escapeHtml(l.href)}" target="_blank" rel="noopener">${escapeHtml(l.label)} ↗</a>`)
+    .join("");
+  box.innerHTML = `
+    <p class="hint gpu-finder-hint">Start the model server in your ${name} notebook and keep that notebook tab open in Chrome. Then click <strong>Find server</strong>: Trust5 reads the HTTPS address and the API key from the notebook output and fills this card for you.</p>
+    <div class="gpu-finder-links">${links}<button type="button" class="btn small gpu-find">Find server</button></div>
+    <p class="hint gpu-find-status" role="status" hidden></p>`;
+  const btn = box.querySelector(".gpu-find");
+  const status = box.querySelector(".gpu-find-status");
+  btn.addEventListener("click", () => {
+    findGpuServer(provider, kind, btn, status).catch((e) => setPanelStatus(status, `Find server failed: ${e?.message || e}`, true));
+  });
+}
+
+async function readNotebookTabText(tabId) {
+  const readText = () => (document.body ? document.body.innerText : "");
+  const join = (frames) =>
+    (Array.isArray(frames) ? frames : [])
+      .map((f) => (f && typeof f.result === "string" ? f.result : ""))
+      .join("\n");
+  try {
+    return join(await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: readText }));
+  } catch {
+    try {
+      return join(await chrome.scripting.executeScript({ target: { tabId }, func: readText }));
+    } catch {
+      return "";
+    }
+  }
+}
+
+async function findGpuServer(provider, kind, btn, status) {
+  const name = kind === "colab" ? "Colab" : "Kaggle";
+  const set = (text, err = false) => setPanelStatus(status, text, err);
+  if (typeof chrome === "undefined" || !chrome.tabs?.query || !chrome.scripting?.executeScript) {
+    set(`Chrome cannot read open tabs from this page. Paste the ${name} address and key by hand.`, true);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    set(`Looking for your ${name} notebook tab…`);
+    const useful = notebookTabs(await chrome.tabs.query({}), kind);
+    if (!useful.length) {
+      set(`No ${name} notebook tab is open. Open the notebook with the link above, start the server cell, then click Find server again.`, true);
+      return;
+    }
+    set(`Reading the ${name} notebook output…`);
+    const texts = [];
+    for (const tab of useful) {
+      if (!Number.isFinite(tab.id)) continue;
+      texts.push(await readNotebookTabText(tab.id));
+    }
+    const found = findServerDetailsInTabs(texts);
+    if (!found.endpoint) {
+      set(`The ${name} notebook is open, but its output has no server address yet. Run the server cell, wait until it prints the address, then click Find server again.`, true);
+      return;
+    }
+    provider.baseUrl = found.endpoint;
+    const newKey = found.apiKey || "";
+    if (newKey) {
+      provider.apiKey = newKey;
+      if (!Array.isArray(provider.keys)) provider.keys = [];
+      rememberKeyInVault(newKey, {
+        providerId: provider.catalogId || provider.presetId || provider.id,
+        providerName: provider.name,
+        catalogId: provider.catalogId || provider.presetId || "",
+      }).catch(() => {});
+    }
+    if (!String(provider.model || "").trim()) {
+      provider.model = kind === "colab" ? COLAB_DEFAULT_MODEL : KAGGLE_DEFAULT_MODEL;
+    }
+    // Ask the server which model ids it serves, so a notebook with a different
+    // model id still works after one click.
+    let modelNote = "";
+    const bearer = newKey || provider.apiKey || "";
+    try {
+      const res = await fetch(`${provider.baseUrl}/models`, {
+        headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const ids = (Array.isArray(data?.data) ? data.data : []).map((m) => (m && m.id) || "").filter(Boolean);
+        if (ids.length && !ids.includes(provider.model)) {
+          provider.model = ids[0];
+          modelNote = ` Model set to ${ids[0]}.`;
+        }
+      }
+    } catch {}
+    persist();
+    renderProviders();
+    const card = providerList.querySelector(`.provider[data-id="${provider.id}"]`);
+    const line = card && card.querySelector(".gpu-find-status");
+    const keyNote = newKey
+      ? "and the API key"
+      : provider.apiKey
+        ? "(the notebook showed no new API key, so the saved key is kept)"
+        : "(no API key was in the notebook output — paste TRUST5_API_KEY into API key)";
+    if (line) {
+      setPanelStatus(line, `Found the ${name} server at ${provider.baseUrl} ${keyNote}.${modelNote}`, !newKey && !provider.apiKey);
+    }
+    flashToast(`Found your ${name} server and filled the card.`, 3200);
+    if (card) scheduleAutoTest(provider, card, { immediate: true });
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function setActive(id) {
@@ -3609,6 +3737,7 @@ import {
   isKaggleProvider,
   validateKaggleEndpoint,
 } from "../common/kaggle-provider.js";
+import { gpuServerLinks, notebookTabs, findServerDetailsInTabs } from "../common/gpu-endpoint-finder.js";
 import { freeProviderEntries } from "../common/free-providers.js";
 import { FREE_LLM_META, FREE_LLM_PROVIDERS, searchFreeLlmProviders } from "../common/free-llm-sources.js";
 import { extractKeyCandidates, mergeCandidates, maskKey, bestProviderFor, isScannableName, splitByHealth } from "../common/keyscan.js";
@@ -3661,7 +3790,7 @@ function wireCatalog() {
   const search = $("#catalog-search");
   const list = $("#catalog-list");
   const count = $("#catalog-count");
-  $("#catalog-headline").textContent = `Browse the provider catalog — ${catalogCount()} providers`;
+  $("#catalog-headline").textContent = `Find and add a provider — ${catalogCount()} providers`;
   const activeTags = new Set();
   const top10 = () =>
     freeProviderEntries(PROVIDER_CATALOG)
@@ -3680,7 +3809,8 @@ function wireCatalog() {
         : `Showing ${shown.length} of ${hits.length} matching${hits.length > shown.length ? " — refine the search for the rest" : ""}.`;
   };
   search.addEventListener("input", render);
-  for (const chip of document.querySelectorAll(".cat-tag-chip")) {
+  const catalogChips = [...document.querySelectorAll("#catalog-wrap .cat-tag-chip")];
+  for (const chip of catalogChips) {
     chip.addEventListener("click", () => {
       const t = chip.dataset.term;
       if (activeTags.has(t)) activeTags.delete(t);
@@ -3698,20 +3828,6 @@ function wireCatalog() {
     const btn = e.target.closest(".cat-free-add");
     if (btn) addProviderFromCatalog(btn.dataset.id, "");
   });
-  // The always-visible "Find any provider" box: opens the catalog details,
-  // clears any tag chip and drives the same search, so every catalog entry
-  // (not only the top 10 free) is one search away.
-  const find = $("#provider-catalog-find");
-  if (find) {
-    find.addEventListener("input", () => {
-      const wrap = $("#catalog-wrap");
-      if (wrap && String(find.value || "").trim()) wrap.open = true;
-      activeTags.clear();
-      for (const c of document.querySelectorAll(".cat-tag-chip")) c.classList.remove("on");
-      search.value = find.value;
-      render();
-    });
-  }
   render();
 }
 

@@ -18,6 +18,7 @@
 
 import { FREE_LLM_PROVIDERS } from "./free-llm-sources.js";
 import { KAGGLE_CATALOG_ID, KAGGLE_DEFAULT_MODEL, KAGGLE_MODEL_LABEL, KAGGLE_PROVIDER_NAME } from "./kaggle-provider.js";
+import { COLAB_NOTEBOOK_URL, KAGGLE_QWEN_NOTEBOOK_URL } from "./gpu-endpoint-finder.js";
 
 const BASE_PROVIDER_CATALOG = [
   // ── Direct, first-party ──────────────────────────────────────────────
@@ -109,22 +110,22 @@ const BASE_PROVIDER_CATALOG = [
     name: "Google Colab · Muse",
     type: "openai",
     baseUrl: "",
-    keyUrl: "",
+    keyUrl: COLAB_NOTEBOOK_URL,
     defaultModel: "Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf",
     models: ["Muse-Glimmer-1.5-30B-Uncensored-Q4_K_M.gguf"],
     tags: ["free", "temporary", "gem", "open"],
-    note: "Temporary GPU endpoint from a Google Colab notebook (llama.cpp + ngrok). Paste the HTTPS address that ends in /v1, the model name and the TRUST5_API_KEY value from the notebook. Colab is temporary: if the runtime stops, start it again and paste the new address.",
+    note: "Temporary GPU endpoint from a Google Colab notebook (llama.cpp + ngrok). Open the Colab notebook in a Chrome tab, run the server cell, then press Find server on the provider card: Trust5 reads the HTTPS address that ends in /v1 and the TRUST5_API_KEY value from the notebook output. Colab is temporary: if the runtime stops, start it again and press Find server.",
   },
   {
     id: KAGGLE_CATALOG_ID,
     name: KAGGLE_PROVIDER_NAME,
     type: "openai",
     baseUrl: "",
-    keyUrl: "",
+    keyUrl: KAGGLE_QWEN_NOTEBOOK_URL,
     defaultModel: KAGGLE_DEFAULT_MODEL,
     models: [KAGGLE_DEFAULT_MODEL],
     tags: ["free", "temporary", "gem", "open"],
-    note: `Temporary GPU endpoint from a Kaggle notebook: ${KAGGLE_MODEL_LABEL}. Paste the HTTPS tunnel address (ngrok or cloudflared) that ends in /v1 and the temporary API key from the Kaggle server. Turn on Kaggle GPU access first. Kaggle sessions stop and the tunnel address changes: start the notebook again and paste the new address.`,
+    note: `Temporary GPU endpoint from a Kaggle notebook: ${KAGGLE_MODEL_LABEL}. Turn on Kaggle GPU access, open the notebook in a Chrome tab, run the server cell, then press Find server on the provider card: Trust5 reads the HTTPS tunnel address (ngrok or cloudflared) that ends in /v1 and the temporary API key from the notebook output. Kaggle sessions stop and the tunnel address changes: start the notebook again and press Find server.`,
   },
   { id: "openwebui", name: "Open WebUI (local)", type: "openai", baseUrl: "http://localhost:3000/v1", keyUrl: "", tags: ["local", "free"], note: "If you run Open WebUI it exposes /v1 with its own keys." },
 
