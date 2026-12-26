@@ -7,8 +7,11 @@ permissions:
   contents: write
 
 jobs:
-  hello:
+  apply:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "git push origin HEAD:main"
-      - run: echo done
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: bash tmpfiles/t5-apply-170.sh
