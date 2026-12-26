@@ -1,7 +1,7 @@
 TRUST5 - START HERE (Windows)
 
 FIRST TIME ONLY:
-1. Double-click Trust5-Setup-1.7.0.exe (or Install-Trust5.cmd in the
+1. Double-click Trust5-Setup-1.8.0.exe (or Install-Trust5.cmd in the
    extracted folder). It installs Trust5 in your user folder, adds a private
    Node.js copy if your PC has none, starts the helper and local AI, and
    opens Chrome on the Trust5 store listing.
@@ -65,6 +65,25 @@ You only need an internet connection for that first download.
 The helper only reads this PC and your own network. It does not upload your
 keys. Only scan machines and accounts you own or have permission to test.
 
+
+NEW IN v1.8.0 - Version badge and faster update notice
+- The side panel top bar now shows the installed version (for example
+  v1.8.0) next to the Trust5 name. Settings also shows it in the header.
+  If the panel shows an old version, Chrome is still running an old copy.
+- Trust5 now checks GitHub Releases every 10 minutes while Chrome is open
+  and also when the side panel opens after 5 quiet minutes (before: startup
+  and every 6 hours). A new release raises one desktop notification
+  ("Trust5 1.8.0 is available"), the toolbar badge shows 1, and the green
+  update banner appears at the top of the side panel with an Update button.
+- Clicking the desktop notification opens the side panel (or Settings when
+  Chrome blocks that). The notice shows once for each new version.
+- Manual step: Chrome never lets an extension overwrite its own files.
+  When the banner says the update is downloaded, unzip it over the Trust5
+  extension folder and press Reload in chrome://extensions. Trust5 Setup
+  does the copy for you. Store installs update through the store.
+- Checks: unit tests (including the new update notice tests) pass locally.
+  The desktop notification and the panel-click check were not tried live
+  in a real Chrome window from this build.
 
 NEW IN v1.7.0 - Developer mode: bug tests, self-coding and self-deploy on GitHub
 - New Developer icon at the bottom of the side panel rail (a code mark, next

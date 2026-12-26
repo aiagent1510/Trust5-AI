@@ -960,7 +960,8 @@ fails or Chrome was closed.
 The Freebuff edition can now check for its own updates and tell you inside the
 side panel when a newer version is ready.
 
-- **Update notice.** At startup, every six hours, and whenever you pick
+- **Update notice.** At startup, every ten minutes, when the side panel
+  opens, and whenever you pick
   **Check for updates** (command palette or the + menu under Trust5), the
   service worker reads the release feed. A newer stable or beta release puts
   a green notice at the top of the panel: “Trust5 0.13.0 is available”, with

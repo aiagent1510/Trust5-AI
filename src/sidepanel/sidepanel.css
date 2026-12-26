@@ -91,6 +91,18 @@ body.in-tab > :not(#tab-notice) {
   line-height: var(--os-lh-14);
 }
 
+/* Installed extension version, always visible in the top bar. */
+.panel-ver {
+  font-size: 11px;
+  font-weight: var(--os-w-medium, 500);
+  color: var(--os-muted);
+  border: 1px solid var(--os-line);
+  border-radius: 999px;
+  padding: 1px 6px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
 .topbar-actions {
   display: flex;
   gap: 0;

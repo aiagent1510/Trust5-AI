@@ -19,6 +19,9 @@ import {
   updateFeedUrl,
   HELPER_SETUP_URL,
   TRUST5_RELEASES_URL,
+  UPDATE_CHECK_MINUTES,
+  UPDATE_OPEN_CHECK_MS,
+  updateNotification,
 } from "../src/common/updates.js";
 
 const HASH_A = "a".repeat(64);
@@ -50,6 +53,7 @@ test("updates: channel normalizes unknown values to stable", () => {
 
 test("updates: GitHub release shape becomes a verified extension update", () => {
   const r = normalizeRelease({
+    url: "https://api.github.com/repos/aiagent1510/Trust5-AI/releases/123456",
     tag_name: "v0.12.0",
     name: "Trust5 0.12.0",
     prerelease: false,
@@ -148,6 +152,19 @@ test("updates: size wording", () => {
 test("updates: helper Setup download points at the latest GitHub Release asset", () => {
   assert.equal(TRUST5_RELEASES_URL, "https://github.com/aiagent1510/Trust5-AI/releases/latest");
   assert.equal(HELPER_SETUP_URL, "https://github.com/aiagent1510/Trust5-AI/releases/latest/download/Trust5-Setup.exe");
+});
+
+test("updates: checks run every ten minutes and when the panel opens after five quiet minutes", () => {
+  assert.equal(UPDATE_CHECK_MINUTES, 10);
+  assert.equal(UPDATE_OPEN_CHECK_MS, 5 * 60 * 1000);
+});
+
+test("updates: desktop notice names the installed and the new version", () => {
+  const n = updateNotification("1.8.0", "1.7.0");
+  assert.equal(n.id, "trust5-update-1.8.0");
+  assert.equal(n.title, "Trust5 1.8.0 is available");
+  assert.match(n.message, /You have v1\.7\.0\./);
+  assert.match(n.message, /click Update to get v1\.8\.0/);
 });
 
 test("updates: feed URL uses the official HTTPS feed unless a safe override is set", () => {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Trust5 — Bring-Your-Own-LLM Browser Agent",
   "short_name": "Trust5",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Trust5 AI assistant that reads and acts on web pages using any model you choose. Your keys stay in your browser.",
   "author": "Trust5",
   "homepage_url": "https://trustfive.co.uk",
